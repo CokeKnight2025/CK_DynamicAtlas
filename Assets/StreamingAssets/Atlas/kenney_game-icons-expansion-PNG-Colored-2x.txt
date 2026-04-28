@@ -1,0 +1,17 @@
+fightJoy_00_3.png,100,100
+fightJoy_01_3.png,100,100
+fightJoy_02_3.png,100,100
+fightJoy_03_3.png,100,100
+fightJoy_04_3.png,100,100
+fightJoy_05_3.png,100,100
+fightJoy_06_3.png,100,100
+fightJoy_07_3.png,100,100
+fightJoy_08_3.png,100,100
+fightJoy_09_3.png,100,100
+fightJoy_10_3.png,100,100
+fightJoy_11_3.png,100,100
+fightJoy_12_3.png,100,100
+fightJoy_13_3.png,100,100
+fightJoy_14_3.png,100,100
+fightJoy_15_3.png,100,100
+fightJoy_16_3.png,100,100

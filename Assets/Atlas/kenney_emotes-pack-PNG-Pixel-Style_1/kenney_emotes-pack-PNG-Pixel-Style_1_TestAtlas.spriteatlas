@@ -1,0 +1,164 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!687078895 &4343727234628468602
+SpriteAtlas:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: kenney_emotes-pack-PNG-Pixel-Style 1_TestAtlas
+  m_EditorData:
+    serializedVersion: 2
+    textureSettings:
+      serializedVersion: 2
+      anisoLevel: 0
+      compressionQuality: 0
+      maxTextureSize: 0
+      textureCompression: 0
+      filterMode: 1
+      generateMipMaps: 0
+      readable: 0
+      crunchedCompression: 0
+      sRGB: 1
+    platformSettings: []
+    packingSettings:
+      serializedVersion: 2
+      padding: 4
+      blockOffset: 1
+      allowAlphaSplitting: 0
+      enableRotation: 0
+      enableTightPacking: 0
+      enableAlphaDilation: 0
+    secondaryTextureSettings: {}
+    variantMultiplier: 1
+    packables:
+    - {fileID: 21300000, guid: f0005ae7563ee9b418bea8b5c1ef9f81, type: 3}
+    - {fileID: 21300000, guid: 50cd8d258cc4af743b601c61b6500198, type: 3}
+    - {fileID: 21300000, guid: dd62c5121d6337b4d992bb1b628677d4, type: 3}
+    - {fileID: 21300000, guid: 3908a6ea5aead62438f06fc70711d291, type: 3}
+    - {fileID: 21300000, guid: 4f029913683a6cb44903e86ecb7ca177, type: 3}
+    - {fileID: 21300000, guid: 56f33f0b65ad2c5469742c7385738a00, type: 3}
+    - {fileID: 21300000, guid: 62ad742af623d24418adeba74fbcbfd6, type: 3}
+    - {fileID: 21300000, guid: e15bb5c9131cc3449bf646b6e4f09537, type: 3}
+    - {fileID: 21300000, guid: dbccce6c2be4a5e468e4e4f2501c5e51, type: 3}
+    - {fileID: 21300000, guid: 3f7a77df623638945a99b4c13bcd7797, type: 3}
+    - {fileID: 21300000, guid: a338153fe85605544ae69db24d621072, type: 3}
+    - {fileID: 21300000, guid: f61b02cc427325a46b54c7f696df8d97, type: 3}
+    - {fileID: 21300000, guid: 40cb02ba5f62aa3439f0bee642715f76, type: 3}
+    - {fileID: 21300000, guid: a21cb42da9b206144b3b8e86710b8324, type: 3}
+    - {fileID: 21300000, guid: f7e97bc306725b64e8b373004f289888, type: 3}
+    - {fileID: 21300000, guid: 9f881d09eb6e7b148883c8139ff4b979, type: 3}
+    - {fileID: 21300000, guid: 45b3914d6d12888489602807df39ea7f, type: 3}
+    - {fileID: 21300000, guid: be50efc682621b04d960d9a8bde81b40, type: 3}
+    - {fileID: 21300000, guid: 9d0968f881534f7429b1029b6ee6e820, type: 3}
+    - {fileID: 21300000, guid: 686018e450dc0d84d927d753c7ce0d8b, type: 3}
+    - {fileID: 21300000, guid: 9b491937caa09e44698b5c5bc2567cff, type: 3}
+    - {fileID: 21300000, guid: 8a27120d77e04cd4ebb75855c064b6f7, type: 3}
+    - {fileID: 21300000, guid: cb64e7732867b6f43ac2be9f4e24f0a3, type: 3}
+    - {fileID: 21300000, guid: 9c9ee263cb939314fbeb2a07c6dfe45d, type: 3}
+    - {fileID: 21300000, guid: 67cce263078aba340ab583a9db44d047, type: 3}
+    - {fileID: 21300000, guid: b938d6f0dd2bf2c4fa36635ac09be640, type: 3}
+    - {fileID: 21300000, guid: 3c09e2f10c99ba644a360a2a71014851, type: 3}
+    - {fileID: 21300000, guid: e7898eadaa8823348b611038d9ca7e32, type: 3}
+    - {fileID: 21300000, guid: 1ab6c018f73a2fc4ca04d4e3420be860, type: 3}
+    - {fileID: 21300000, guid: 1b7528eebc10a3b4db8ebf9854a45253, type: 3}
+    bindAsDefault: 1
+    isAtlasV2: 0
+    cachedData: {fileID: 0}
+    packedSpriteRenderDataKeys:
+    - b938d6f0dd2bf2c4fa36635ac09be640: 21300000
+    - 3c09e2f10c99ba644a360a2a71014851: 21300000
+    - dd62c5121d6337b4d992bb1b628677d4: 21300000
+    - 4f029913683a6cb44903e86ecb7ca177: 21300000
+    - 67cce263078aba340ab583a9db44d047: 21300000
+    - 9c9ee263cb939314fbeb2a07c6dfe45d: 21300000
+    - cb64e7732867b6f43ac2be9f4e24f0a3: 21300000
+    - f7e97bc306725b64e8b373004f289888: 21300000
+    - 686018e450dc0d84d927d753c7ce0d8b: 21300000
+    - 50cd8d258cc4af743b601c61b6500198: 21300000
+    - be50efc682621b04d960d9a8bde81b40: 21300000
+    - 9b491937caa09e44698b5c5bc2567cff: 21300000
+    - f0005ae7563ee9b418bea8b5c1ef9f81: 21300000
+    - 1ab6c018f73a2fc4ca04d4e3420be860: 21300000
+    - 9d0968f881534f7429b1029b6ee6e820: 21300000
+    - 9f881d09eb6e7b148883c8139ff4b979: 21300000
+    - e15bb5c9131cc3449bf646b6e4f09537: 21300000
+    - 62ad742af623d24418adeba74fbcbfd6: 21300000
+    - 40cb02ba5f62aa3439f0bee642715f76: 21300000
+    - 3908a6ea5aead62438f06fc70711d291: 21300000
+    - 56f33f0b65ad2c5469742c7385738a00: 21300000
+    - dbccce6c2be4a5e468e4e4f2501c5e51: 21300000
+    - f61b02cc427325a46b54c7f696df8d97: 21300000
+    - 8a27120d77e04cd4ebb75855c064b6f7: 21300000
+    - a21cb42da9b206144b3b8e86710b8324: 21300000
+    - 45b3914d6d12888489602807df39ea7f: 21300000
+    - e7898eadaa8823348b611038d9ca7e32: 21300000
+    - 1b7528eebc10a3b4db8ebf9854a45253: 21300000
+    - a338153fe85605544ae69db24d621072: 21300000
+    - 3f7a77df623638945a99b4c13bcd7797: 21300000
+  m_MasterAtlas: {fileID: 0}
+  m_PackedSprites:
+  - {fileID: 21300000, guid: b938d6f0dd2bf2c4fa36635ac09be640, type: 3}
+  - {fileID: 21300000, guid: 3c09e2f10c99ba644a360a2a71014851, type: 3}
+  - {fileID: 21300000, guid: dd62c5121d6337b4d992bb1b628677d4, type: 3}
+  - {fileID: 21300000, guid: 4f029913683a6cb44903e86ecb7ca177, type: 3}
+  - {fileID: 21300000, guid: 67cce263078aba340ab583a9db44d047, type: 3}
+  - {fileID: 21300000, guid: 9c9ee263cb939314fbeb2a07c6dfe45d, type: 3}
+  - {fileID: 21300000, guid: cb64e7732867b6f43ac2be9f4e24f0a3, type: 3}
+  - {fileID: 21300000, guid: f7e97bc306725b64e8b373004f289888, type: 3}
+  - {fileID: 21300000, guid: 686018e450dc0d84d927d753c7ce0d8b, type: 3}
+  - {fileID: 21300000, guid: 50cd8d258cc4af743b601c61b6500198, type: 3}
+  - {fileID: 21300000, guid: be50efc682621b04d960d9a8bde81b40, type: 3}
+  - {fileID: 21300000, guid: 9b491937caa09e44698b5c5bc2567cff, type: 3}
+  - {fileID: 21300000, guid: f0005ae7563ee9b418bea8b5c1ef9f81, type: 3}
+  - {fileID: 21300000, guid: 1ab6c018f73a2fc4ca04d4e3420be860, type: 3}
+  - {fileID: 21300000, guid: 9d0968f881534f7429b1029b6ee6e820, type: 3}
+  - {fileID: 21300000, guid: 9f881d09eb6e7b148883c8139ff4b979, type: 3}
+  - {fileID: 21300000, guid: e15bb5c9131cc3449bf646b6e4f09537, type: 3}
+  - {fileID: 21300000, guid: 62ad742af623d24418adeba74fbcbfd6, type: 3}
+  - {fileID: 21300000, guid: 40cb02ba5f62aa3439f0bee642715f76, type: 3}
+  - {fileID: 21300000, guid: 3908a6ea5aead62438f06fc70711d291, type: 3}
+  - {fileID: 21300000, guid: 56f33f0b65ad2c5469742c7385738a00, type: 3}
+  - {fileID: 21300000, guid: dbccce6c2be4a5e468e4e4f2501c5e51, type: 3}
+  - {fileID: 21300000, guid: f61b02cc427325a46b54c7f696df8d97, type: 3}
+  - {fileID: 21300000, guid: 8a27120d77e04cd4ebb75855c064b6f7, type: 3}
+  - {fileID: 21300000, guid: a21cb42da9b206144b3b8e86710b8324, type: 3}
+  - {fileID: 21300000, guid: 45b3914d6d12888489602807df39ea7f, type: 3}
+  - {fileID: 21300000, guid: e7898eadaa8823348b611038d9ca7e32, type: 3}
+  - {fileID: 21300000, guid: 1b7528eebc10a3b4db8ebf9854a45253, type: 3}
+  - {fileID: 21300000, guid: a338153fe85605544ae69db24d621072, type: 3}
+  - {fileID: 21300000, guid: 3f7a77df623638945a99b4c13bcd7797, type: 3}
+  m_PackedSpriteNamesToIndex:
+  - emote_sleep
+  - emote_sleeps
+  - emote_anger
+  - emote_cash
+  - emote_question
+  - emote_music
+  - emote_laugh
+  - emote_exclamations
+  - emote_heartBroken
+  - emote_alert
+  - emote_faceSad
+  - emote_hearts
+  - emote__
+  - emote_stars
+  - emote_heart
+  - emote_faceAngry
+  - emote_cross
+  - emote_cloud
+  - emote_drops
+  - emote_bars
+  - emote_circle
+  - emote_dots1
+  - emote_drop
+  - emote_idea
+  - emote_exclamation
+  - emote_faceHappy
+  - emote_star
+  - emote_swirl
+  - emote_dots3
+  - emote_dots2
+  m_RenderDataMap: {}
+  m_Tag: kenney_emotes-pack-PNG-Pixel-Style 1_TestAtlas
+  m_IsVariant: 0

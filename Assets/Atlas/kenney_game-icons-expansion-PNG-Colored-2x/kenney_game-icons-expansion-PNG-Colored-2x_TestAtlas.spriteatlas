@@ -1,0 +1,112 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!687078895 &4343727234628468602
+SpriteAtlas:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: kenney_game-icons-expansion-PNG-Colored-2x_TestAtlas
+  m_EditorData:
+    serializedVersion: 2
+    textureSettings:
+      serializedVersion: 2
+      anisoLevel: 0
+      compressionQuality: 0
+      maxTextureSize: 0
+      textureCompression: 0
+      filterMode: 1
+      generateMipMaps: 0
+      readable: 0
+      crunchedCompression: 0
+      sRGB: 1
+    platformSettings: []
+    packingSettings:
+      serializedVersion: 2
+      padding: 4
+      blockOffset: 1
+      allowAlphaSplitting: 0
+      enableRotation: 0
+      enableTightPacking: 0
+      enableAlphaDilation: 0
+    secondaryTextureSettings: {}
+    variantMultiplier: 1
+    packables:
+    - {fileID: 21300000, guid: ef2d93715c6a1d7489b7ca452277c93c, type: 3}
+    - {fileID: 21300000, guid: 8c02543adb46bf748bab597bb3d5ef9f, type: 3}
+    - {fileID: 21300000, guid: c2dccd2b2309369438b552a1e0609997, type: 3}
+    - {fileID: 21300000, guid: 58597738ff47cb6428a10306bc0fd0a0, type: 3}
+    - {fileID: 21300000, guid: af9fc650de9baa44086a015d480b4eaa, type: 3}
+    - {fileID: 21300000, guid: 25ed4e4bb51e6314bb0e3c139cdbf3be, type: 3}
+    - {fileID: 21300000, guid: d51058096b339534a8ed1ae99f44eb44, type: 3}
+    - {fileID: 21300000, guid: 9ff8617a3f91f75459c1c001917cfaf4, type: 3}
+    - {fileID: 21300000, guid: 6fe02b38f40bf05499e14eb9bc8a4c0a, type: 3}
+    - {fileID: 21300000, guid: a76d0aec9df0b5348ab2f3ab382c191a, type: 3}
+    - {fileID: 21300000, guid: 0ad89655827d8524fad607f443122483, type: 3}
+    - {fileID: 21300000, guid: 146b22e1be4aa7c4f9effcfbd2871551, type: 3}
+    - {fileID: 21300000, guid: 9cc0b6f421cbef044b644b9001a6a13c, type: 3}
+    - {fileID: 21300000, guid: 6afe6996700fcb24ebf40cfab816fee7, type: 3}
+    - {fileID: 21300000, guid: 1189daf783aa4974997715de80083723, type: 3}
+    - {fileID: 21300000, guid: 188b03d5cda4a5c489d22c09ee0ff62d, type: 3}
+    - {fileID: 21300000, guid: dec225606533fe34a84185d9c357ea4a, type: 3}
+    bindAsDefault: 1
+    isAtlasV2: 0
+    cachedData: {fileID: 0}
+    packedSpriteRenderDataKeys:
+    - af9fc650de9baa44086a015d480b4eaa: 21300000
+    - dec225606533fe34a84185d9c357ea4a: 21300000
+    - ef2d93715c6a1d7489b7ca452277c93c: 21300000
+    - 146b22e1be4aa7c4f9effcfbd2871551: 21300000
+    - 9cc0b6f421cbef044b644b9001a6a13c: 21300000
+    - 0ad89655827d8524fad607f443122483: 21300000
+    - 188b03d5cda4a5c489d22c09ee0ff62d: 21300000
+    - 6afe6996700fcb24ebf40cfab816fee7: 21300000
+    - 1189daf783aa4974997715de80083723: 21300000
+    - 58597738ff47cb6428a10306bc0fd0a0: 21300000
+    - 6fe02b38f40bf05499e14eb9bc8a4c0a: 21300000
+    - d51058096b339534a8ed1ae99f44eb44: 21300000
+    - 8c02543adb46bf748bab597bb3d5ef9f: 21300000
+    - 9ff8617a3f91f75459c1c001917cfaf4: 21300000
+    - c2dccd2b2309369438b552a1e0609997: 21300000
+    - 25ed4e4bb51e6314bb0e3c139cdbf3be: 21300000
+    - a76d0aec9df0b5348ab2f3ab382c191a: 21300000
+  m_MasterAtlas: {fileID: 0}
+  m_PackedSprites:
+  - {fileID: 21300000, guid: af9fc650de9baa44086a015d480b4eaa, type: 3}
+  - {fileID: 21300000, guid: dec225606533fe34a84185d9c357ea4a, type: 3}
+  - {fileID: 21300000, guid: ef2d93715c6a1d7489b7ca452277c93c, type: 3}
+  - {fileID: 21300000, guid: 146b22e1be4aa7c4f9effcfbd2871551, type: 3}
+  - {fileID: 21300000, guid: 9cc0b6f421cbef044b644b9001a6a13c, type: 3}
+  - {fileID: 21300000, guid: 0ad89655827d8524fad607f443122483, type: 3}
+  - {fileID: 21300000, guid: 188b03d5cda4a5c489d22c09ee0ff62d, type: 3}
+  - {fileID: 21300000, guid: 6afe6996700fcb24ebf40cfab816fee7, type: 3}
+  - {fileID: 21300000, guid: 1189daf783aa4974997715de80083723, type: 3}
+  - {fileID: 21300000, guid: 58597738ff47cb6428a10306bc0fd0a0, type: 3}
+  - {fileID: 21300000, guid: 6fe02b38f40bf05499e14eb9bc8a4c0a, type: 3}
+  - {fileID: 21300000, guid: d51058096b339534a8ed1ae99f44eb44, type: 3}
+  - {fileID: 21300000, guid: 8c02543adb46bf748bab597bb3d5ef9f, type: 3}
+  - {fileID: 21300000, guid: 9ff8617a3f91f75459c1c001917cfaf4, type: 3}
+  - {fileID: 21300000, guid: c2dccd2b2309369438b552a1e0609997, type: 3}
+  - {fileID: 21300000, guid: 25ed4e4bb51e6314bb0e3c139cdbf3be, type: 3}
+  - {fileID: 21300000, guid: a76d0aec9df0b5348ab2f3ab382c191a, type: 3}
+  m_PackedSpriteNamesToIndex:
+  - fightJoy_04_3
+  - fightJoy_16_3
+  - fightJoy_00_3
+  - fightJoy_11_3
+  - fightJoy_12_3
+  - fightJoy_10_3
+  - fightJoy_15_3
+  - fightJoy_13_3
+  - fightJoy_14_3
+  - fightJoy_03_3
+  - fightJoy_08_3
+  - fightJoy_06_3
+  - fightJoy_01_3
+  - fightJoy_07_3
+  - fightJoy_02_3
+  - fightJoy_05_3
+  - fightJoy_09_3
+  m_RenderDataMap: {}
+  m_Tag: kenney_game-icons-expansion-PNG-Colored-2x_TestAtlas
+  m_IsVariant: 0

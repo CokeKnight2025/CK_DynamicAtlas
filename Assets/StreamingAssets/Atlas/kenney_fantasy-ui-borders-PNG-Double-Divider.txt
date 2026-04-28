@@ -1,0 +1,6 @@
+divider-000_1.png,192,44
+divider-001_1.png,192,44
+divider-002_1.png,192,20
+divider-003_1.png,192,36
+divider-004_1.png,192,28
+divider-005_1.png,192,36
