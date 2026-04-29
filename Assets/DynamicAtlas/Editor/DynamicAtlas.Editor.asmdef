@@ -1,7 +1,9 @@
 {
     "name": "DynamicAtlas.Editor",
     "rootNamespace": "",
-    "references": [],
+    "references": [
+        "DynamicAtlas.Runtime"
+    ],
     "includePlatforms": [
         "Editor"
     ],

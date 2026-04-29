@@ -1,3 +1,4 @@
+using CK.DynamicAtlas.Editor;
 using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
