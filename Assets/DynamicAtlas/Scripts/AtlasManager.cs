@@ -6,6 +6,7 @@ using Unity.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 using CK.DynamicAtlas.Runtime;
+using CK.RuntimePacker;
 
 namespace CK.DynamicAtlas.Runtime
 {
@@ -39,6 +40,8 @@ namespace CK.DynamicAtlas.Runtime
         public int AllocX;
         public int AllocY;
 
+        public uint AllocId;
+
         // 暂存异步重排期间分配的新坐标，等待 Swap 阶段生成新 Sprite
         public int TempPixelX;
         public int TempPixelY;
@@ -61,7 +64,7 @@ namespace CK.DynamicAtlas.Runtime
         private Dictionary<int, (string, string)> _spriteIdToKey = new Dictionary<int, (string, string)>();
 
         public Texture2D runtimeAtlas;
-        private RectPacker _rectPacker;
+        private IBinPacker _rectPacker;
 
         // Config-based runtime parameters (cached for hot-path access)
         private int _atlasSize;
@@ -126,8 +129,7 @@ namespace CK.DynamicAtlas.Runtime
             AtlasDebugCanvas.Create(runtimeAtlas, _atlasSize);
 #endif
 
-            _rectPacker = new RectPacker();
-            _rectPacker.Initialize(Allocator.Persistent);
+            _rectPacker = GetBinPacker();
 
             AtlasDataLoader.Init();
             StartCoroutine(Co());
@@ -155,6 +157,12 @@ namespace CK.DynamicAtlas.Runtime
                     TriggerAsyncRepack();
                 }
             }
+        }
+
+        private IBinPacker GetBinPacker()
+        {
+            //return new RectPacker(_atlasSize / 4, Allocator.Persistent);
+            return new GuillotierePacker(_atlasSize / 4, _atlasSize / 4, Allocator.Persistent);
         }
 
         // ==========================================
@@ -298,7 +306,8 @@ namespace CK.DynamicAtlas.Runtime
 
                 if (allocX >= 0 && allocY >= 0)
                 {
-                    _rectPacker.Free(allocX, allocY, record.AllocW, record.AllocH);
+                    //_rectPacker.Free(allocX, allocY, record.AllocW, record.AllocH);
+                    _rectPacker.Free(record.AllocId);
                 }
 
                 // 扣减已分配面积
@@ -427,15 +436,16 @@ namespace CK.DynamicAtlas.Runtime
             int blockH = (height + 3) / 4;
             int allocW = blockW + _blockPadding * 2;
             int allocH = blockH + _blockPadding * 2;
+            uint allocId;
 
             // 尝试分配，如果失败，触发触顶重排机制
-            if (!_rectPacker.Allocate(allocW, allocH, out int allocX, out int allocY))
+            if (!_rectPacker.Allocate(allocW, allocH, out int allocX, out int allocY, out allocId))
             {
                 Debug.LogWarning($"[AtlasManager] Allocation failed for {ctx.spriteName}. Triggering Immediate Repack!");
                 RepackImmediate(); // 阻塞式重排尝试拯救空间
 
                 // 重排后再次尝试
-                if (!_rectPacker.Allocate(allocW, allocH, out allocX, out allocY))
+                if (!_rectPacker.Allocate(allocW, allocH, out allocX, out allocY, out allocId))
                 {
                     Debug.LogError($"[AtlasManager] Global Atlas Full! Cannot pack {ctx.spriteName} even after repack.");
                     FailRecord(record);
@@ -448,6 +458,7 @@ namespace CK.DynamicAtlas.Runtime
             record.PixelHeight = height;
             record.AllocW = allocW;
             record.AllocH = allocH;
+            record.AllocId = allocId;
 
             // 【新增】保存精确的块坐标
             record.AllocX = allocX;
@@ -540,14 +551,13 @@ namespace CK.DynamicAtlas.Runtime
             Texture2D newAtlas = new Texture2D(_atlasSize, _atlasSize, _textureFormat, false);
             newAtlas.Apply(false, true);
             newAtlas.name = "GlobalRuntimeAtlas";
-            RectPacker newPacker = new RectPacker();
-            newPacker.Initialize(Allocator.Persistent);
+            IBinPacker newPacker = GetBinPacker();
 
             foreach (var record in activeRecords)
             {
-                if (newPacker.Allocate(record.AllocW, record.AllocH, out int allocX, out int allocY))
+                if (newPacker.Allocate(record.AllocW, record.AllocH, out int allocX, out int allocY, out uint allocId))
                 {
-                    CopyRecordToNewAtlas(record, newAtlas, allocX, allocY);
+                    CopyRecordToNewAtlas(record, newAtlas, allocX, allocY, allocId);
                 }
                 else
                 {
@@ -562,7 +572,7 @@ namespace CK.DynamicAtlas.Runtime
             Debug.Log($"[AtlasManager] Immediate Repack Complete in {elapsedMs}ms.");
         }
 
-        private void CopyRecordToNewAtlas(SpriteRecord record, Texture2D newAtlas, int newAllocX, int newAllocY)
+        private void CopyRecordToNewAtlas(SpriteRecord record, Texture2D newAtlas, int newAllocX, int newAllocY, uint newAllocId)
         {
             int copyX = newAllocX * 4;
             int copyY = newAllocY * 4;
@@ -583,6 +593,8 @@ namespace CK.DynamicAtlas.Runtime
             // 暂存新像素起始坐标，供 Swap 时生成新 Sprite
             record.TempPixelX = (newAllocX + _blockPadding) * 4;
             record.TempPixelY = (newAllocY + _blockPadding) * 4;
+
+            record.AllocId = newAllocId;
         }
 
         /// <summary>
@@ -596,8 +608,7 @@ namespace CK.DynamicAtlas.Runtime
             Texture2D newAtlas = new Texture2D(_atlasSize, _atlasSize, _textureFormat, false);
             newAtlas.Apply(false, true);
             newAtlas.name = "GlobalRuntimeAtlas";
-            RectPacker newPacker = new RectPacker();
-            newPacker.Initialize(Allocator.Persistent);
+            IBinPacker newPacker = GetBinPacker();
 
             int processedCount = 0;
 
@@ -606,9 +617,9 @@ namespace CK.DynamicAtlas.Runtime
                 // 防御：在分帧期间，图片可能被卸载
                 if (record.RefCount <= 0) continue;
 
-                if (newPacker.Allocate(record.AllocW, record.AllocH, out int allocX, out int allocY))
+                if (newPacker.Allocate(record.AllocW, record.AllocH, out int allocX, out int allocY, out uint allocId))
                 {
-                    CopyRecordToNewAtlas(record, newAtlas, allocX, allocY);
+                    CopyRecordToNewAtlas(record, newAtlas, allocX, allocY, allocId);
                 }
 
                 processedCount++;
@@ -642,7 +653,7 @@ namespace CK.DynamicAtlas.Runtime
             return list;
         }
 
-        private void SwapAtlas(Texture2D newAtlas, RectPacker newPacker, List<SpriteRecord> recordsSnapshot)
+        private void SwapAtlas(Texture2D newAtlas, IBinPacker newPacker, List<SpriteRecord> recordsSnapshot)
         {
             if (_rectPacker.IsCreated) _rectPacker.Dispose();
             _rectPacker = newPacker;

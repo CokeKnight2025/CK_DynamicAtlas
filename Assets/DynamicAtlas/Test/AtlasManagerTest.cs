@@ -84,6 +84,9 @@ public class AtlasManagerTest : MonoBehaviour
     private bool _isScrollingTestRunning = false;
     private Text _modeDisplayText;
 
+    private float originHighWatermark;
+    private float originLowWatermark;
+
     private void Start()
     {
         Initialize();
@@ -114,6 +117,9 @@ public class AtlasManagerTest : MonoBehaviour
             txt.color = Color.black;
             _imageNamePool.Add(txt);
         }
+
+        originHighWatermark = AtlasManager.Instance.HighWatermark;
+        originLowWatermark = AtlasManager.Instance.LowWatermark;
     }
 
     private void LoadAllAtlasData()
@@ -225,13 +231,22 @@ public class AtlasManagerTest : MonoBehaviour
     private IEnumerator ScrollingRoutine()
     {
         int poolIndex = 0;
+        int count = 0;
         while (_isScrollingTestRunning)
         {
             var batch = _allSprites.OrderBy(_ => rng.Next()).Take(5).ToList();
             RunBatch(batch, poolIndex, "Scrolling_Tick");
             poolIndex = (poolIndex + 5) % IMAGE_POOL_SIZE;
+            count++;
+            if (count == 100)
+            {
+                _isScrollingTestRunning = false;
+                
+                break;
+            }
             yield return new WaitForSeconds(0.2f);
         }
+        Debug.Log($"\n--- [Test 2] 滚动测试结束 | 共 {count * 5} 张图片 ---");
     }
 
     public void TestRandom80Global()
@@ -276,9 +291,6 @@ public class AtlasManagerTest : MonoBehaviour
 
     private IEnumerator AsyncRepackRoutine()
     {
-        // 1. 备份并调低水位线，使得不需要 4096*4096 占满也能轻易触发
-        float originalHigh = AtlasManager.Instance.HighWatermark;
-        float originalLow = AtlasManager.Instance.LowWatermark;
 
         // 设定极其敏感的水位线：面积超过 5% 即触顶，跌破 2% 即重排
         AtlasManager.Instance.HighWatermark = 0.05f;
@@ -318,8 +330,8 @@ public class AtlasManagerTest : MonoBehaviour
         yield return new WaitForSeconds(3.0f);
 
         // 5. 还原配置
-        AtlasManager.Instance.HighWatermark = originalHigh;
-        AtlasManager.Instance.LowWatermark = originalLow;
+        AtlasManager.Instance.HighWatermark = originHighWatermark;
+        AtlasManager.Instance.LowWatermark = originLowWatermark;
         Debug.Log("[AsyncRepack] 测试完成，水位线配置已还原。");
     }
 
@@ -333,8 +345,6 @@ public class AtlasManagerTest : MonoBehaviour
 
     private IEnumerator AsyncRepackEdgeCaseRoutine()
     {
-        float originalHigh = AtlasManager.Instance.HighWatermark;
-        float originalLow = AtlasManager.Instance.LowWatermark;
         AtlasManager.Instance.HighWatermark = 0.05f;
         AtlasManager.Instance.LowWatermark = 0.02f;
 
@@ -363,8 +373,8 @@ public class AtlasManagerTest : MonoBehaviour
         Debug.Log("[EdgeCase] Phase 3: 观察 AtlasManager 是否成功将新请求挂起，并在重排完毕后安全恢复加载...");
         yield return new WaitForSeconds(4.0f);
 
-        AtlasManager.Instance.HighWatermark = originalHigh;
-        AtlasManager.Instance.LowWatermark = originalLow;
+        AtlasManager.Instance.HighWatermark = originHighWatermark;
+        AtlasManager.Instance.LowWatermark = originLowWatermark;
         Debug.Log("[EdgeCase] 边界测试结束。");
     }
 
