@@ -308,7 +308,7 @@ public class AtlasManagerTest : MonoBehaviour
         var removeBatch = batchToLoad.Skip(30).ToList();
 
         RunBatch(batchToLoad, 0, "AsyncRepack_Phase1");
-        yield return new WaitForSeconds(2.0f); // 等待图片加载并绘制完毕
+        yield return new WaitForSeconds(1.0f); // 等待图片加载并绘制完毕
 
         // 3. 开始释放大量图片，强行跌破 LowWatermark
         Debug.Log($"[AsyncRepack] Phase 2: 集中卸载 {removeBatch.Count} 张图片，准备触发异步分帧重排...");
@@ -327,7 +327,7 @@ public class AtlasManagerTest : MonoBehaviour
 
         // 4. 观察阶段
         Debug.Log("[AsyncRepack] Phase 3: 等待系统执行后台拷贝与 Swap... 请观察前 30 张图片是否发生闪烁或坐标错乱。");
-        yield return new WaitForSeconds(3.0f);
+        yield return new WaitForSeconds(1.0f);
 
         // 5. 还原配置
         AtlasManager.Instance.HighWatermark = originHighWatermark;
@@ -353,7 +353,7 @@ public class AtlasManagerTest : MonoBehaviour
         var batchToLoad = _allSprites.OrderBy(_ => rng.Next()).Take(loadCount).ToList();
         RunBatch(batchToLoad, 0, "EdgeCase_Load_1");
 
-        yield return new WaitForSeconds(2.0f);
+        yield return new WaitForSeconds(1.0f);
 
         Debug.Log("[EdgeCase] Phase 2: 瞬间卸载 80 张图片触发重排，并在同一帧立刻下达新的 50 张加载指令！");
         // 卸载后80张
@@ -371,7 +371,7 @@ public class AtlasManagerTest : MonoBehaviour
         RunBatch(edgeBatch, 20, "EdgeCase_Load_2_DuringRepack");
 
         Debug.Log("[EdgeCase] Phase 3: 观察 AtlasManager 是否成功将新请求挂起，并在重排完毕后安全恢复加载...");
-        yield return new WaitForSeconds(4.0f);
+        yield return new WaitForSeconds(1.0f);
 
         AtlasManager.Instance.HighWatermark = originHighWatermark;
         AtlasManager.Instance.LowWatermark = originLowWatermark;
