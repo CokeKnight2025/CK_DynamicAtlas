@@ -120,6 +120,9 @@ namespace CK.DynamicAtlas.Runtime
         [Tooltip("压缩时单张图片最大允许边长（像素）")]
         public int compressionMaxTextureSize = 512;
 
+        [Tooltip("是否启用 LZ4 压缩（减小 StreamingAssets 体积，运行时自动解压）")]
+        public bool useLZ4Compression = true;
+
         // ==========================================
         // Helper: 根据当前运行时平台返回纹理格式
         // ==========================================

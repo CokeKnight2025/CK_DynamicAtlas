@@ -1,10 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using Unity.Collections;
 using UnityEngine;
-using CK.DynamicAtlas.Runtime;
 using CK.DynamicAtlas.Runtime.Streaming;
 
 namespace CK.DynamicAtlas.Runtime
@@ -71,9 +68,19 @@ namespace CK.DynamicAtlas.Runtime
                 string sName = parts[0];
                 if (int.TryParse(parts[1], out int w) && int.TryParse(parts[2], out int h))
                 {
-                    int bw = (w + BLOCK_SIZE - 1) / BLOCK_SIZE + 2 * paddingBlocks;
-                    int bh = (h + BLOCK_SIZE - 1) / BLOCK_SIZE + 2 * paddingBlocks;
-                    int len = bw * bh * BYTES_PER_BLOCK;
+                    int len = 0;
+                    // 如果配置开启了 LZ4，且清单中确实存有第 4 列压缩大小，则直接使用它
+                    if (cfg.useLZ4Compression && parts.Length >= 4 && int.TryParse(parts[3], out int compressedLen))
+                    {
+                        len = compressedLen;
+                    }
+                    else
+                    {
+                        // 否则（未开启LZ4，或读取老旧3列文本配置）退回到原生大小计算公式
+                        int bw = (w + BLOCK_SIZE - 1) / BLOCK_SIZE + 2 * paddingBlocks;
+                        int bh = (h + BLOCK_SIZE - 1) / BLOCK_SIZE + 2 * paddingBlocks;
+                        len = bw * bh * BYTES_PER_BLOCK;
+                    }
 
                     manifest[sName] = new SpriteInfo
                     {

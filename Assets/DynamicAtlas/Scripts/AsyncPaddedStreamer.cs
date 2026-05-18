@@ -10,7 +10,6 @@ using Unity.Collections.LowLevel.Unsafe;
 using UnityEngine;
 using Debug = UnityEngine.Debug;
 using CK.DynamicAtlas.Runtime;
-using CK.DynamicAtlas.Runtime.Streaming;
 
 namespace CK.DynamicAtlas.Runtime.Streaming
 {
@@ -100,9 +99,12 @@ namespace CK.DynamicAtlas.Runtime.Streaming
         // --- 1. 后台 IO 线程 (Padding 核心) ---
         private async Task IOThreadLoop()
         {
+            var cfg = DynamicAtlasConfig.Default;
             Dictionary<string, StreamingAssetStream> streams = new Dictionary<string, StreamingAssetStream>();
-            // 复用读取 Buffer (最大 512x512 DXT5 = 256KB)
+
+            // 动态复用 Buffer，初始化为 256KB 并根据需要自动扩容
             byte[] readBuffer = new byte[512 * 512];
+            byte[] decompressBuffer = null;
 
             while (_isRunning)
             {
@@ -127,7 +129,6 @@ namespace CK.DynamicAtlas.Runtime.Streaming
                         // 获取流
                         if (!streams.ContainsKey(req.FilePath))
                         {
-                            //streams[req.FilePath] = new FileStream(req.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.RandomAccess);
                             streams[req.FilePath] = new StreamingAssetStream(req.FilePath);
                         }
                         StreamingAssetStream sas = streams[req.FilePath];
@@ -135,33 +136,97 @@ namespace CK.DynamicAtlas.Runtime.Streaming
                         // IO 读取
                         sas.Seek(req.Offset, SeekOrigin.Begin);
 
-                        // 核心优化：如果尺寸完美匹配，无需 Padding 循环
-                        if (req.Width == containerSize && req.Height == containerSize)
+                        // 动态安全保证：如果配置或文件偏大，扩容读缓存
+                        if (readBuffer.Length < req.CompressedSize)
                         {
-                            int actualRead = sas.Read(readBuffer, 0, req.CompressedSize);
-                            NativeArray<byte>.Copy(readBuffer, 0, paddedData, 0, actualRead);
+                            readBuffer = new byte[Mathf.NextPowerOfTwo(req.CompressedSize)];
+                        }
+
+                        if (cfg.useLZ4Compression)
+                        {
+                            // 1. 先读入 LZ4 压缩密文
+                            sas.Read(readBuffer, 0, req.CompressedSize);
+
+                            int srcBlocksX = (req.Width + BLOCK_SIZE - 1) / BLOCK_SIZE;
+                            int srcBlocksY = (req.Height + BLOCK_SIZE - 1) / BLOCK_SIZE;
+                            int uncompressedPaddedSize = srcBlocksX * srcBlocksY * BYTES_PER_BLOCK;
+
+                            // 2. 区分尺寸完美匹配和需要再次补齐的情况
+                            if (req.Width == containerSize && req.Height == containerSize)
+                            {
+                                // 完美匹配：直接将数据用指针解压到 NativeArray 中，0内存搬运开销
+                                unsafe
+                                {
+                                    byte* dstPtr = (byte*)NativeArrayUnsafeUtility.GetUnsafeBufferPointerWithoutChecks(paddedData);
+                                    fixed (byte* srcPtr = readBuffer)
+                                    {
+                                        K4os.Compression.LZ4.LZ4Codec.Decode(srcPtr, req.CompressedSize, dstPtr, totalBytes);
+                                    }
+                                }
+                            }
+                            else
+                            {
+                                // 需要二次补齐：解压到复用的托管解压缓存，再按行复制
+                                if (decompressBuffer == null || decompressBuffer.Length < uncompressedPaddedSize)
+                                {
+                                    decompressBuffer = new byte[Mathf.NextPowerOfTwo(uncompressedPaddedSize)];
+                                }
+
+                                unsafe
+                                {
+                                    fixed (byte* srcPtr = readBuffer)
+                                    fixed (byte* decPtr = decompressBuffer)
+                                    {
+                                        K4os.Compression.LZ4.LZ4Codec.Decode(srcPtr, req.CompressedSize, decPtr, uncompressedPaddedSize);
+                                    }
+                                }
+
+                                int srcRowBytes = srcBlocksX * BYTES_PER_BLOCK;
+                                int dstRowBytes = blocksAcross * BYTES_PER_BLOCK;
+
+                                unsafe
+                                {
+                                    byte* dstBase = (byte*)NativeArrayUnsafeUtility.GetUnsafeBufferPointerWithoutChecks(paddedData);
+                                    fixed (byte* srcBase = decompressBuffer)
+                                    {
+                                        for (int y = 0; y < srcBlocksY; y++)
+                                        {
+                                            byte* srcPtr = srcBase + (y * srcRowBytes);
+                                            byte* dstPtr = dstBase + (y * dstRowBytes);
+                                            UnsafeUtility.MemCpy(dstPtr, srcPtr, srcRowBytes);
+                                        }
+                                    }
+                                }
+                            }
                         }
                         else
                         {
-                            // 需要 Padding：先读入 Buffer
-                            sas.Read(readBuffer, 0, req.CompressedSize);
-
-                            // 执行行对齐拷贝
-                            int srcBlocksX = (req.Width + BLOCK_SIZE - 1) / BLOCK_SIZE;
-                            int srcBlocksY = (req.Height + BLOCK_SIZE - 1) / BLOCK_SIZE;
-                            int srcRowBytes = srcBlocksX * BYTES_PER_BLOCK;
-                            int dstRowBytes = blocksAcross * BYTES_PER_BLOCK;
-
-                            unsafe
+                            // --- 原始未压缩路径保持完全不变 ---
+                            if (req.Width == containerSize && req.Height == containerSize)
                             {
-                                byte* dstBase = (byte*)NativeArrayUnsafeUtility.GetUnsafeBufferPointerWithoutChecks(paddedData);
-                                fixed (byte* srcBase = readBuffer)
+                                int actualRead = sas.Read(readBuffer, 0, req.CompressedSize);
+                                NativeArray<byte>.Copy(readBuffer, 0, paddedData, 0, actualRead);
+                            }
+                            else
+                            {
+                                sas.Read(readBuffer, 0, req.CompressedSize);
+
+                                int srcBlocksX = (req.Width + BLOCK_SIZE - 1) / BLOCK_SIZE;
+                                int srcBlocksY = (req.Height + BLOCK_SIZE - 1) / BLOCK_SIZE;
+                                int srcRowBytes = srcBlocksX * BYTES_PER_BLOCK;
+                                int dstRowBytes = blocksAcross * BYTES_PER_BLOCK;
+
+                                unsafe
                                 {
-                                    for (int y = 0; y < srcBlocksY; y++)
+                                    byte* dstBase = (byte*)NativeArrayUnsafeUtility.GetUnsafeBufferPointerWithoutChecks(paddedData);
+                                    fixed (byte* srcBase = readBuffer)
                                     {
-                                        byte* srcPtr = srcBase + (y * srcRowBytes);
-                                        byte* dstPtr = dstBase + (y * dstRowBytes);
-                                        UnsafeUtility.MemCpy(dstPtr, srcPtr, srcRowBytes);
+                                        for (int y = 0; y < srcBlocksY; y++)
+                                        {
+                                            byte* srcPtr = srcBase + (y * srcRowBytes);
+                                            byte* dstPtr = dstBase + (y * dstRowBytes);
+                                            UnsafeUtility.MemCpy(dstPtr, srcPtr, srcRowBytes);
+                                        }
                                     }
                                 }
                             }

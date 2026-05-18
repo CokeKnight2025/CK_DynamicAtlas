@@ -4,7 +4,6 @@ using System.Linq;
 using System.Text;
 using UnityEditor;
 using UnityEngine;
-using UnityEngine.Rendering;
 using CK.DynamicAtlas.Runtime;
 
 namespace CK.DynamicAtlas.Editor
@@ -71,6 +70,7 @@ namespace CK.DynamicAtlas.Editor
 
         private static void ProcessSubFolder(DirectoryInfo subDir, string outputDir, int maxTextureSize)
         {
+            var cfg = DynamicAtlasConfig.Default;
             string relativePath = GetRelativeAssetPath(subDir.FullName);
             string[] guids = AssetDatabase.FindAssets("t:Texture", new[] { relativePath });
 
@@ -109,8 +109,27 @@ namespace CK.DynamicAtlas.Editor
 
                     if (paddedData != null && paddedData.Length > 0)
                     {
-                        fs.Write(paddedData, 0, paddedData.Length);
-                        sw.WriteLine($"{Path.GetFileName(path)},{sourceTex.width},{sourceTex.height}");
+                        if (cfg.useLZ4Compression)
+                        {
+                            // 使用 K4os.Compression.LZ4 压缩 paddedData
+                            int maxTargetSize = K4os.Compression.LZ4.LZ4Codec.MaximumOutputSize(paddedData.Length);
+                            byte[] lz4Buffer = new byte[maxTargetSize];
+                            int compressedLength = K4os.Compression.LZ4.LZ4Codec.Encode(
+                                paddedData, 0, paddedData.Length,
+                                lz4Buffer, 0, lz4Buffer.Length,
+                                K4os.Compression.LZ4.LZ4Level.L00_FAST
+                            );
+
+                            fs.Write(lz4Buffer, 0, compressedLength);
+                            // 格式扩展：在末尾追加压缩后的尺寸
+                            sw.WriteLine($"{Path.GetFileName(path)},{sourceTex.width},{sourceTex.height},{compressedLength}");
+                        }
+                        else
+                        {
+                            // 原始未压缩路径
+                            fs.Write(paddedData, 0, paddedData.Length);
+                            sw.WriteLine($"{Path.GetFileName(path)},{sourceTex.width},{sourceTex.height}");
+                        }
                     }
                 }
             }
