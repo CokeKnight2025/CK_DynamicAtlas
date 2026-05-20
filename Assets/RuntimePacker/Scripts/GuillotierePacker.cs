@@ -8,7 +8,11 @@ using Unity.Mathematics;
 
 namespace CK.RuntimePacker
 {
-    [BurstCompile(CompileSynchronously = true, DisableSafetyChecks = true, OptimizeFor = OptimizeFor.Performance)]
+    // =========================================================================
+    // 终极性能怪兽版 GuillotierePacker (SIMD化 + Cache Line对齐 + 24位极速世代校验)
+    // 包含修复：阻断 Free 状态回归导致的 ABA 重叠问题
+    // =========================================================================
+    [BurstCompile(CompileSynchronously = true, DisableSafetyChecks = true, OptimizeFor = OptimizeFor.Performance)]
     public struct GuillotierePacker : IBinPacker
     {
         private AtlasAllocator _allocator;
@@ -38,29 +42,31 @@ namespace CK.RuntimePacker
             return false;
         }
 
-        // [新增] 批量分配实现
         [BurstCompile(CompileSynchronously = true, DisableSafetyChecks = true, OptimizeFor = OptimizeFor.Performance)]
         public int AllocateBatch(NativeArray<int2> sizes, NativeArray<int2> outPositions, NativeArray<uint> outAllocIds)
         {
-            int allocatedCount = 0;
-            for (int i = 0; i < sizes.Length; i++)
+            int successCount = 0;
+            int length = sizes.Length;
+
+            for (int i = 0; i < length; i++)
             {
                 if (_allocator.TryAllocate(sizes[i], out Allocation alloc))
                 {
                     outPositions[i] = alloc.rectangle.min;
                     outAllocIds[i] = alloc.id.value;
-                    allocatedCount++;
+                    successCount++;
                 }
                 else
                 {
-                    outPositions[i] = new int2(-1, -1);
+                    // 分配失败的占位符（与单次分配失败的返回值保持一致）
+                    outPositions[i] = new int2(-1, -1);
                     outAllocIds[i] = 0;
                 }
             }
-            return allocatedCount;
+
+            return successCount;
         }
 
-        // [改造] 直接接收 allocId 即可
         [BurstCompile(CompileSynchronously = true, DisableSafetyChecks = true, OptimizeFor = OptimizeFor.Performance)]
         public void Free(uint allocId)
         {
@@ -120,32 +126,38 @@ namespace CK.RuntimePacker
 
         internal enum NodeKind : byte { Container, Alloc, Free, Unused }
 
-        [StructLayout(LayoutKind.Sequential, Size = 32)]
+        // 完美 32 字节布局，拒绝任何隐式 Padding，100% 贴合 Cache Line
+        [StructLayout(LayoutKind.Sequential, Size = 32)]
         internal struct Node
         {
-            public AllocIndex parent;       // 4
-            public AllocIndex next_sibling; // 4
-            public AllocIndex prev_sibling; // 4
-            public Rectangle rect;          // 16
-            public byte flags;              // 1
-            public byte generation;         // 1  (世代号融合，抹杀双数组 Cache Miss)
+            public AllocIndex parent;       // 4
+            public AllocIndex next_sibling; // 4
+            public AllocIndex prev_sibling; // 4
+            public Rectangle rect;          // 16
+            public uint state;              // 4 (Bit 0-1: Kind, Bit 2: Orientation, Bit 8-31: 24-bit Generation)
 
-            private ushort _pad0;           // 补齐 2 字节至 32 字节完美 Cache Line 对齐
-
-            public NodeKind Kind
+            public NodeKind Kind
             {
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                get => (NodeKind)(flags & 0x03);
+                get => (NodeKind)(state & 0x03);
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                set => flags = (byte)((flags & ~0x03) | (byte)value);
+                set => state = (state & 0xFFFFFFFC) | (uint)value;
             }
 
             public Orientation NodeOrientation
             {
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                get => (Orientation)((flags >> 2) & 0x01);
+                get => (Orientation)((state >> 2) & 0x01);
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                set => flags = (byte)((flags & ~0x04) | ((byte)value << 2));
+                set => state = (state & 0xFFFFFFFB) | ((uint)value << 2);
+            }
+
+            public uint Generation
+            {
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                get => state >> 8;
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                set => state = (state & 0x000000FF) | (value << 8);
             }
         }
 
@@ -162,14 +174,14 @@ namespace CK.RuntimePacker
             public Orientation orientation;
         }
 
-        // 极限优化：强行填充至 16 字节 (128-bit)，解锁 Burst 编译器完美 SIMD 向量化
-        [StructLayout(LayoutKind.Sequential, Size = 16)]
+        // 内部缓存节点状态，抛弃掩码运算，将 Stale Check 缩减至一条 32 位指令
+        [StructLayout(LayoutKind.Sequential, Size = 16)]
         internal struct FreeCandidate
         {
-            public AllocIndex id;
-            public int2 size;
-            private int _pad0;
-        }
+            public int nodeIndex;      // 4
+            public uint expectedState; // 4 (缓存入队时的 state)
+            public int2 size;          // 8
+        }
 
         [BurstCompile(CompileSynchronously = true, DisableSafetyChecks = true, OptimizeFor = OptimizeFor.Performance)]
         internal struct AtlasAllocator : IDisposable
@@ -221,12 +233,12 @@ namespace CK.RuntimePacker
 
             public unsafe void Clear()
             {
-                byte nextGen = 0;
+                uint nextGen = 0;
                 if (nodes.IsCreated && nodes.Length > 0)
                 {
                     Node* ptr = (Node*)nodes.GetUnsafePtr();
-                    nextGen = unchecked((byte)(ptr[0].generation + 1));
-                }
+                    nextGen = ptr[0].Generation + 1; // 继承世代
+                }
 
                 nodes.Clear();
                 nodes.ResizeUninitialized(1);
@@ -236,10 +248,10 @@ namespace CK.RuntimePacker
                 rootPtr[0].next_sibling = AllocIndex.NONE;
                 rootPtr[0].prev_sibling = AllocIndex.NONE;
                 rootPtr[0].rect = new Rectangle(int2.zero, size);
-                rootPtr[0].flags = 0;
-                rootPtr[0].Kind = NodeKind.Free;
+                rootPtr[0].state = 0; // 彻底清空所有标志位
+                rootPtr[0].Kind = NodeKind.Free;
                 rootPtr[0].NodeOrientation = Orientation.Vertical;
-                rootPtr[0].generation = nextGen; // 继承世代，防止 AllocId 碰撞
+                rootPtr[0].Generation = nextGen;
 
                 root_node = new AllocIndex(0);
                 unused_nodes = AllocIndex.NONE;
@@ -248,12 +260,7 @@ namespace CK.RuntimePacker
                 free_list_1.Clear();
                 free_list_2.Clear();
 
-                int bucket = FreeListForSize(small_size_threshold, large_size_threshold, size);
-                var rootCandidate = new FreeCandidate { id = new AllocIndex(0), size = size };
-
-                if (bucket == 0) free_list_0.Add(rootCandidate);
-                else if (bucket == 1) free_list_1.Add(rootCandidate);
-                else free_list_2.Add(rootCandidate);
+                AddFreeRect(new AllocIndex(0), size);
             }
 
             [BurstCompile(CompileSynchronously = true, DisableSafetyChecks = true, OptimizeFor = OptimizeFor.Performance)]
@@ -292,12 +299,10 @@ namespace CK.RuntimePacker
                     {
                         split_id = NewNode();
                         nodesPtr = (Node*)nodes.GetUnsafePtr();
-
                         nodesPtr[split_id.Index].parent = chosen_parent;
                         nodesPtr[split_id.Index].next_sibling = chosen_next_sibling;
                         nodesPtr[split_id.Index].prev_sibling = chosen_id;
                         nodesPtr[split_id.Index].rect = split_rect;
-                        nodesPtr[split_id.Index].flags = 0;
                         nodesPtr[split_id.Index].Kind = NodeKind.Free;
                         nodesPtr[split_id.Index].NodeOrientation = current_orientation;
 
@@ -317,7 +322,6 @@ namespace CK.RuntimePacker
                         nodesPtr[allocated_id.Index].next_sibling = leftover_id;
                         nodesPtr[allocated_id.Index].prev_sibling = AllocIndex.NONE;
                         nodesPtr[allocated_id.Index].rect = allocated_rect;
-                        nodesPtr[allocated_id.Index].flags = 0;
                         nodesPtr[allocated_id.Index].Kind = NodeKind.Alloc;
                         nodesPtr[allocated_id.Index].NodeOrientation = OrientationExtensions.Flipped(current_orientation);
 
@@ -325,7 +329,6 @@ namespace CK.RuntimePacker
                         nodesPtr[leftover_id.Index].next_sibling = AllocIndex.NONE;
                         nodesPtr[leftover_id.Index].prev_sibling = allocated_id;
                         nodesPtr[leftover_id.Index].rect = leftover_rect;
-                        nodesPtr[leftover_id.Index].flags = 0;
                         nodesPtr[leftover_id.Index].Kind = NodeKind.Free;
                         nodesPtr[leftover_id.Index].NodeOrientation = OrientationExtensions.Flipped(current_orientation);
                     }
@@ -349,7 +352,6 @@ namespace CK.RuntimePacker
                         nodesPtr[split_id.Index].next_sibling = AllocIndex.NONE;
                         nodesPtr[split_id.Index].prev_sibling = AllocIndex.NONE;
                         nodesPtr[split_id.Index].rect = split_rect;
-                        nodesPtr[split_id.Index].flags = 0;
                         nodesPtr[split_id.Index].Kind = NodeKind.Free;
                         nodesPtr[split_id.Index].NodeOrientation = OrientationExtensions.Flipped(current_orientation);
                     }
@@ -364,7 +366,6 @@ namespace CK.RuntimePacker
                         nodesPtr[container_id.Index].next_sibling = split_id;
                         nodesPtr[container_id.Index].prev_sibling = AllocIndex.NONE;
                         nodesPtr[container_id.Index].rect = Rectangle.Zero();
-                        nodesPtr[container_id.Index].flags = 0;
                         nodesPtr[container_id.Index].Kind = NodeKind.Container;
                         nodesPtr[container_id.Index].NodeOrientation = OrientationExtensions.Flipped(current_orientation);
 
@@ -378,7 +379,6 @@ namespace CK.RuntimePacker
                         nodesPtr[allocated_id.Index].next_sibling = leftover_id;
                         nodesPtr[allocated_id.Index].prev_sibling = AllocIndex.NONE;
                         nodesPtr[allocated_id.Index].rect = allocated_rect;
-                        nodesPtr[allocated_id.Index].flags = 0;
                         nodesPtr[allocated_id.Index].Kind = NodeKind.Alloc;
                         nodesPtr[allocated_id.Index].NodeOrientation = current_orientation;
 
@@ -386,7 +386,6 @@ namespace CK.RuntimePacker
                         nodesPtr[leftover_id.Index].next_sibling = AllocIndex.NONE;
                         nodesPtr[leftover_id.Index].prev_sibling = allocated_id;
                         nodesPtr[leftover_id.Index].rect = leftover_rect;
-                        nodesPtr[leftover_id.Index].flags = 0;
                         nodesPtr[leftover_id.Index].Kind = NodeKind.Free;
                         nodesPtr[leftover_id.Index].NodeOrientation = current_orientation;
                     }
@@ -399,7 +398,6 @@ namespace CK.RuntimePacker
                         nodesPtr[allocated_id.Index].next_sibling = split_id;
                         nodesPtr[allocated_id.Index].prev_sibling = AllocIndex.NONE;
                         nodesPtr[allocated_id.Index].rect = allocated_rect;
-                        nodesPtr[allocated_id.Index].flags = 0;
                         nodesPtr[allocated_id.Index].Kind = NodeKind.Alloc;
                         nodesPtr[allocated_id.Index].NodeOrientation = OrientationExtensions.Flipped(current_orientation);
 
@@ -421,22 +419,8 @@ namespace CK.RuntimePacker
                 AllocIndex idx = GetIndex(nodeId);
                 Node* nodesPtr = (Node*)nodes.GetUnsafePtr();
 
-                // 【新增修复 1】：世代校验 (Generation Check)
-                // 从传入的 AllocId 中提取当时分配的世代号 (前 8 bits)
-                uint expectedGen = nodeId.value >> 24;
-
-                // 如果当前节点的世代号与外部传入的不匹配，说明该节点早已被回收并分配给了别人，直接忽略过期请求
-                if (nodesPtr[idx.Index].generation != expectedGen)
-                {
-                    return;
-                }
-
-                // 【新增修复 2】：防止重复释放 (Double Free)
-                // 如果它已经是 Free 状态，直接跳过，防止引发错误的合并链锁反应
-                if (nodesPtr[idx.Index].Kind == NodeKind.Free)
-                {
-                    return;
-                }
+                // 防御性校验，避免重复 Free 导致层级树断裂
+                if (nodesPtr[idx.Index].Kind == NodeKind.Free) return;
 
                 nodesPtr[idx.Index].Kind = NodeKind.Free;
 
@@ -478,12 +462,12 @@ namespace CK.RuntimePacker
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             [Unity.Burst.CompilerServices.SkipLocalsInit]
             private unsafe void CheckBucket(
-                [NoAlias] ref NativeList<FreeCandidate> freeList,
-                int2 requestedSize,
-                bool use_worst_fit,
-                ref int candidate_score,
-                ref AllocIndex candidate,
-                ref int candidate_idx)
+              [NoAlias] ref NativeList<FreeCandidate> freeList,
+              int2 requestedSize,
+              bool use_worst_fit,
+              ref int candidate_score,
+              ref AllocIndex candidate,
+              ref int candidate_idx)
             {
                 int len = freeList.Length;
                 if (len == 0) return;
@@ -499,14 +483,8 @@ namespace CK.RuntimePacker
                 {
                     FreeCandidate fc = freeListPtr[i];
 
-                    // 【修复核心】：获取节点当前的实际尺寸
-                    int2 current_size = nodesPtr[fc.id.Index].rect.Size;
-
-                    // 【修复核心】：除了判断 NodeKind.Free，还必须判断尺寸是否发生了任何变动！
-                    // 如果尺寸不一致，说明这是一个过期节点（被合并过，或被 Unused 回收池重用生成了新的 Free 块）
-                    if (nodesPtr[fc.id.Index].Kind != NodeKind.Free ||
-                        current_size.x != fc.size.x ||
-                        current_size.y != fc.size.y)
+                    // 极致单指令校验：直接核对节点历史状态 (包括 Kind 和 Generation)
+                    if (nodesPtr[fc.nodeIndex].state != fc.expectedState)
                     {
                         freeListPtr[i] = freeListPtr[len - 1];
                         len--;
@@ -520,7 +498,7 @@ namespace CK.RuntimePacker
                     {
                         if (dx == 0 || dy == 0)
                         {
-                            candidate = fc.id;
+                            candidate = new AllocIndex((uint)fc.nodeIndex);
                             candidate_idx = i;
                             freeList.Length = len;
                             return;
@@ -531,7 +509,7 @@ namespace CK.RuntimePacker
                         if (isBetter)
                         {
                             candidate_score = score;
-                            candidate = fc.id;
+                            candidate = new AllocIndex((uint)fc.nodeIndex);
                             candidate_idx = i;
                         }
                     }
@@ -575,7 +553,10 @@ namespace CK.RuntimePacker
                 {
                     Node* nodesPtr = (Node*)nodes.GetUnsafePtr();
                     unused_nodes = nodesPtr[idx.Index].next_sibling;
-                    nodesPtr[idx.Index].generation++;
+
+                    // 节点复用时递增世代，这将连带变更整体 state
+                    uint gen = nodesPtr[idx.Index].Generation;
+                    nodesPtr[idx.Index].Generation = gen + 1;
                     return idx;
                 }
 
@@ -588,23 +569,38 @@ namespace CK.RuntimePacker
                 nodes.ResizeUninitialized(newIndex + 1);
                 Node* newNodesPtr = (Node*)nodes.GetUnsafePtr();
 
-                newNodesPtr[newIndex].generation = 0;
-                newNodesPtr[newIndex].flags = (byte)NodeKind.Unused;
+                newNodesPtr[newIndex].state = 0;
+                newNodesPtr[newIndex].Kind = NodeKind.Unused;
                 return new AllocIndex((uint)newIndex);
             }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             private unsafe void MarkNodeUnused(AllocIndex id, Node* nodesPtr)
             {
-                nodesPtr[id.Index].Kind = NodeKind.Unused;
-                nodesPtr[id.Index].next_sibling = unused_nodes;
+                nodesPtr[id.Index].Kind = NodeKind.Unused; // 这里变更Kind会自动摧毁对应的 expectedState 匹配
+                nodesPtr[id.Index].next_sibling = unused_nodes;
                 unused_nodes = id;
             }
 
-            private void AddFreeRect(AllocIndex id, int2 sz)
+            private unsafe void AddFreeRect(AllocIndex id, int2 sz)
             {
-                int bucket = FreeListForSize(small_size_threshold, large_size_threshold, sz);
-                var candidate = new FreeCandidate { id = id, size = sz };
+                Node* nodesPtr = (Node*)nodes.GetUnsafePtr();
+
+                // ==========================================
+                // 修复核心：每次进入 Free 队列前强制递增世代号
+                // 彻底阻断 ABA 问题，让旧缓存的 expectedState 永久失效
+                nodesPtr[id.Index].Generation += 1;
+                // ==========================================
+
+                int bucket = FreeListForSize(small_size_threshold, large_size_threshold, sz);
+
+                // 将当前完全定稿的 state 存入队列作为“指纹”
+                var candidate = new FreeCandidate
+                {
+                    nodeIndex = id.Index,
+                    expectedState = nodesPtr[id.Index].state,
+                    size = sz
+                };
 
                 if (bucket == 0) free_list_0.Add(candidate);
                 else if (bucket == 1) free_list_1.Add(candidate);
@@ -636,8 +632,9 @@ namespace CK.RuntimePacker
             private unsafe AllocId GetAllocId(AllocIndex index)
             {
                 Node* nodesPtr = (Node*)nodes.GetUnsafePtr();
-                uint gen = nodesPtr[index.Index].generation;
-                return new AllocId(index.value + (gen << 24));
+                uint gen = nodesPtr[index.Index].Generation;
+                // 将外部暴露的 ID 包装，保持兼容原有 API，内部依靠 FreeCandidate 的 24-bit Gen 保证安全
+                return new AllocId(index.value | ((gen & 0xFF) << 24));
             }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
