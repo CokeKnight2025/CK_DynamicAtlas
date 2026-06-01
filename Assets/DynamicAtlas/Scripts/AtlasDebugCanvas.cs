@@ -18,13 +18,13 @@ namespace CK.DynamicAtlas.Runtime
             if (_canvasGO != null) return;
 
             _canvasGO = new GameObject("AtlasDebugCanvas");
-            _canvasGO.hideFlags = HideFlags.DontSave;
+            //_canvasGO.hideFlags = HideFlags.DontSave;
             var canvas = _canvasGO.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
             canvas.transform.localPosition = new Vector3(5000, 5000, 0);
 
             var rawImageGO = new GameObject("RuntimeAtlasImage");
-            rawImageGO.hideFlags = HideFlags.DontSave;
+            //rawImageGO.hideFlags = HideFlags.DontSave;
             rawImageGO.transform.SetParent(_canvasGO.transform, false);
             _rawImage = rawImageGO.AddComponent<RawImage>();
             _rawImage.rectTransform.sizeDelta = new Vector2(atlasSize, atlasSize);
