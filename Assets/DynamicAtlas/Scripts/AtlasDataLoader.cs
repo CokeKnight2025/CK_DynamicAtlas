@@ -17,9 +17,12 @@ namespace CK.DynamicAtlas.Runtime
         public Action<Texture2D> callBack;
     }
 
-    public class AtlasDataLoader : MonoBehaviour
+    // 移除 MonoBehaviour，不再作为组件挂载
+    public class AtlasDataLoader
     {
-        private static AsyncPaddedStreamer streamer;
+        // 移除 static，作为实例状态存储
+        private AsyncPaddedStreamer _streamer;
+        private Dictionary<string, Dictionary<string, SpriteInfo>> _manifestCache = new Dictionary<string, Dictionary<string, SpriteInfo>>();
 
         public class Atlas
         {
@@ -35,9 +38,14 @@ namespace CK.DynamicAtlas.Runtime
             public int Length;
         }
 
-        private static Dictionary<string, Dictionary<string, SpriteInfo>> _manifestCache = new Dictionary<string, Dictionary<string, SpriteInfo>>();
+        // 构造函数注入 Streamer
+        public AtlasDataLoader(AsyncPaddedStreamer streamer)
+        {
+            _streamer = streamer;
+            StreamingAssetStream.InitializeOnMainThread();
+        }
 
-        private static Dictionary<string, SpriteInfo> GetOrLoadManifest(string atlasName)
+        private Dictionary<string, SpriteInfo> GetOrLoadManifest(string atlasName)
         {
             if (_manifestCache.TryGetValue(atlasName, out var manifest)) return manifest;
 
@@ -69,14 +77,12 @@ namespace CK.DynamicAtlas.Runtime
                 if (int.TryParse(parts[1], out int w) && int.TryParse(parts[2], out int h))
                 {
                     int len = 0;
-                    // 如果配置开启了 LZ4，且清单中确实存有第 4 列压缩大小，则直接使用它
                     if (cfg.useLZ4Compression && parts.Length >= 4 && int.TryParse(parts[3], out int compressedLen))
                     {
                         len = compressedLen;
                     }
                     else
                     {
-                        // 否则（未开启LZ4，或读取老旧3列文本配置）退回到原生大小计算公式
                         int bw = (w + BLOCK_SIZE - 1) / BLOCK_SIZE + 2 * paddingBlocks;
                         int bh = (h + BLOCK_SIZE - 1) / BLOCK_SIZE + 2 * paddingBlocks;
                         len = bw * bh * BYTES_PER_BLOCK;
@@ -97,27 +103,14 @@ namespace CK.DynamicAtlas.Runtime
             return manifest;
         }
 
-        public static bool GetSpriteInfo(string atlasName, string spriteName, out SpriteInfo info)
+        public bool GetSpriteInfo(string atlasName, string spriteName, out SpriteInfo info)
         {
             info = default;
             var manifest = GetOrLoadManifest(atlasName);
             return manifest != null && manifest.TryGetValue(spriteName, out info);
         }
 
-        public static void Init()
-        {
-            streamer = FindObjectOfType<AsyncPaddedStreamer>();
-            if (streamer == null)
-            {
-                GameObject go = new GameObject("AsyncPaddedStreamer_Auto");
-                streamer = go.AddComponent<AsyncPaddedStreamer>();
-            }
-            streamer.Init();
-
-            StreamingAssetStream.InitializeOnMainThread();
-        }
-
-        public static void Load(List<AtlasLoadContext> contexts, Action onComplete)
+        public void Load(List<AtlasLoadContext> contexts, Action onComplete)
         {
             if (contexts == null || contexts.Count == 0)
             {
@@ -135,7 +128,6 @@ namespace CK.DynamicAtlas.Runtime
             int paddingBlocks = cfg.padding / 4;
             int pixelPadding = paddingBlocks * 4;
 
-            // Group by atlas to minimize lookup
             var groups = contexts.GroupBy(c => c.atlasName);
 
             foreach (var group in groups)
@@ -146,12 +138,10 @@ namespace CK.DynamicAtlas.Runtime
                 var manifest = GetOrLoadManifest(atlasName);
                 if (manifest == null) continue;
 
-                // Create Requests for this group
                 foreach (var ctx in group)
                 {
                     if (manifest.TryGetValue(ctx.spriteName, out var info))
                     {
-                        // Update context with size info
                         ctx.Width = info.Width;
                         ctx.Height = info.Height;
 
@@ -182,8 +172,8 @@ namespace CK.DynamicAtlas.Runtime
                 return;
             }
 
-            // Process Batch
-            streamer.ProcessBatch(ioRequests,
+            // 使用实例变量 _streamer 调用
+            _streamer.ProcessBatch(ioRequests,
                 (id, container) =>
                 {
                     if (reqIdToContext.TryGetValue(id, out var ctx))

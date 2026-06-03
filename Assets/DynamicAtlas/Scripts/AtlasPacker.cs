@@ -29,11 +29,11 @@ namespace CK.DynamicAtlas.Runtime
 
     public class AtlasPacker : MonoBehaviour
     {
-        public static AtlasPacker Instance { get; private set; }
-
         private IBinPacker _rectPacker;
         private List<PackRequestContext> _pendingRequests = new List<PackRequestContext>();
-        private bool _isProcessingBatch = false;
+
+        // 保存外部注入的紧急重排回调
+        private Action _onRescueRepackRequired;
 
         // 水位线与面积统计
         private long _totalArea;
@@ -43,9 +43,10 @@ namespace CK.DynamicAtlas.Runtime
 
         public bool IsRepacking { get; private set; } = false;
 
-        public void Init(int atlasSize, int blockPadding)
+        // 修改 Init 方法签名，接收 Action 回调
+        public void Init(int atlasSize, int blockPadding, Action onRescueRepackRequired)
         {
-            Instance = this;
+            _onRescueRepackRequired = onRescueRepackRequired;
             _totalArea = (long)atlasSize * atlasSize;
 
             // 按照原逻辑初始化 GuillotierePacker
@@ -70,7 +71,7 @@ namespace CK.DynamicAtlas.Runtime
         }
 
         /// <summary>
-        /// 核心改造点 2：采用协程每一帧处理一批数据（暂时不设上限）
+        /// 采用协程每一帧处理一批数据
         /// </summary>
         private IEnumerator Co_ProcessPackBatch()
         {
@@ -82,8 +83,6 @@ namespace CK.DynamicAtlas.Runtime
                     yield return null;
                     continue;
                 }
-
-                _isProcessingBatch = true;
 
                 // 暂不设上限，将当前队列里的所有任务作为一批处理
                 int batchCount = _pendingRequests.Count;
@@ -138,8 +137,9 @@ namespace CK.DynamicAtlas.Runtime
                 if (needRescueRepack)
                 {
                     Debug.LogWarning("[AtlasPacker] Batch allocation hit full space. Triggering immediate rescue repack.");
-                    // 通知 Manager 执行紧急重排 (同步阻塞式)
-                    AtlasManager.Instance.RepackImmediate();
+
+                    // 核心改造点：使用委托回调，彻底解耦，不再强依赖 AtlasManager.Instance
+                    _onRescueRepackRequired?.Invoke();
 
                     // 重排后，对刚才失败的请求进行单点抢救尝试
                     foreach (var req in currentBatch)
@@ -175,7 +175,6 @@ namespace CK.DynamicAtlas.Runtime
                     }
                 }
 
-                _isProcessingBatch = false;
                 yield return null;
             }
         }

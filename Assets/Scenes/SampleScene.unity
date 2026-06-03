@@ -506,9 +506,7 @@ GameObject:
   - component: {fileID: 1881355921}
   - component: {fileID: 1881355920}
   - component: {fileID: 1881355919}
-  - component: {fileID: 1881355918}
   - component: {fileID: 1881355917}
-  - component: {fileID: 1881355922}
   m_Layer: 0
   m_Name: Test
   m_TagString: Untagged
@@ -543,18 +541,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fe368df1f737b6c48b6fff541f32a769, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
---- !u!114 &1881355918
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1881355915}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: df3eb876d67d8654e9d506a12d85583e, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
 --- !u!114 &1881355919
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -568,6 +554,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   runtimeAtlas: {fileID: 0}
+  MaxConcurrentLoadTasks: 50
   HighWatermark: 0.75
   LowWatermark: 0.25
   AsyncRepackProcessPerFrame: 20
@@ -594,18 +581,6 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 329d270d7542c124c9b4f2de7fc019d4, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
---- !u!114 &1881355922
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1881355915}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 35119496eabd7e9489e65a451870af2f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
 --- !u!1660057539 &9223372036854775807

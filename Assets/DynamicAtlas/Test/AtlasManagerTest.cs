@@ -28,15 +28,23 @@ public class AtlasManagerTest : MonoBehaviour
 
     private class DynamicStrategy : IAtlasStrategy
     {
+        private readonly AtlasManager _manager;
+
+        // 通过构造函数注入非单例的 AtlasManager
+        public DynamicStrategy(AtlasManager manager)
+        {
+            _manager = manager;
+        }
+
         public void LoadSprite(string atlasName, string spriteName, Image image, Action onComplete)
-            => AtlasManager.Instance.LoadSprite(atlasName, spriteName, image, onComplete);
+            => _manager.LoadSprite(atlasName, spriteName, image, onComplete);
 
         public void ReleaseSprite(string atlasName, string spriteName, Image image)
-            => AtlasManager.Instance.ReleaseSprite(atlasName, spriteName, image);
+            => _manager.ReleaseSprite(atlasName, spriteName, image);
 
-        public void FreeAll() => AtlasManager.Instance.FreeAll();
+        public void FreeAll() => _manager.FreeAll();
 
-        public void RepackImmediate() => AtlasManager.Instance.RepackImmediate();
+        public void RepackImmediate() => _manager.RepackImmediate();
     }
 
     private class TraditionalStrategy : IAtlasStrategy
@@ -62,8 +70,9 @@ public class AtlasManagerTest : MonoBehaviour
     [Header("Testing Mode")]
     public AtlasTestMode CurrentMode = AtlasTestMode.Dynamic;
 
-    private readonly IAtlasStrategy _dynamicStrategy = new DynamicStrategy();
-    private readonly IAtlasStrategy _traditionalStrategy = new TraditionalStrategy();
+    private AtlasManager _atlasManager;
+    private IAtlasStrategy _dynamicStrategy;
+    private IAtlasStrategy _traditionalStrategy;
 
     private IAtlasStrategy ActiveStrategy => CurrentMode == AtlasTestMode.Dynamic ? _dynamicStrategy : _traditionalStrategy;
 
@@ -89,6 +98,17 @@ public class AtlasManagerTest : MonoBehaviour
 
     private void Start()
     {
+        // 获取或添加非单例的 AtlasManager
+        _atlasManager = GetComponent<AtlasManager>();
+        if (_atlasManager == null)
+        {
+            _atlasManager = gameObject.AddComponent<AtlasManager>();
+        }
+
+        // 初始化策略
+        _dynamicStrategy = new DynamicStrategy(_atlasManager);
+        _traditionalStrategy = new TraditionalStrategy();
+
         Initialize();
         CreateDebugUI();
     }
@@ -118,8 +138,9 @@ public class AtlasManagerTest : MonoBehaviour
             _imageNamePool.Add(txt);
         }
 
-        originHighWatermark = AtlasManager.Instance.HighWatermark;
-        originLowWatermark = AtlasManager.Instance.LowWatermark;
+        // 使用组件引用替换 Instance
+        originHighWatermark = _atlasManager.HighWatermark;
+        originLowWatermark = _atlasManager.LowWatermark;
     }
 
     private void LoadAllAtlasData()
@@ -241,7 +262,7 @@ public class AtlasManagerTest : MonoBehaviour
             if (count == 100)
             {
                 _isScrollingTestRunning = false;
-                
+
                 break;
             }
             yield return new WaitForSeconds(0.2f);
@@ -293,10 +314,10 @@ public class AtlasManagerTest : MonoBehaviour
     {
 
         // 设定极其敏感的水位线：面积超过 5% 即触顶，跌破 2% 即重排
-        AtlasManager.Instance.HighWatermark = 0.05f;
-        AtlasManager.Instance.LowWatermark = 0.02f;
+        _atlasManager.HighWatermark = 0.05f;
+        _atlasManager.LowWatermark = 0.02f;
 
-        Debug.Log($"[AsyncRepack] 临时水位线配置 -> High: {AtlasManager.Instance.HighWatermark:P0}, Low: {AtlasManager.Instance.LowWatermark:P0}");
+        Debug.Log($"[AsyncRepack] 临时水位线配置 -> High: {_atlasManager.HighWatermark:P0}, Low: {_atlasManager.LowWatermark:P0}");
 
         // 2. 加载图片以突破 HighWatermark
         Debug.Log("[AsyncRepack] Phase 1: 加载 150 张图片，突破高水位线...");
@@ -315,7 +336,7 @@ public class AtlasManagerTest : MonoBehaviour
         for (int i = 0; i < removeBatch.Count; i++)
         {
             var item = removeBatch[i];
-            int imgIndex = (30 + i) % IMAGE_POOL_SIZE; 
+            int imgIndex = (30 + i) % IMAGE_POOL_SIZE;
             var img = _imagePool[imgIndex];
 
             // 调用新增的解绑接口，并清除UI与缓存
@@ -330,8 +351,8 @@ public class AtlasManagerTest : MonoBehaviour
         yield return new WaitForSeconds(1.0f);
 
         // 5. 还原配置
-        AtlasManager.Instance.HighWatermark = originHighWatermark;
-        AtlasManager.Instance.LowWatermark = originLowWatermark;
+        _atlasManager.HighWatermark = originHighWatermark;
+        _atlasManager.LowWatermark = originLowWatermark;
         Debug.Log("[AsyncRepack] 测试完成，水位线配置已还原。");
     }
 
@@ -345,8 +366,8 @@ public class AtlasManagerTest : MonoBehaviour
 
     private IEnumerator AsyncRepackEdgeCaseRoutine()
     {
-        AtlasManager.Instance.HighWatermark = 0.05f;
-        AtlasManager.Instance.LowWatermark = 0.02f;
+        _atlasManager.HighWatermark = 0.05f;
+        _atlasManager.LowWatermark = 0.02f;
 
         Debug.Log("[EdgeCase] Phase 1: 加载 100 张图片...");
         int loadCount = Mathf.Min(100, _allSprites.Count);
@@ -365,7 +386,7 @@ public class AtlasManagerTest : MonoBehaviour
             _simulatedCache.Remove($"{item.atlas}_{item.sprite}");
         }
 
-        // 此时由于跌破低水位，AtlasManager.Co() 会在下一帧或本帧末尾开启 Co_RepackAsync 并设 _isRepacking = true
+        // 此时由于跌破低水位，_atlasManager 会在下一帧或本帧末尾开启 Co_RepackAsync 并设 _isRepacking = true
         // 紧接着我们要求再加载 50 张新图 (故意制造拥堵)
         var edgeBatch = _allSprites.OrderBy(_ => rng.Next()).Skip(150).Take(50).ToList();
         RunBatch(edgeBatch, 20, "EdgeCase_Load_2_DuringRepack");
@@ -373,8 +394,8 @@ public class AtlasManagerTest : MonoBehaviour
         Debug.Log("[EdgeCase] Phase 3: 观察 AtlasManager 是否成功将新请求挂起，并在重排完毕后安全恢复加载...");
         yield return new WaitForSeconds(1.0f);
 
-        AtlasManager.Instance.HighWatermark = originHighWatermark;
-        AtlasManager.Instance.LowWatermark = originLowWatermark;
+        _atlasManager.HighWatermark = originHighWatermark;
+        _atlasManager.LowWatermark = originLowWatermark;
         Debug.Log("[EdgeCase] 边界测试结束。");
     }
 
@@ -489,7 +510,7 @@ public class AtlasManagerTest : MonoBehaviour
         panelBg.color = new Color(0, 0, 0, 0.8f);
 
         VerticalLayoutGroup vlg = panelGo.AddComponent<VerticalLayoutGroup>();
-        vlg.padding = new RectOffset(20, 20, 40, 20); 
+        vlg.padding = new RectOffset(20, 20, 40, 20);
         vlg.spacing = 8; // 由于按钮增加到了11个，调小间距防止溢出
         vlg.childControlHeight = false;
         vlg.childForceExpandHeight = false;
@@ -613,13 +634,13 @@ public class AtlasManagerTest : MonoBehaviour
         scrollRt.offsetMax = new Vector2(0, 0);
 
         Image scrollBg = scrollView.AddComponent<Image>();
-        scrollBg.color = new Color(1, 1, 1, 0.01f); 
+        scrollBg.color = new Color(1, 1, 1, 0.01f);
         scrollView.AddComponent<RectMask2D>();
 
         ScrollRect scrollRect = scrollView.AddComponent<ScrollRect>();
-        scrollRect.horizontal = false; 
-        scrollRect.vertical = true;    
-        scrollRect.scrollSensitivity = 25f; 
+        scrollRect.horizontal = false;
+        scrollRect.vertical = true;
+        scrollRect.scrollSensitivity = 25f;
 
         GameObject content = new GameObject("ImageContent");
         content.transform.SetParent(scrollView.transform, false);
@@ -627,7 +648,7 @@ public class AtlasManagerTest : MonoBehaviour
 
         contentRt.anchorMin = new Vector2(0, 1);
         contentRt.anchorMax = new Vector2(1, 1);
-        contentRt.pivot = new Vector2(0.5f, 1); 
+        contentRt.pivot = new Vector2(0.5f, 1);
         contentRt.offsetMin = new Vector2(0, 0);
         contentRt.offsetMax = new Vector2(0, 0);
         contentRt.sizeDelta = new Vector2(0, 0);
@@ -639,8 +660,8 @@ public class AtlasManagerTest : MonoBehaviour
         grid.padding = new RectOffset(10, 10, 10, 10);
 
         ContentSizeFitter fitter = content.AddComponent<ContentSizeFitter>();
-        fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained; 
-        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;   
+        fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
         scrollRect.content = contentRt;
         scrollRect.viewport = scrollRt;

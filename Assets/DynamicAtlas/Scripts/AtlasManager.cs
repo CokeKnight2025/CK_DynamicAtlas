@@ -1,3 +1,4 @@
+using CK.DynamicAtlas.Runtime.Streaming;
 using CK.RuntimePacker;
 using System;
 using System.Collections;
@@ -63,9 +64,12 @@ namespace CK.DynamicAtlas.Runtime
         public bool IsBothReady => IsIoReady && IsPackReady;
     }
 
+    [RequireComponent(typeof(AtlasPacker))]
+    [RequireComponent(typeof(AsyncPaddedStreamer))]
     public class AtlasManager : MonoBehaviour
     {
-        public static AtlasManager Instance { get; private set; }
+        public AsyncPaddedStreamer PaddedStreamer { get; private set; }
+        private AtlasDataLoader _dataLoader;
 
         private Dictionary<(string, string), SpriteRecord> _spriteRecords = new Dictionary<(string, string), SpriteRecord>();
         private Dictionary<string, HashSet<string>> _atlasToSpriteNames = new Dictionary<string, HashSet<string>>();
@@ -100,9 +104,8 @@ namespace CK.DynamicAtlas.Runtime
 
         private Queue<Action> _pendingLoadsDuringRepack = new Queue<Action>();
 
-        // [优化 1]：排队系统配置参数与队列定义
         [Header("Load Queue Settings")]
-        public int MaxConcurrentLoadTasks = 50; // 单批次下发阈值
+        public int MaxConcurrentLoadTasks = 50;
         private Queue<(string, string)> _loadTaskQueue = new Queue<(string, string)>();
 
         [Header("Repack Settings (Override)")]
@@ -121,13 +124,6 @@ namespace CK.DynamicAtlas.Runtime
 
         private void Awake()
         {
-            if (Instance == null) Instance = this;
-            else
-            {
-                Destroy(gameObject);
-                return;
-            }
-
             var cfg = DynamicAtlasConfig.Default;
             _atlasSize = cfg.atlasSize;
             _blockPadding = cfg.padding / 4;
@@ -141,23 +137,32 @@ namespace CK.DynamicAtlas.Runtime
             {
                 runtimeAtlas = new Texture2D(_atlasSize, _atlasSize, _textureFormat, false);
                 runtimeAtlas.Apply(false, true);
-                runtimeAtlas.name = "GlobalRuntimeAtlas";
+                runtimeAtlas.name = $"GlobalRuntimeAtlas_{GetInstanceID()}";
             }
 
 #if UNITY_EDITOR
             AtlasDebugCanvas.Create(runtimeAtlas, _atlasSize);
 #endif
 
-            GameObject packerGo = new GameObject("AtlasPacker_Component");
-            packerGo.transform.SetParent(transform);
-            _atlasPacker = packerGo.AddComponent<AtlasPacker>();
-            _atlasPacker.Init(_atlasSize, _blockPadding);
+            _atlasPacker = GetComponent<AtlasPacker>();
+            if (_atlasPacker == null)
+            {
+                _atlasPacker = gameObject.AddComponent<AtlasPacker>();
+            }
+            // 核心修改点：将 RepackImmediate 直接作为 Action 传给 Packer，实现解耦
+            _atlasPacker.Init(_atlasSize, _blockPadding, RepackImmediate);
 
-            AtlasDataLoader.Init();
+            PaddedStreamer = GetComponent<AsyncPaddedStreamer>();
+            if (PaddedStreamer == null)
+            {
+                PaddedStreamer = gameObject.AddComponent<AsyncPaddedStreamer>();
+            }
+            PaddedStreamer.Init();
+
+            _dataLoader = new AtlasDataLoader(PaddedStreamer);
+
             StartCoroutine(Co_ProcessIoBatch());
             StartCoroutine(Co_WatermarkMonitor());
-
-            // [优化 2]：启动排队系统消费协程
             StartCoroutine(Co_ProcessLoadQueue());
         }
 
@@ -233,7 +238,6 @@ namespace CK.DynamicAtlas.Runtime
                 };
                 _spriteRecords[key] = record;
 
-                // [优化 3]：不再直接瞬间下发导致并发爆满，而是将请求推入缓存队列
                 _loadTaskQueue.Enqueue(key);
             }
 
@@ -244,20 +248,16 @@ namespace CK.DynamicAtlas.Runtime
             else record.PendingCallbacks.Add(onComplete);
         }
 
-        // [优化 4]：新增排队系统核心协程
         private IEnumerator Co_ProcessLoadQueue()
         {
             while (true)
             {
-                // 屏障拦截 1：如果正在重排，或者当前批次仍有会师任务在途（保证严格的一批一批执行），则等待
                 if (_atlasPacker.IsRepacking || _activeAssemblyTasks.Count > 0)
                 {
                     yield return null;
                     continue;
                 }
 
-                // 屏障拦截 2：如果已经触发了水位线警告，说明图集已高度碎片化急需重排。
-                // 挂起新批次下发，把执行权让给 Monitor 协程，让它发现 _activeAssemblyTasks 为 0 后顺利触发 Repack。
                 if (_hasHitLowWatermark)
                 {
                     yield return null;
@@ -271,8 +271,6 @@ namespace CK.DynamicAtlas.Runtime
 
                     if (_spriteRecords.TryGetValue(key, out var record))
                     {
-                        // 隐性防御拦截：如果该图片在排队等待期间，外部的引用就被释放了(RefCount <= 0)
-                        // 直接终止分配流程，释放占用记录，从而节省极大的图集无用 Alloc 开销。
                         if (record.RefCount <= 0)
                         {
                             FailRecord(record);
@@ -280,7 +278,6 @@ namespace CK.DynamicAtlas.Runtime
                             continue;
                         }
 
-                        // 真正推给底层系统
                         LaunchParallelLoadAndPack(key.Item1, key.Item2);
                         dispatchCount++;
                     }
@@ -294,7 +291,7 @@ namespace CK.DynamicAtlas.Runtime
         {
             var key = (atlasName, spriteName);
 
-            if (!AtlasDataLoader.GetSpriteInfo(atlasName, spriteName, out var info))
+            if (!_dataLoader.GetSpriteInfo(atlasName, spriteName, out var info))
             {
                 if (_spriteRecords.TryGetValue(key, out var rec)) FailRecord(rec);
                 return;
@@ -495,7 +492,7 @@ namespace CK.DynamicAtlas.Runtime
                     currentCount++;
 
                     long itemSize = 0;
-                    if (AtlasDataLoader.GetSpriteInfo(pendingObj.ctx.atlasName, pendingObj.ctx.spriteName, out var info))
+                    if (_dataLoader.GetSpriteInfo(pendingObj.ctx.atlasName, pendingObj.ctx.spriteName, out var info))
                     {
                         itemSize = info.Length;
                     }
@@ -526,7 +523,7 @@ namespace CK.DynamicAtlas.Runtime
         private void DispatchIoBatch(List<AtlasLoadContext> batch)
         {
             _isIoCollecting = true;
-            AtlasDataLoader.Load(batch, () =>
+            _dataLoader.Load(batch, () =>
             {
                 foreach (var ctx in batch)
                 {
@@ -653,7 +650,7 @@ namespace CK.DynamicAtlas.Runtime
             var activeRecords = GetSortedActiveRecords();
             Texture2D newAtlas = new Texture2D(_atlasSize, _atlasSize, _textureFormat, false);
             newAtlas.Apply(false, true);
-            newAtlas.name = "GlobalRuntimeAtlas";
+            newAtlas.name = $"GlobalRuntimeAtlas_{GetInstanceID()}";
 
             IBinPacker newPacker = _atlasPacker.CreateNewPackerInstance(_atlasSize);
             long newAllocatedArea = 0;
@@ -697,7 +694,7 @@ namespace CK.DynamicAtlas.Runtime
             var activeRecords = GetSortedActiveRecords();
             Texture2D newAtlas = new Texture2D(_atlasSize, _atlasSize, _textureFormat, false);
             newAtlas.Apply(false, true);
-            newAtlas.name = "GlobalRuntimeAtlas";
+            newAtlas.name = $"GlobalRuntimeAtlas_{GetInstanceID()}";
 
             IBinPacker newPacker = _atlasPacker.CreateNewPackerInstance(_atlasSize);
             long newAllocatedArea = 0;
@@ -870,7 +867,7 @@ namespace CK.DynamicAtlas.Runtime
             _activeAssemblyTasks.Clear();
             _pendingIoRequests.Clear();
             _pendingLoadsDuringRepack.Clear();
-            _loadTaskQueue.Clear(); // [优化清理]
+            _loadTaskQueue.Clear();
         }
 
         public void FreeAll()
@@ -882,7 +879,7 @@ namespace CK.DynamicAtlas.Runtime
             _activeAssemblyTasks.Clear();
             _pendingIoRequests.Clear();
             _pendingLoadsDuringRepack.Clear();
-            _loadTaskQueue.Clear(); // [优化清理]
+            _loadTaskQueue.Clear();
             _hasHitHighWatermark = false;
         }
     }
