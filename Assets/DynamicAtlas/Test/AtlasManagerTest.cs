@@ -29,20 +29,26 @@ public class AtlasManagerTest : MonoBehaviour
     private class DynamicStrategy : IAtlasStrategy
     {
         private readonly AtlasManager _manager;
+        private readonly SpriteHandler _handler; // [新增] 注入独立的图集应用层处理逻辑
 
-        // 通过构造函数注入非单例的 AtlasManager
-        public DynamicStrategy(AtlasManager manager)
+        // 通过构造函数注入非单例的 AtlasManager 与处理逻辑
+        public DynamicStrategy(AtlasManager manager, SpriteHandler handler)
         {
             _manager = manager;
+            _handler = handler;
         }
 
         public void LoadSprite(string atlasName, string spriteName, Image image, Action onComplete)
-            => _manager.LoadSprite(atlasName, spriteName, image, onComplete);
+            => _handler.LoadSprite(atlasName, spriteName, image, onComplete);
 
         public void ReleaseSprite(string atlasName, string spriteName, Image image)
-            => _manager.ReleaseSprite(atlasName, spriteName, image);
+            => _handler.ReleaseSprite(atlasName, spriteName, image);
 
-        public void FreeAll() => _manager.FreeAll();
+        public void FreeAll()
+        {
+            _handler.FreeAll(); // 连带释放Sprite
+            _manager.FreeAll();
+        }
 
         public void RepackImmediate() => _manager.RepackImmediate();
     }
@@ -105,8 +111,13 @@ public class AtlasManagerTest : MonoBehaviour
             _atlasManager = gameObject.AddComponent<AtlasManager>();
         }
 
+        _atlasManager.Init(DynamicAtlasConfig.Default); // 使用默认配置初始化
+
+        // [重构] 初始化并注入分离出的 SpriteHandler
+        var spriteHandler = new SpriteHandler(_atlasManager);
+
         // 初始化策略
-        _dynamicStrategy = new DynamicStrategy(_atlasManager);
+        _dynamicStrategy = new DynamicStrategy(_atlasManager, spriteHandler);
         _traditionalStrategy = new TraditionalStrategy();
 
         Initialize();
@@ -526,7 +537,6 @@ public class AtlasManagerTest : MonoBehaviour
         CreateButton(panelGo.transform, "6. 极限工况(每图集4张)", TestExtreme4PerAtlas);
         CreateButton(panelGo.transform, "7. 滚动放大(并发50张)", TestScrollMagnified50);
 
-        // --- 新增重排测试入口 ---
         CreateButton(panelGo.transform, "8. [验证] 异步双缓冲重排", TestAsyncRepack);
         CreateButton(panelGo.transform, "9. [验证] 异步重排边界中断", TestAsyncRepackEdgeCase);
 

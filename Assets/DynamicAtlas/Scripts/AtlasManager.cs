@@ -5,25 +5,33 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace CK.DynamicAtlas.Runtime
 {
-    public enum SpriteLoadState
+    // ==========================================
+    // [新增] 动态图集数据处理接口与默认处理器
+    // ==========================================
+    public interface IDynamicAtlasHandler
+    {
+        void OnDataLoaded(string atlasName, string spriteName, Texture2D atlasTexture, Rect pixelRect);
+        void OnDataRepacked(string atlasName, string spriteName, Texture2D newAtlasTexture, Rect newPixelRect);
+        void OnDataReleased(string atlasName, string spriteName);
+    }
+
+    public enum RegionLoadState
     {
         Loading,
         Loaded,
         Failed
     }
 
-    public class SpriteRecord
+    public class AtlasRegionRecord
     {
         public string AtlasName;
         public string SpriteName;
-        public Sprite SpriteInstance;
         public int RefCount;
-        public SpriteLoadState State;
-        public List<Action<Sprite>> PendingCallbacks = new List<Action<Sprite>>();
+        public RegionLoadState State;
+        public List<Action<bool>> PendingCallbacks = new List<Action<bool>>();
 
         public int PixelWidth;
         public int PixelHeight;
@@ -35,10 +43,6 @@ namespace CK.DynamicAtlas.Runtime
 
         public int TempPixelX;
         public int TempPixelY;
-
-        public HashSet<Image> ActiveImages = new HashSet<Image>();
-
-        public Action<Sprite, Sprite> OnSpriteReplaced;
     }
 
     public class AssemblyTask
@@ -68,12 +72,14 @@ namespace CK.DynamicAtlas.Runtime
     [RequireComponent(typeof(AsyncPaddedStreamer))]
     public class AtlasManager : MonoBehaviour
     {
+        public IDynamicAtlasHandler Handler { get; set; }
+
         public AsyncPaddedStreamer PaddedStreamer { get; private set; }
         private AtlasDataLoader _dataLoader;
 
-        private Dictionary<(string, string), SpriteRecord> _spriteRecords = new Dictionary<(string, string), SpriteRecord>();
+        // 解耦后只持有纯数据映射
+        private Dictionary<(string, string), AtlasRegionRecord> _regionRecords = new Dictionary<(string, string), AtlasRegionRecord>();
         private Dictionary<string, HashSet<string>> _atlasToSpriteNames = new Dictionary<string, HashSet<string>>();
-        private Dictionary<int, (string, string)> _spriteIdToKey = new Dictionary<int, (string, string)>();
 
         public Texture2D runtimeAtlas;
         private AtlasPacker _atlasPacker;
@@ -122,9 +128,8 @@ namespace CK.DynamicAtlas.Runtime
 
         private Dictionary<(string, string), AssemblyTask> _activeAssemblyTasks = new Dictionary<(string, string), AssemblyTask>();
 
-        private void Awake()
+        public void Init(DynamicAtlasConfig cfg)
         {
-            var cfg = DynamicAtlasConfig.Default;
             _atlasSize = cfg.atlasSize;
             _blockPadding = cfg.padding / 4;
             _textureFormat = cfg.GetPlatformTextureFormat();
@@ -149,7 +154,6 @@ namespace CK.DynamicAtlas.Runtime
             {
                 _atlasPacker = gameObject.AddComponent<AtlasPacker>();
             }
-            // 核心修改点：将 RepackImmediate 直接作为 Action 传给 Packer，实现解耦
             _atlasPacker.Init(_atlasSize, _blockPadding, RepackImmediate);
 
             PaddedStreamer = GetComponent<AsyncPaddedStreamer>();
@@ -181,70 +185,35 @@ namespace CK.DynamicAtlas.Runtime
             }
         }
 
-        public void LoadSprite(string atlasName, string spriteName, Image image, Action callBack = null)
-        {
-            var key = (atlasName, spriteName);
-
-            LoadSprite(atlasName, spriteName, (sprite) =>
-            {
-                if (image == null)
-                {
-                    if (sprite != null) ReleaseSprite(sprite);
-                    return;
-                }
-
-                if (sprite != null)
-                {
-                    if (image.sprite != null && image.sprite != sprite && image.sprite.texture == runtimeAtlas)
-                    {
-                        ReleaseSprite(image.sprite, image);
-                    }
-
-                    image.sprite = sprite;
-
-                    if (_spriteRecords.TryGetValue(key, out var record))
-                    {
-                        record.ActiveImages.RemoveWhere(img => img == null);
-                        record.ActiveImages.Add(image);
-                    }
-                }
-                else
-                {
-                    Debug.LogError($"Sprite not found or failed to load: {atlasName}/{spriteName}");
-                }
-
-                callBack?.Invoke();
-            });
-        }
-
-        private void LoadSprite(string atlasName, string spriteName, Action<Sprite> onComplete)
+        // [重构核心] 不再接收 Image 和 Sprite，只负责图集区域数据的计算与加载
+        public void LoadRegion(string atlasName, string spriteName, Action<bool> onComplete)
         {
             if (_atlasPacker.IsRepacking)
             {
-                _pendingLoadsDuringRepack.Enqueue(() => LoadSprite(atlasName, spriteName, onComplete));
+                _pendingLoadsDuringRepack.Enqueue(() => LoadRegion(atlasName, spriteName, onComplete));
                 return;
             }
 
             var key = (atlasName, spriteName);
 
-            if (!_spriteRecords.TryGetValue(key, out var record))
+            if (!_regionRecords.TryGetValue(key, out var record))
             {
-                record = new SpriteRecord
+                record = new AtlasRegionRecord
                 {
                     AtlasName = atlasName,
                     SpriteName = spriteName,
-                    State = SpriteLoadState.Loading,
+                    State = RegionLoadState.Loading,
                     RefCount = 0
                 };
-                _spriteRecords[key] = record;
+                _regionRecords[key] = record;
 
                 _loadTaskQueue.Enqueue(key);
             }
 
             record.RefCount++;
 
-            if (record.State == SpriteLoadState.Loaded) onComplete?.Invoke(record.SpriteInstance);
-            else if (record.State == SpriteLoadState.Failed) onComplete?.Invoke(null);
+            if (record.State == RegionLoadState.Loaded) onComplete?.Invoke(true);
+            else if (record.State == RegionLoadState.Failed) onComplete?.Invoke(false);
             else record.PendingCallbacks.Add(onComplete);
         }
 
@@ -269,12 +238,12 @@ namespace CK.DynamicAtlas.Runtime
                 {
                     var key = _loadTaskQueue.Dequeue();
 
-                    if (_spriteRecords.TryGetValue(key, out var record))
+                    if (_regionRecords.TryGetValue(key, out var record))
                     {
                         if (record.RefCount <= 0)
                         {
                             FailRecord(record);
-                            _spriteRecords.Remove(key);
+                            _regionRecords.Remove(key);
                             continue;
                         }
 
@@ -293,7 +262,7 @@ namespace CK.DynamicAtlas.Runtime
 
             if (!_dataLoader.GetSpriteInfo(atlasName, spriteName, out var info))
             {
-                if (_spriteRecords.TryGetValue(key, out var rec)) FailRecord(rec);
+                if (_regionRecords.TryGetValue(key, out var rec)) FailRecord(rec);
                 return;
             }
 
@@ -389,7 +358,7 @@ namespace CK.DynamicAtlas.Runtime
                 _atlasPacker.Free(task.AllocId, task.AllocW, task.AllocH);
             }
 
-            if (_spriteRecords.TryGetValue(key, out var record))
+            if (_regionRecords.TryGetValue(key, out var record))
             {
                 FailRecord(record);
             }
@@ -399,10 +368,10 @@ namespace CK.DynamicAtlas.Runtime
         {
             var key = (task.AtlasName, task.SpriteName);
 
-            if (!_spriteRecords.TryGetValue(key, out var record) || record.RefCount <= 0)
+            if (!_regionRecords.TryGetValue(key, out var record) || record.RefCount <= 0)
             {
                 _atlasPacker.Free(task.AllocId, task.AllocW, task.AllocH);
-                if (record != null) _spriteRecords.Remove(key);
+                if (record != null) _regionRecords.Remove(key);
                 return;
             }
 
@@ -425,31 +394,29 @@ namespace CK.DynamicAtlas.Runtime
 
             Graphics.CopyTexture(task.LoadedContainer, 0, 0, 0, 0, copyW, copyH, runtimeAtlas, 0, 0, copyX, copyY);
 
-            Rect rect = new Rect(pixelX, pixelY, task.PixelWidth, task.PixelHeight);
-            Sprite sprite = Sprite.Create(runtimeAtlas, rect, new Vector2(0.5f, 0.5f), 100.0f, 0, SpriteMeshType.FullRect);
-            sprite.name = task.SpriteName;
-
-            record.SpriteInstance = sprite;
-            record.State = SpriteLoadState.Loaded;
-            _spriteIdToKey[sprite.GetInstanceID()] = key;
+            record.State = RegionLoadState.Loaded;
 
             if (!_atlasToSpriteNames.ContainsKey(task.AtlasName))
                 _atlasToSpriteNames[task.AtlasName] = new HashSet<string>();
             _atlasToSpriteNames[task.AtlasName].Add(task.SpriteName);
 
+            // [重构] 触发外部 Handler 回调构造Sprite实体
+            Rect rect = new Rect(pixelX, pixelY, task.PixelWidth, task.PixelHeight);
+            Handler?.OnDataLoaded(task.AtlasName, task.SpriteName, runtimeAtlas, rect);
+
             CheckHighWatermark();
 
             var callbacks = record.PendingCallbacks.ToList();
             record.PendingCallbacks.Clear();
-            foreach (var cb in callbacks) cb?.Invoke(sprite);
+            foreach (var cb in callbacks) cb?.Invoke(true);
         }
 
-        private void FailRecord(SpriteRecord record)
+        private void FailRecord(AtlasRegionRecord record)
         {
-            record.State = SpriteLoadState.Failed;
+            record.State = RegionLoadState.Failed;
             var callbacks = record.PendingCallbacks.ToList();
             record.PendingCallbacks.Clear();
-            foreach (var cb in callbacks) cb?.Invoke(null);
+            foreach (var cb in callbacks) cb?.Invoke(false);
         }
 
         private IEnumerator Co_ProcessIoBatch()
@@ -537,30 +504,11 @@ namespace CK.DynamicAtlas.Runtime
             });
         }
 
-        public void ReleaseSprite(string atlasName, string spriteName, Image image = null)
+        public void ReleaseRegion(string atlasName, string spriteName)
         {
-            ReleaseSpriteByKey((atlasName, spriteName), image);
-        }
-
-        public void ReleaseSprite(Sprite sprite, Image image = null)
-        {
-            if (sprite == null || sprite.texture != runtimeAtlas) return;
-
-            if (_spriteIdToKey.TryGetValue(sprite.GetInstanceID(), out var key))
+            var key = (atlasName, spriteName);
+            if (_regionRecords.TryGetValue(key, out var record))
             {
-                ReleaseSpriteByKey(key, image);
-            }
-        }
-
-        private void ReleaseSpriteByKey((string, string) key, Image image = null)
-        {
-            if (_spriteRecords.TryGetValue(key, out var record))
-            {
-                if (image != null)
-                {
-                    record.ActiveImages.Remove(image);
-                }
-
                 record.RefCount--;
 
                 if (record.RefCount <= 0)
@@ -572,29 +520,26 @@ namespace CK.DynamicAtlas.Runtime
                         if (task.PackSuccess) _atlasPacker.Free(task.AllocId, task.AllocW, task.AllocH);
                     }
 
-                    if (record.State == SpriteLoadState.Loaded)
+                    if (record.State == RegionLoadState.Loaded)
                     {
-                        FreeSpriteData(record, key);
+                        FreeRegionData(record, key);
                     }
-                    else if (record.State == SpriteLoadState.Failed)
+                    else if (record.State == RegionLoadState.Failed)
                     {
-                        _spriteRecords.Remove(key);
+                        _regionRecords.Remove(key);
                     }
                 }
             }
         }
 
-        private void FreeSpriteData(SpriteRecord record, (string, string) key)
+        private void FreeRegionData(AtlasRegionRecord record, (string, string) key)
         {
-            Sprite sprite = record.SpriteInstance;
-            if (sprite != null)
-            {
-                _atlasPacker.Free(record.AllocId, record.AllocW, record.AllocH);
-                _spriteIdToKey.Remove(sprite.GetInstanceID());
-                Destroy(sprite);
-            }
+            // [重构] 通知外部卸载对应组件实体
+            Handler?.OnDataReleased(record.AtlasName, record.SpriteName);
 
-            _spriteRecords.Remove(key);
+            _atlasPacker.Free(record.AllocId, record.AllocW, record.AllocH);
+            _regionRecords.Remove(key);
+
             if (_atlasToSpriteNames.TryGetValue(record.AtlasName, out var spriteSet))
             {
                 spriteSet.Remove(record.SpriteName);
@@ -655,12 +600,11 @@ namespace CK.DynamicAtlas.Runtime
             IBinPacker newPacker = _atlasPacker.CreateNewPackerInstance(_atlasSize);
             long newAllocatedArea = 0;
 
-            Dictionary<SpriteRecord, RepackTempData> repackMap = new Dictionary<SpriteRecord, RepackTempData>();
+            Dictionary<AtlasRegionRecord, RepackTempData> repackMap = new Dictionary<AtlasRegionRecord, RepackTempData>();
 
             foreach (var record in activeRecords)
             {
                 if (record.RefCount <= 0) continue;
-                if (record.SpriteInstance == null || record.SpriteInstance.texture == null) continue;
 
                 if (newPacker.Allocate(record.AllocW, record.AllocH, out int allocX, out int allocY, out uint allocId))
                 {
@@ -700,12 +644,11 @@ namespace CK.DynamicAtlas.Runtime
             long newAllocatedArea = 0;
             int processedCount = 0;
 
-            Dictionary<SpriteRecord, RepackTempData> repackMap = new Dictionary<SpriteRecord, RepackTempData>();
+            Dictionary<AtlasRegionRecord, RepackTempData> repackMap = new Dictionary<AtlasRegionRecord, RepackTempData>();
 
             foreach (var record in activeRecords)
             {
                 if (record.RefCount <= 0) continue;
-                if (record.SpriteInstance == null || record.SpriteInstance.texture == null) continue;
 
                 if (newPacker.Allocate(record.AllocW, record.AllocH, out int allocX, out int allocY, out uint allocId))
                 {
@@ -729,7 +672,7 @@ namespace CK.DynamicAtlas.Runtime
             Debug.Log("[AtlasManager] Async Repack Complete.");
         }
 
-        private RepackTempData CopyRecordToNewAtlas(SpriteRecord record, Texture2D newAtlas, int newAllocX, int newAllocY, uint newAllocId)
+        private RepackTempData CopyRecordToNewAtlas(AtlasRegionRecord record, Texture2D newAtlas, int newAllocX, int newAllocY, uint newAllocId)
         {
             int copyX = newAllocX * 4;
             int copyY = newAllocY * 4;
@@ -751,12 +694,12 @@ namespace CK.DynamicAtlas.Runtime
             };
         }
 
-        private List<SpriteRecord> GetSortedActiveRecords()
+        private List<AtlasRegionRecord> GetSortedActiveRecords()
         {
-            var list = new List<SpriteRecord>();
-            foreach (var kvp in _spriteRecords)
+            var list = new List<AtlasRegionRecord>();
+            foreach (var kvp in _regionRecords)
             {
-                if (kvp.Value.State == SpriteLoadState.Loaded && kvp.Value.RefCount > 0)
+                if (kvp.Value.State == RegionLoadState.Loaded && kvp.Value.RefCount > 0)
                 {
                     list.Add(kvp.Value);
                 }
@@ -767,7 +710,7 @@ namespace CK.DynamicAtlas.Runtime
             return list;
         }
 
-        private void SwapAtlas(Texture2D newAtlas, IBinPacker newPacker, long newAllocatedArea, List<SpriteRecord> recordsSnapshot, Dictionary<SpriteRecord, RepackTempData> repackMap)
+        private void SwapAtlas(Texture2D newAtlas, IBinPacker newPacker, long newAllocatedArea, List<AtlasRegionRecord> recordsSnapshot, Dictionary<AtlasRegionRecord, RepackTempData> repackMap)
         {
             _atlasPacker.ReplacePackerInstance(newPacker, newAllocatedArea);
 
@@ -777,8 +720,6 @@ namespace CK.DynamicAtlas.Runtime
 #if UNITY_EDITOR
             AtlasDebugCanvas.UpdateTexture(runtimeAtlas);
 #endif
-
-            _spriteIdToKey.Clear();
 
             foreach (var record in recordsSnapshot)
             {
@@ -796,40 +737,9 @@ namespace CK.DynamicAtlas.Runtime
                 record.TempPixelY = tempData.TempPixelY;
                 record.AllocId = tempData.AllocId;
 
-                Sprite oldSprite = record.SpriteInstance;
-                if (oldSprite == null || oldSprite.texture == null) continue;
-
-                Vector2 pivot = new Vector2(0.5f, 0.5f);
-                if (oldSprite.rect.width > 0 && oldSprite.rect.height > 0)
-                {
-                    pivot = new Vector2(
-                        oldSprite.pivot.x / oldSprite.rect.width,
-                        oldSprite.pivot.y / oldSprite.rect.height
-                    );
-                }
-                float ppu = oldSprite.pixelsPerUnit;
-                Vector4 border = oldSprite.border;
-
+                // [重构] 通知外部图集更新坐标进行重新网格挂载
                 Rect rect = new Rect(record.TempPixelX, record.TempPixelY, record.PixelWidth, record.PixelHeight);
-
-                Sprite newSprite = Sprite.Create(
-                    runtimeAtlas, rect, pivot, ppu, 0, SpriteMeshType.FullRect, border
-                );
-                newSprite.name = record.SpriteName;
-
-                _spriteIdToKey[newSprite.GetInstanceID()] = (record.AtlasName, record.SpriteName);
-                record.SpriteInstance = newSprite;
-
-                record.ActiveImages.RemoveWhere(img => img == null);
-                foreach (var img in record.ActiveImages)
-                {
-                    img.sprite = newSprite;
-                    img.SetAllDirty();
-                }
-
-                record.OnSpriteReplaced?.Invoke(oldSprite, newSprite);
-
-                Destroy(oldSprite);
+                Handler?.OnDataRepacked(record.AtlasName, record.SpriteName, runtimeAtlas, rect);
             }
 
             Destroy(oldAtlas);
@@ -849,20 +759,9 @@ namespace CK.DynamicAtlas.Runtime
             return null;
         }
 
-        public Sprite GetSprite(string atlasName, string spriteName)
-        {
-            var key = (atlasName, spriteName);
-            if (_spriteRecords.TryGetValue(key, out var record) && record.State == SpriteLoadState.Loaded)
-            {
-                return record.SpriteInstance;
-            }
-            return null;
-        }
-
         private void OnDestroy()
         {
-            _spriteRecords.Clear();
-            _spriteIdToKey.Clear();
+            _regionRecords.Clear();
             _atlasToSpriteNames.Clear();
             _activeAssemblyTasks.Clear();
             _pendingIoRequests.Clear();
@@ -873,8 +772,7 @@ namespace CK.DynamicAtlas.Runtime
         public void FreeAll()
         {
             _atlasPacker.FreeAll();
-            _spriteRecords.Clear();
-            _spriteIdToKey.Clear();
+            _regionRecords.Clear();
             _atlasToSpriteNames.Clear();
             _activeAssemblyTasks.Clear();
             _pendingIoRequests.Clear();
