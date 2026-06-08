@@ -580,7 +580,8 @@ namespace CK.DynamicAtlas.Runtime
 
         private void CheckHighWatermark()
         {
-            float ratio = (float)_atlasPacker.AllocatedArea / _atlasPacker.TotalArea;
+            // 使用包含碎片化死区估算的百分比作为上限标准，提早进行 Repack 整理碎片
+            float ratio = _atlasPacker.GetEstimatedUsage();
             if (ratio >= HighWatermark) _hasHitHighWatermark = true;
         }
 
@@ -588,10 +589,11 @@ namespace CK.DynamicAtlas.Runtime
         {
             if (!_hasHitHighWatermark || _atlasPacker.IsRepacking) return;
 
-            float ratio = (float)_atlasPacker.AllocatedArea / _atlasPacker.TotalArea;
-            if (ratio <= LowWatermark)
+            // 使用实际像素占用百分比检测下限，实际有效像素变少时才触发重整降级
+            float actualRatio = _atlasPacker.GetActualUsagePercentage();
+            if (actualRatio <= LowWatermark)
             {
-                Debug.Log($"[AtlasManager] Hit Low Watermark ({ratio:P0}).");
+                Debug.Log($"[AtlasManager] Hit Low Watermark ({actualRatio:P0}).");
                 _hasHitLowWatermark = true;
             }
         }
@@ -649,13 +651,12 @@ namespace CK.DynamicAtlas.Runtime
             var activeRecords = _regionRecords.Values.Where(r => r.State == RegionLoadState.Loaded && r.RefCount > 0).ToList();
             var floatingTasks = _activeAssemblyTasks.Values.Where(t => t.IsPackReady && !t.IsCancelled).Concat(_deferredAssembliesDuringRepack).ToList();
 
-            // 1. 整理全部需要重新分配的块
             var repackElements = new List<RepackItemInfo>(activeRecords.Count + floatingTasks.Count);
             foreach (var r in activeRecords) repackElements.Add(new RepackItemInfo { UserData = r, AllocW = r.AllocW, AllocH = r.AllocH });
             foreach (var f in floatingTasks) repackElements.Add(new RepackItemInfo { UserData = f, AllocW = f.AllocW, AllocH = f.AllocH });
 
-            // 2. 将分配计算权下放给 AtlasPacker 内部的算法层
-            var repackResults = _atlasPacker.ExecuteRepack(repackElements, out IBinPacker newPacker, out long newAllocatedArea);
+            // 剥离了 newAllocatedArea
+            var repackResults = _atlasPacker.ExecuteRepack(repackElements, out IBinPacker newPacker);
 
             Texture2D newAtlas = new Texture2D(_atlasSize, _atlasSize, _textureFormat, false);
             newAtlas.Apply(false, true); newAtlas.name = $"GlobalRuntimeAtlas_{GetInstanceID()}";
@@ -663,7 +664,6 @@ namespace CK.DynamicAtlas.Runtime
             Dictionary<AtlasRegionRecord, RepackTempData> repackMap = new Dictionary<AtlasRegionRecord, RepackTempData>();
             Dictionary<AssemblyTask, RepackTempData> repackFloatingMap = new Dictionary<AssemblyTask, RepackTempData>();
 
-            // 3. 执行数据的分发组装
             foreach (var result in repackResults)
             {
                 if (!result.IsSuccess) continue;
@@ -678,7 +678,8 @@ namespace CK.DynamicAtlas.Runtime
                 }
             }
 
-            SwapAtlas(newAtlas, newPacker, newAllocatedArea, activeRecords, repackMap, floatingTasks, repackFloatingMap);
+            // 剥离了 newAllocatedArea 传参
+            SwapAtlas(newAtlas, newPacker, activeRecords, repackMap, floatingTasks, repackFloatingMap);
 
             _atlasPacker.SetRepackState(false);
             FlushDeferredAssemblies();
@@ -701,8 +702,8 @@ namespace CK.DynamicAtlas.Runtime
             foreach (var r in activeRecords) repackElements.Add(new RepackItemInfo { UserData = r, AllocW = r.AllocW, AllocH = r.AllocH });
             foreach (var f in floatingTasks) repackElements.Add(new RepackItemInfo { UserData = f, AllocW = f.AllocW, AllocH = f.AllocH });
 
-            // 将高度集中的计算负担（尤其是底层实现了类似 Burst 优化的环境）进行同步处理
-            var repackResults = _atlasPacker.ExecuteRepack(repackElements, out IBinPacker newPacker, out long newAllocatedArea);
+            // 剥离了 newAllocatedArea
+            var repackResults = _atlasPacker.ExecuteRepack(repackElements, out IBinPacker newPacker);
 
             Texture2D newAtlas = new Texture2D(_atlasSize, _atlasSize, _textureFormat, false);
             newAtlas.Apply(false, true); newAtlas.name = $"GlobalRuntimeAtlas_{GetInstanceID()}";
@@ -712,7 +713,6 @@ namespace CK.DynamicAtlas.Runtime
 
             int processedCount = 0;
 
-            // 仅对容易引起主线程 Stutter 的 Graphics.CopyTexture 过程执行异步切帧
             foreach (var result in repackResults)
             {
                 if (!result.IsSuccess) continue;
@@ -733,7 +733,8 @@ namespace CK.DynamicAtlas.Runtime
                 }
             }
 
-            SwapAtlas(newAtlas, newPacker, newAllocatedArea, activeRecords, repackMap, floatingTasks, repackFloatingMap);
+            // 剥离了 newAllocatedArea 传参
+            SwapAtlas(newAtlas, newPacker, activeRecords, repackMap, floatingTasks, repackFloatingMap);
 
             _atlasPacker.SetRepackState(false);
             FlushDeferredAssemblies();
@@ -761,21 +762,21 @@ namespace CK.DynamicAtlas.Runtime
         }
 
         private void SwapAtlas(
-            Texture2D newAtlas, IBinPacker newPacker, long newAllocatedArea,
+            Texture2D newAtlas, IBinPacker newPacker,
             List<AtlasRegionRecord> recordsSnapshot, Dictionary<AtlasRegionRecord, RepackTempData> repackMap,
             List<AssemblyTask> floatingTasksSnapshot, Dictionary<AssemblyTask, RepackTempData> repackFloatingMap)
         {
             foreach (var fTask in floatingTasksSnapshot)
             {
+                // Repack期间发生取消的Task，依然通过 Free 释放，Packer 内部会自动更新其实际占用
                 if (fTask.IsCancelled && repackFloatingMap.TryGetValue(fTask, out var dataToKill))
                 {
                     newPacker.Free(dataToKill.AllocId);
                     repackFloatingMap.Remove(fTask);
-                    newAllocatedArea -= (long)(fTask.AllocW * 4) * (fTask.AllocH * 4);
                 }
             }
 
-            _atlasPacker.ReplacePackerInstance(newPacker, newAllocatedArea);
+            _atlasPacker.ReplacePackerInstance(newPacker);
             Texture2D oldAtlas = runtimeAtlas; runtimeAtlas = newAtlas;
 
 #if UNITY_EDITOR

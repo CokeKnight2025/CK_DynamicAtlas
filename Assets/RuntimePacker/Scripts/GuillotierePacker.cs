@@ -8,11 +8,12 @@ using Unity.Mathematics;
 
 namespace CK.RuntimePacker
 {
-    // =========================================================================
-    // 终极性能怪兽版 GuillotierePacker (SIMD化 + Cache Line对齐 + 24位极速世代校验)
-    // 包含修复：阻断 Free 状态回归导致的 ABA 重叠问题
-    // =========================================================================
-    [BurstCompile(CompileSynchronously = true, DisableSafetyChecks = true, OptimizeFor = OptimizeFor.Performance)]
+    // =========================================================================
+    // 终极性能怪兽版 GuillotierePacker (SIMD化 + Cache Line对齐 + 24位极速世代校验)
+    // 包含修复：阻断 Free 状态回归导致的 ABA 重叠问题
+    // 包含新增：极速占用率与碎片化监控
+    // =========================================================================
+    [BurstCompile(CompileSynchronously = true, DisableSafetyChecks = true, OptimizeFor = OptimizeFor.Performance)]
     public struct GuillotierePacker : IBinPacker
     {
         private AtlasAllocator _allocator;
@@ -58,8 +59,7 @@ namespace CK.RuntimePacker
                 }
                 else
                 {
-                    // 分配失败的占位符（与单次分配失败的返回值保持一致）
-                    outPositions[i] = new int2(-1, -1);
+                    outPositions[i] = new int2(-1, -1);
                     outAllocIds[i] = 0;
                 }
             }
@@ -77,6 +77,19 @@ namespace CK.RuntimePacker
         public void FreeAll()
         {
             _allocator.Clear();
+        }
+
+        // ==========================================
+        // [新增] IBinPacker 接口方法实现
+        // ==========================================
+        public float GetActualUsagePercentage()
+        {
+            return _allocator.IsCreated ? _allocator.GetActualUsage() : 0f;
+        }
+
+        public float GetEstimatedUsage()
+        {
+            return _allocator.IsCreated ? _allocator.GetEstimatedUsage() : 0f;
         }
 
         public struct AllocatorOptions
@@ -126,17 +139,16 @@ namespace CK.RuntimePacker
 
         internal enum NodeKind : byte { Container, Alloc, Free, Unused }
 
-        // 完美 32 字节布局，拒绝任何隐式 Padding，100% 贴合 Cache Line
-        [StructLayout(LayoutKind.Sequential, Size = 32)]
+        [StructLayout(LayoutKind.Sequential, Size = 32)]
         internal struct Node
         {
-            public AllocIndex parent;       // 4
-            public AllocIndex next_sibling; // 4
-            public AllocIndex prev_sibling; // 4
-            public Rectangle rect;          // 16
-            public uint state;              // 4 (Bit 0-1: Kind, Bit 2: Orientation, Bit 8-31: 24-bit Generation)
+            public AllocIndex parent;       // 4
+            public AllocIndex next_sibling; // 4
+            public AllocIndex prev_sibling; // 4
+            public Rectangle rect;          // 16
+            public uint state;              // 4 (Bit 0-1: Kind, Bit 2: Orientation, Bit 8-31: 24-bit Generation)
 
-            public NodeKind Kind
+            public NodeKind Kind
             {
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 get => (NodeKind)(state & 0x03);
@@ -174,14 +186,13 @@ namespace CK.RuntimePacker
             public Orientation orientation;
         }
 
-        // 内部缓存节点状态，抛弃掩码运算，将 Stale Check 缩减至一条 32 位指令
-        [StructLayout(LayoutKind.Sequential, Size = 16)]
+        [StructLayout(LayoutKind.Sequential, Size = 16)]
         internal struct FreeCandidate
         {
-            public int nodeIndex;      // 4
-            public uint expectedState; // 4 (缓存入队时的 state)
-            public int2 size;          // 8
-        }
+            public int nodeIndex;      // 4
+            public uint expectedState; // 4
+            public int2 size;          // 8
+        }
 
         [BurstCompile(CompileSynchronously = true, DisableSafetyChecks = true, OptimizeFor = OptimizeFor.Performance)]
         internal struct AtlasAllocator : IDisposable
@@ -201,6 +212,12 @@ namespace CK.RuntimePacker
             private int2 size;
             private AllocIndex root_node;
 
+            // ==========================================
+            // [新增] 面积统计状态
+            // ==========================================
+            private long _totalArea;
+            private long _usedArea;
+
             public bool IsCreated => nodes.IsCreated;
 
             public AtlasAllocator(int2 size, Allocator allocator, AllocatorOptions? options = null)
@@ -210,6 +227,10 @@ namespace CK.RuntimePacker
                 small_size_threshold = opt.small_size_threshold;
                 large_size_threshold = opt.large_size_threshold;
                 this.size = size;
+
+                // [新增] 初始化面积状态
+                this._totalArea = (long)size.x * size.y;
+                this._usedArea = 0;
 
                 int initialCapacity = 16384;
                 nodes = new NativeList<Node>(initialCapacity, allocator);
@@ -238,7 +259,7 @@ namespace CK.RuntimePacker
                 {
                     Node* ptr = (Node*)nodes.GetUnsafePtr();
                     nextGen = ptr[0].Generation + 1; // 继承世代
-                }
+                }
 
                 nodes.Clear();
                 nodes.ResizeUninitialized(1);
@@ -249,12 +270,14 @@ namespace CK.RuntimePacker
                 rootPtr[0].prev_sibling = AllocIndex.NONE;
                 rootPtr[0].rect = new Rectangle(int2.zero, size);
                 rootPtr[0].state = 0; // 彻底清空所有标志位
-                rootPtr[0].Kind = NodeKind.Free;
+                rootPtr[0].Kind = NodeKind.Free;
                 rootPtr[0].NodeOrientation = Orientation.Vertical;
                 rootPtr[0].Generation = nextGen;
 
                 root_node = new AllocIndex(0);
                 unused_nodes = AllocIndex.NONE;
+
+                _usedArea = 0; // [新增] 重置已用面积
 
                 free_list_0.Clear();
                 free_list_1.Clear();
@@ -409,6 +432,12 @@ namespace CK.RuntimePacker
                 if (split_id.IsSome) AddFreeRect(split_id, split_rect.Size);
                 if (leftover_id.IsSome) AddFreeRect(leftover_id, leftover_rect.Size);
 
+                // ==========================================
+                // [新增] 增量累加已占用面积
+                // (注意：这里使用对齐调整后的 requestedSize，因为对于打包器来说它也是已消耗的)
+                // ==========================================
+                _usedArea += (long)requestedSize.x * requestedSize.y;
+
                 allocation = new Allocation { id = GetAllocId(allocated_id), rectangle = allocated_rect };
                 return true;
             }
@@ -419,8 +448,13 @@ namespace CK.RuntimePacker
                 AllocIndex idx = GetIndex(nodeId);
                 Node* nodesPtr = (Node*)nodes.GetUnsafePtr();
 
-                // 防御性校验，避免重复 Free 导致层级树断裂
-                if (nodesPtr[idx.Index].Kind == NodeKind.Free) return;
+                if (nodesPtr[idx.Index].Kind == NodeKind.Free) return;
+
+                // ==========================================
+                // [新增] 增量扣除已占用面积
+                // ==========================================
+                int2 freedSize = nodesPtr[idx.Index].rect.Size;
+                _usedArea -= (long)freedSize.x * freedSize.y;
 
                 nodesPtr[idx.Index].Kind = NodeKind.Free;
 
@@ -459,6 +493,43 @@ namespace CK.RuntimePacker
                 }
             }
 
+            // ==========================================
+            // [新增] 核心统计查询逻辑 (SIMD 友好)
+            // ==========================================
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public float GetActualUsage()
+            {
+                if (_totalArea == 0) return 0f;
+                return math.clamp((float)((double)_usedArea / _totalArea), 0f, 1f);
+            }
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public unsafe float GetEstimatedUsage()
+            {
+                if (_totalArea == 0) return 0f;
+
+                long usableFreeArea = 0;
+
+                // Burst 在处理这两个 for 循环时，由于内存完全连续且无分支，会自动应用向量化指令 (SIMD)
+                int len1 = free_list_1.Length;
+                if (len1 > 0)
+                {
+                    FreeCandidate* ptr1 = (FreeCandidate*)free_list_1.GetUnsafePtr();
+                    for (int i = 0; i < len1; i++) usableFreeArea += (long)ptr1[i].size.x * ptr1[i].size.y;
+                }
+
+                int len2 = free_list_2.Length;
+                if (len2 > 0)
+                {
+                    FreeCandidate* ptr2 = (FreeCandidate*)free_list_2.GetUnsafePtr();
+                    for (int i = 0; i < len2; i++) usableFreeArea += (long)ptr2[i].size.x * ptr2[i].size.y;
+                }
+
+                // 估算占用率 = 1.0 - (可用大中型空闲块面积总和 / 总面积)
+                float estimatedFreeRatio = (float)((double)usableFreeArea / _totalArea);
+                return math.clamp(1.0f - estimatedFreeRatio, 0f, 1f);
+            }
+
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             [Unity.Burst.CompilerServices.SkipLocalsInit]
             private unsafe void CheckBucket(
@@ -483,8 +554,7 @@ namespace CK.RuntimePacker
                 {
                     FreeCandidate fc = freeListPtr[i];
 
-                    // 极致单指令校验：直接核对节点历史状态 (包括 Kind 和 Generation)
-                    if (nodesPtr[fc.nodeIndex].state != fc.expectedState)
+                    if (nodesPtr[fc.nodeIndex].state != fc.expectedState)
                     {
                         freeListPtr[i] = freeListPtr[len - 1];
                         len--;
@@ -554,8 +624,7 @@ namespace CK.RuntimePacker
                     Node* nodesPtr = (Node*)nodes.GetUnsafePtr();
                     unused_nodes = nodesPtr[idx.Index].next_sibling;
 
-                    // 节点复用时递增世代，这将连带变更整体 state
-                    uint gen = nodesPtr[idx.Index].Generation;
+                    uint gen = nodesPtr[idx.Index].Generation;
                     nodesPtr[idx.Index].Generation = gen + 1;
                     return idx;
                 }
@@ -577,8 +646,8 @@ namespace CK.RuntimePacker
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             private unsafe void MarkNodeUnused(AllocIndex id, Node* nodesPtr)
             {
-                nodesPtr[id.Index].Kind = NodeKind.Unused; // 这里变更Kind会自动摧毁对应的 expectedState 匹配
-                nodesPtr[id.Index].next_sibling = unused_nodes;
+                nodesPtr[id.Index].Kind = NodeKind.Unused;
+                nodesPtr[id.Index].next_sibling = unused_nodes;
                 unused_nodes = id;
             }
 
@@ -586,16 +655,11 @@ namespace CK.RuntimePacker
             {
                 Node* nodesPtr = (Node*)nodes.GetUnsafePtr();
 
-                // ==========================================
-                // 修复核心：每次进入 Free 队列前强制递增世代号
-                // 彻底阻断 ABA 问题，让旧缓存的 expectedState 永久失效
-                nodesPtr[id.Index].Generation += 1;
-                // ==========================================
+                nodesPtr[id.Index].Generation += 1;
 
-                int bucket = FreeListForSize(small_size_threshold, large_size_threshold, sz);
+                int bucket = FreeListForSize(small_size_threshold, large_size_threshold, sz);
 
-                // 将当前完全定稿的 state 存入队列作为“指纹”
-                var candidate = new FreeCandidate
+                var candidate = new FreeCandidate
                 {
                     nodeIndex = id.Index,
                     expectedState = nodesPtr[id.Index].state,
@@ -633,8 +697,7 @@ namespace CK.RuntimePacker
             {
                 Node* nodesPtr = (Node*)nodes.GetUnsafePtr();
                 uint gen = nodesPtr[index.Index].Generation;
-                // 将外部暴露的 ID 包装，保持兼容原有 API，内部依靠 FreeCandidate 的 24-bit Gen 保证安全
-                return new AllocId(index.value | ((gen & 0xFF) << 24));
+                return new AllocId(index.value | ((gen & 0xFF) << 24));
             }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]

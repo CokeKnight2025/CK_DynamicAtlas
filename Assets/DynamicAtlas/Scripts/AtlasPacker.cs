@@ -29,18 +29,12 @@ namespace CK.DynamicAtlas.Runtime
         private List<PackRequestContext> _pendingRequests = new List<PackRequestContext>();
 
         private int _atlasSize;
-        private long _totalArea;
-        private long _allocatedArea = 0;
-        public long AllocatedArea => _allocatedArea;
-        public long TotalArea => _totalArea;
 
         public bool IsRepacking { get; private set; } = false;
 
-        // 【规则1】去掉了 _onRescueRepackRequired 委托，初始化回归极简
         public void Init(int atlasSize, int blockPadding)
         {
             _atlasSize = atlasSize;
-            _totalArea = (long)atlasSize * atlasSize;
             _rectPacker = new GuillotierePacker(atlasSize / 4, atlasSize / 4, Allocator.Persistent);
             StartCoroutine(Co_ProcessPackBatch());
         }
@@ -87,7 +81,6 @@ namespace CK.DynamicAtlas.Runtime
 
                 int successCount = _rectPacker.AllocateBatch(sizes, outPositions, outAllocIds);
 
-                // 【规则1】只做执行者，成功则赋值，失败则 IsSuccess = false，完全移除了抢救死锁悖论
                 for (int i = 0; i < batchCount; i++)
                 {
                     var req = currentBatch[i];
@@ -99,7 +92,6 @@ namespace CK.DynamicAtlas.Runtime
                         req.AllocX = pos.x;
                         req.AllocY = pos.y;
                         req.AllocId = outAllocIds[i];
-                        _allocatedArea += (long)(req.AllocW * 4) * (req.AllocH * 4);
                     }
                     else
                     {
@@ -132,7 +124,6 @@ namespace CK.DynamicAtlas.Runtime
             if (_rectPacker != null && _rectPacker.IsCreated)
             {
                 _rectPacker.Free(allocId);
-                _allocatedArea -= (long)(allocW * 4) * (allocH * 4);
             }
         }
 
@@ -142,18 +133,26 @@ namespace CK.DynamicAtlas.Runtime
             {
                 _rectPacker.FreeAll();
             }
-            _allocatedArea = 0;
             _pendingRequests.Clear();
         }
 
-        public List<RepackItemResult> ExecuteRepack(List<RepackItemInfo> elements, out IBinPacker newPacker, out long newAllocatedArea)
+        // [新增] 透传底层 Packer 的实际面积占用率
+        public float GetActualUsagePercentage()
         {
-            // 1. 根据你的需求，内部仍然可以通过你现有的逻辑创建新实例
-            newPacker = CreateNewPackerInstance(_atlasSize);
-            newAllocatedArea = 0;
+            return _rectPacker != null && _rectPacker.IsCreated ? _rectPacker.GetActualUsagePercentage() : 0f;
+        }
 
-            // 如果算法在重排时需要先对 item 进行严格的排序 (例如面积降序) 来获得更优空间
-            // 这里可以在执行实际分配前，按照 Pack 算法偏好将 elements 重排序
+        // [新增] 透传底层 Packer 的估算占用率 (包含死区)
+        public float GetEstimatedUsage()
+        {
+            return _rectPacker != null && _rectPacker.IsCreated ? _rectPacker.GetEstimatedUsage() : 0f;
+        }
+
+        // 移除 out long newAllocatedArea
+        public List<RepackItemResult> ExecuteRepack(List<RepackItemInfo> elements, out IBinPacker newPacker)
+        {
+            newPacker = CreateNewPackerInstance(_atlasSize);
+
             elements.Sort((a, b) => (b.AllocW * b.AllocH).CompareTo(a.AllocW * a.AllocH));
 
             var results = new List<RepackItemResult>(elements.Count);
@@ -162,7 +161,6 @@ namespace CK.DynamicAtlas.Runtime
             {
                 if (newPacker.Allocate(item.AllocW, item.AllocH, out int x, out int y, out uint id))
                 {
-                    newAllocatedArea += (long)(item.AllocW * 4) * (item.AllocH * 4);
                     results.Add(new RepackItemResult
                     {
                         UserData = item.UserData,
@@ -174,7 +172,6 @@ namespace CK.DynamicAtlas.Runtime
                 }
                 else
                 {
-                    // 在极端挤占情况下的防御兜底
                     results.Add(new RepackItemResult { UserData = item.UserData, IsSuccess = false });
                 }
             }
@@ -187,14 +184,14 @@ namespace CK.DynamicAtlas.Runtime
             return new GuillotierePacker(atlasSize / 4, atlasSize / 4, Allocator.Persistent);
         }
 
-        public void ReplacePackerInstance(IBinPacker newPacker, long newAllocatedArea)
+        // 移除 long newAllocatedArea 参数
+        public void ReplacePackerInstance(IBinPacker newPacker)
         {
             if (_rectPacker != null && _rectPacker.IsCreated)
             {
                 _rectPacker.Dispose();
             }
             _rectPacker = newPacker;
-            _allocatedArea = newAllocatedArea;
         }
 
         public void SetRepackState(bool state)

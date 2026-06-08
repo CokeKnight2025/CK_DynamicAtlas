@@ -19,13 +19,15 @@ namespace CK.RuntimePacker
         public int GridSize;
         public int UlongsPerRow;
 
+        // [新增] 定义什么是“碎片”。当一行的最大连续空间小于此值时，该行剩余空间被视为死区。
+        public int FragmentationThreshold;
+
         public NativeArray<ulong> Map;
         public NativeArray<ushort> SkipTable;
         public NativeArray<int> TieredLowestY;
         public NativeArray<int> BucketThresholds;
         public NativeArray<byte> BucketIndexLookup;
 
-        // [新增] 用于记录分配信息的元数据
         internal struct AllocMeta
         {
             public ushort x, y, width, height;
@@ -36,6 +38,9 @@ namespace CK.RuntimePacker
         private NativeList<AllocMeta> AllocMetaData;
         private NativeArray<int> MetaState; // MetaState[0] 存储 freeListHead
 
+        // [新增] 用于存储已占用面积，使用 NativeArray 避免 Struct 值拷贝导致状态不同步
+        private NativeArray<long> AreaState; // AreaState[0] 存储 UsedArea
+
         public int BucketCount;
         public bool IsCreated => Map.IsCreated;
 
@@ -44,6 +49,7 @@ namespace CK.RuntimePacker
             GridSize = 0;
             UlongsPerRow = 0;
             BucketCount = 0;
+            FragmentationThreshold = 32; // 默认碎片判定阈值
 
             Map = new NativeArray<ulong>();
             SkipTable = new NativeArray<ushort>();
@@ -53,6 +59,7 @@ namespace CK.RuntimePacker
 
             AllocMetaData = new NativeList<AllocMeta>();
             MetaState = new NativeArray<int>();
+            AreaState = new NativeArray<long>();
 
             Initialize(gridSize, allocator, customBuckets);
         }
@@ -82,8 +89,13 @@ namespace CK.RuntimePacker
             BucketIndexLookup = new NativeArray<byte>(GridSize + 1, allocator);
 
             AllocMetaData = new NativeList<AllocMeta>(1024, allocator);
+
             MetaState = new NativeArray<int>(1, allocator);
-            MetaState[0] = -1; // 初始化 FreeListHead
+            MetaState[0] = -1;
+
+            // [新增] 初始化面积状态
+            AreaState = new NativeArray<long>(1, allocator);
+            AreaState[0] = 0;
 
             for (int i = 0; i < BucketCount; i++)
             {
@@ -120,6 +132,54 @@ namespace CK.RuntimePacker
             if (BucketIndexLookup.IsCreated) BucketIndexLookup.Dispose();
             if (AllocMetaData.IsCreated) AllocMetaData.Dispose();
             if (MetaState.IsCreated) MetaState.Dispose();
+            if (AreaState.IsCreated) AreaState.Dispose(); // [新增]
+        }
+
+        // =========================================================================
+        //  [新增] 接口实现：占用量分析
+        // =========================================================================
+
+        public float GetActualUsagePercentage()
+        {
+            if (!IsCreated) return 0f;
+            long totalArea = (long)GridSize * GridSize;
+            if (totalArea == 0) return 0f;
+            return math.clamp((float)((double)AreaState[0] / totalArea), 0f, 1f);
+        }
+
+        [BurstCompile(CompileSynchronously = true, DisableSafetyChecks = true)]
+        public unsafe float GetEstimatedUsage()
+        {
+            if (!IsCreated) return 0f;
+            long totalArea = (long)GridSize * GridSize;
+            if (totalArea == 0) return 0f;
+
+            long actualUsed = AreaState[0];
+            long deadSpace = 0;
+
+            ulong* mapPtr = (ulong*)Map.GetUnsafePtr();
+            ushort* skipPtr = (ushort*)SkipTable.GetUnsafePtr();
+
+            // 逐行扫描：如果某行的最大连续空白区域小于阈值，说明该行被严重碎片化
+            for (int y = 0; y < GridSize; y++)
+            {
+                if (skipPtr[y] < FragmentationThreshold)
+                {
+                    int rowBase = y * UlongsPerRow;
+                    int bitsSetInRow = 0;
+
+                    // 利用 CPU 的 POPCNT 指令极速统计该行的绝对占用像素
+                    for (int i = 0; i < UlongsPerRow; i++)
+                    {
+                        bitsSetInRow += math.countbits(mapPtr[rowBase + i]);
+                    }
+
+                    // 该行剩余的所有 0 比特位，在实际分配中已无法使用，计入死区
+                    deadSpace += (GridSize - bitsSetInRow);
+                }
+            }
+
+            return math.clamp((float)((double)(actualUsed + deadSpace) / totalArea), 0f, 1f);
         }
 
         // -------------------------------------------------------------------------
@@ -148,8 +208,11 @@ namespace CK.RuntimePacker
                         UpdateSkipTable(mapPtr, skipPtr, r);
                     }
 
-                    // [新增] 注册分配信息，生成包含世代号的全局唯一ID
                     allocId = RecordAllocation(outX, outY, width, height);
+
+                    // [新增] 增量记录绝对占用面积
+                    AreaState[0] += (long)width * height;
+
                     return true;
                 }
             }
@@ -186,7 +249,7 @@ namespace CK.RuntimePacker
             if (index < 0 || index >= AllocMetaData.Length) return;
 
             var meta = AllocMetaData[index];
-            if (meta.nextFree != -1 || meta.generation != gen) return; // 已经释放过或世代无效，防重复释放
+            if (meta.nextFree != -1 || meta.generation != gen) return;
 
             int x = meta.x;
             int y = meta.y;
@@ -216,6 +279,9 @@ namespace CK.RuntimePacker
             meta.nextFree = MetaState[0];
             MetaState[0] = index;
             AllocMetaData[index] = meta;
+
+            // [新增] 释放绝对占用面积
+            AreaState[0] -= (long)width * height;
         }
 
         [BurstCompile]
@@ -237,6 +303,7 @@ namespace CK.RuntimePacker
 
             AllocMetaData.Clear();
             MetaState[0] = -1;
+            AreaState[0] = 0; // [新增]
         }
 
         // -------------------------------------------------------------------------
@@ -249,13 +316,13 @@ namespace CK.RuntimePacker
             if (index != -1)
             {
                 var meta = AllocMetaData[index];
-                MetaState[0] = meta.nextFree; // 弹出链表头
+                MetaState[0] = meta.nextFree;
 
                 meta.x = (ushort)x;
                 meta.y = (ushort)y;
                 meta.width = (ushort)width;
                 meta.height = (ushort)height;
-                meta.nextFree = -1; // 标记被占用
+                meta.nextFree = -1;
                 meta.generation++;
 
                 AllocMetaData[index] = meta;
