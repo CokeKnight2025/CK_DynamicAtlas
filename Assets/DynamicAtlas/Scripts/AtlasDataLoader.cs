@@ -194,5 +194,15 @@ namespace CK.DynamicAtlas.Runtime
                 }
             );
         }
+
+        // 供 AtlasManager 完成 Copy，或者取消任务时安全调用
+        public void UnloadContainer(Texture2D container)
+        {
+            if (container != null)
+            {
+                // 归还至对象池，杜绝了每帧创建和销毁产生的巨大内存碎片
+                _streamer.ReleaseContainer(container);
+            }
+        }
     }
 }

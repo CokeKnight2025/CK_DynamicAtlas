@@ -16,8 +16,8 @@ namespace CK.DynamicAtlas.Runtime.Streaming
     public class AsyncPaddedStreamer : MonoBehaviour
     {
         // --- 统计数据 ---
-        public double LastBatchTotalTime { get; private set; } // 从发起请求到全部完成的总挂钟时间
-        public double LastBatchMainThreadTime { get; private set; } // 主线程耗时 (Load+Apply+Copy)
+        public double LastBatchTotalTime { get; private set; }
+        public double LastBatchMainThreadTime { get; private set; }
 
         // --- 内部结构 ---
         public struct IORequest
@@ -45,7 +45,6 @@ namespace CK.DynamicAtlas.Runtime.Streaming
         private bool _isRunning = true;
 
         private FixedTexturePool _pool;
-        //public Texture2D AtlasTexture; // 外部赋值
 
         // 耗时统计
         private Stopwatch _mainThreadSw = new Stopwatch();
@@ -54,9 +53,8 @@ namespace CK.DynamicAtlas.Runtime.Streaming
         private Action _onBatchComplete;
         private Action<int, Texture2D> _onTextureReady;
 
-        // DXT5 / ASTC 4x4 常量
-        private const int BLOCK_SIZE = 4; // 4x4 pixels
-        private const int BYTES_PER_BLOCK = 16; // 128 bits
+        private const int BLOCK_SIZE = 4;
+        private const int BYTES_PER_BLOCK = 16;
 
         public void Init()
         {
@@ -71,10 +69,8 @@ namespace CK.DynamicAtlas.Runtime.Streaming
             _isRunning = false;
             _signal.Release();
             _pool?.Dispose();
-            //if (AtlasTexture) Destroy(AtlasTexture);
         }
 
-        // --- 外部调用：开始一批任务 ---
         public void ProcessBatch(List<IORequest> requests, Action onComplete)
         {
             ProcessBatch(requests, null, onComplete);
@@ -84,7 +80,7 @@ namespace CK.DynamicAtlas.Runtime.Streaming
         {
             _pendingCount = requests.Count;
             _onBatchComplete = onComplete;
-            _onTextureReady = onTextureReady; // Custom handler
+            _onTextureReady = onTextureReady;
 
             _mainThreadSw.Reset();
             _batchSw.Restart();
@@ -96,13 +92,21 @@ namespace CK.DynamicAtlas.Runtime.Streaming
             }
         }
 
+        // [新增] 开放给 Loader 的物理回收接口
+        public void ReleaseContainer(Texture2D container)
+        {
+            if (container != null && _pool != null)
+            {
+                _pool.ReturnContainer(container);
+            }
+        }
+
         // --- 1. 后台 IO 线程 (Padding 核心) ---
         private async Task IOThreadLoop()
         {
             var cfg = DynamicAtlasConfig.Default;
             Dictionary<string, StreamingAssetStream> streams = new Dictionary<string, StreamingAssetStream>();
 
-            // 动态复用 Buffer，初始化为 256KB 并根据需要自动扩容
             byte[] readBuffer = new byte[512 * 512];
             byte[] decompressBuffer = null;
 
@@ -113,30 +117,24 @@ namespace CK.DynamicAtlas.Runtime.Streaming
                 {
                     try
                     {
-                        // 计算容器尺寸 (64, 128, 256, 512)
                         int maxSide = Mathf.Max(req.Width, req.Height);
                         int containerSize = Mathf.NextPowerOfTwo(maxSide);
                         if (containerSize < 64) containerSize = 64;
 
-                        // 计算 NativeArray 总大小
                         int blocksAcross = containerSize / BLOCK_SIZE;
                         int blocksDown = containerSize / BLOCK_SIZE;
                         int totalBytes = blocksAcross * blocksDown * BYTES_PER_BLOCK;
 
-                        // 申请内存 (ClearMemory 保证 Padding 区域为全黑/全透)
                         NativeArray<byte> paddedData = new NativeArray<byte>(totalBytes, Allocator.Persistent, NativeArrayOptions.ClearMemory);
 
-                        // 获取流
                         if (!streams.ContainsKey(req.FilePath))
                         {
                             streams[req.FilePath] = new StreamingAssetStream(req.FilePath);
                         }
                         StreamingAssetStream sas = streams[req.FilePath];
 
-                        // IO 读取
                         sas.Seek(req.Offset, SeekOrigin.Begin);
 
-                        // 动态安全保证：如果配置或文件偏大，扩容读缓存
                         if (readBuffer.Length < req.CompressedSize)
                         {
                             readBuffer = new byte[Mathf.NextPowerOfTwo(req.CompressedSize)];
@@ -144,17 +142,14 @@ namespace CK.DynamicAtlas.Runtime.Streaming
 
                         if (cfg.useLZ4Compression)
                         {
-                            // 1. 先读入 LZ4 压缩密文
                             sas.Read(readBuffer, 0, req.CompressedSize);
 
                             int srcBlocksX = (req.Width + BLOCK_SIZE - 1) / BLOCK_SIZE;
                             int srcBlocksY = (req.Height + BLOCK_SIZE - 1) / BLOCK_SIZE;
                             int uncompressedPaddedSize = srcBlocksX * srcBlocksY * BYTES_PER_BLOCK;
 
-                            // 2. 区分尺寸完美匹配和需要再次补齐的情况
                             if (req.Width == containerSize && req.Height == containerSize)
                             {
-                                // 完美匹配：直接将数据用指针解压到 NativeArray 中，0内存搬运开销
                                 unsafe
                                 {
                                     byte* dstPtr = (byte*)NativeArrayUnsafeUtility.GetUnsafeBufferPointerWithoutChecks(paddedData);
@@ -166,7 +161,6 @@ namespace CK.DynamicAtlas.Runtime.Streaming
                             }
                             else
                             {
-                                // 需要二次补齐：解压到复用的托管解压缓存，再按行复制
                                 if (decompressBuffer == null || decompressBuffer.Length < uncompressedPaddedSize)
                                 {
                                     decompressBuffer = new byte[Mathf.NextPowerOfTwo(uncompressedPaddedSize)];
@@ -201,7 +195,6 @@ namespace CK.DynamicAtlas.Runtime.Streaming
                         }
                         else
                         {
-                            // --- 原始未压缩路径保持完全不变 ---
                             if (req.Width == containerSize && req.Height == containerSize)
                             {
                                 int actualRead = sas.Read(readBuffer, 0, req.CompressedSize);
@@ -255,7 +248,6 @@ namespace CK.DynamicAtlas.Runtime.Streaming
         {
             if (_resultQueue.IsEmpty) return;
 
-            // 开始计时 (只统计主线程操作耗时)
             _mainThreadSw.Start();
 
             while (_resultQueue.TryDequeue(out IOResult res))
@@ -265,23 +257,16 @@ namespace CK.DynamicAtlas.Runtime.Streaming
 
                 if (container != null)
                 {
-                    // Upload (CPU -> GPU)
                     container.LoadRawTextureData(res.Data);
-                    container.Apply(false, false); // 保持不可读写=false以复用
+                    container.Apply(false, false);
 
-                    // Callback to handle the texture (e.g. Copy to Atlas or Individual Texture)
                     if (_onTextureReady != null)
                     {
                         _onTextureReady(res.Id, container);
                     }
-                    //else if (AtlasTexture != null)
-                    //{
-                    //    // Fallback to old behavior (Test only)
-                    //     Graphics.CopyTexture(container, 0, 0, 0, 0, res.ImgWidth, res.ImgHeight, AtlasTexture, 0, 0, 0, 0);
-                    //}
 
-                    // 归还
-                    _pool.ReturnContainer(container);
+                    // 【核心改动】：移除了 _pool.ReturnContainer(container); 
+                    // 容器的生命周期现在移交给了 Loader / Manager，等待使用完毕后由外部进行释放。
                 }
 
                 res.Data.Dispose();
@@ -290,7 +275,6 @@ namespace CK.DynamicAtlas.Runtime.Streaming
 
             _mainThreadSw.Stop();
 
-            // 检查批次是否完成
             if (_pendingCount <= 0 && _onBatchComplete != null)
             {
                 _batchSw.Stop();
@@ -300,7 +284,7 @@ namespace CK.DynamicAtlas.Runtime.Streaming
                 var callback = _onBatchComplete;
                 _onBatchComplete = null;
                 callback.Invoke();
-                //输出耗时
+
                 Debug.Log($"Batch Complete! Total Time: {LastBatchTotalTime:F2} ms, Main Thread Time: {LastBatchMainThreadTime:F2} ms");
             }
         }

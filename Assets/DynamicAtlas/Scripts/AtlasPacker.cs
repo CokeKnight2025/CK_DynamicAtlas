@@ -8,9 +8,6 @@ using CK.RuntimePacker;
 
 namespace CK.DynamicAtlas.Runtime
 {
-    /// <summary>
-    /// 包装需要进行批处理分配的上下文请求
-    /// </summary>
     public class PackRequestContext
     {
         public string AtlasName;
@@ -18,7 +15,6 @@ namespace CK.DynamicAtlas.Runtime
         public int AllocW;
         public int AllocH;
 
-        // 分配结果
         public bool IsSuccess;
         public int AllocX;
         public int AllocY;
@@ -32,10 +28,7 @@ namespace CK.DynamicAtlas.Runtime
         private IBinPacker _rectPacker;
         private List<PackRequestContext> _pendingRequests = new List<PackRequestContext>();
 
-        // 保存外部注入的紧急重排回调
-        private Action _onRescueRepackRequired;
-
-        // 水位线与面积统计
+        private int _atlasSize;
         private long _totalArea;
         private long _allocatedArea = 0;
         public long AllocatedArea => _allocatedArea;
@@ -43,20 +36,15 @@ namespace CK.DynamicAtlas.Runtime
 
         public bool IsRepacking { get; private set; } = false;
 
-        // 修改 Init 方法签名，接收 Action 回调
-        public void Init(int atlasSize, int blockPadding, Action onRescueRepackRequired)
+        // 【规则1】去掉了 _onRescueRepackRequired 委托，初始化回归极简
+        public void Init(int atlasSize, int blockPadding)
         {
-            _onRescueRepackRequired = onRescueRepackRequired;
+            _atlasSize = atlasSize;
             _totalArea = (long)atlasSize * atlasSize;
-
-            // 按照原逻辑初始化 GuillotierePacker
             _rectPacker = new GuillotierePacker(atlasSize / 4, atlasSize / 4, Allocator.Persistent);
             StartCoroutine(Co_ProcessPackBatch());
         }
 
-        /// <summary>
-        /// 提交一个打包请求，等待分帧批处理
-        /// </summary>
         public void RequestPack(string atlasName, string spriteName, int allocW, int allocH, Action<PackRequestContext> onComplete)
         {
             var req = new PackRequestContext
@@ -70,21 +58,16 @@ namespace CK.DynamicAtlas.Runtime
             _pendingRequests.Add(req);
         }
 
-        /// <summary>
-        /// 采用协程每一帧处理一批数据
-        /// </summary>
         private IEnumerator Co_ProcessPackBatch()
         {
             while (true)
             {
-                // 如果当前没有请求，或者正在进行重排，则挂起
                 if (_pendingRequests.Count == 0 || IsRepacking)
                 {
                     yield return null;
                     continue;
                 }
 
-                // 暂不设上限，将当前队列里的所有任务作为一批处理
                 int batchCount = _pendingRequests.Count;
                 var currentBatch = new List<PackRequestContext>(batchCount);
                 for (int i = 0; i < batchCount; i++)
@@ -93,7 +76,6 @@ namespace CK.DynamicAtlas.Runtime
                 }
                 _pendingRequests.RemoveRange(0, batchCount);
 
-                // 构建 NativeArray 供 AllocateBatch 使用
                 NativeArray<int2> sizes = new NativeArray<int2>(batchCount, Allocator.TempJob);
                 NativeArray<int2> outPositions = new NativeArray<int2>(batchCount, Allocator.TempJob);
                 NativeArray<uint> outAllocIds = new NativeArray<uint>(batchCount, Allocator.TempJob);
@@ -103,11 +85,9 @@ namespace CK.DynamicAtlas.Runtime
                     sizes[i] = new int2(currentBatch[i].AllocW, currentBatch[i].AllocH);
                 }
 
-                // 调用 IBinPacker 的批量分配接口
                 int successCount = _rectPacker.AllocateBatch(sizes, outPositions, outAllocIds);
 
-                bool needRescueRepack = false;
-
+                // 【规则1】只做执行者，成功则赋值，失败则 IsSuccess = false，完全移除了抢救死锁悖论
                 for (int i = 0; i < batchCount; i++)
                 {
                     var req = currentBatch[i];
@@ -124,45 +104,13 @@ namespace CK.DynamicAtlas.Runtime
                     else
                     {
                         req.IsSuccess = false;
-                        needRescueRepack = true; // 只要有一个失败，说明空间触顶，需要触发紧急重排
                     }
                 }
 
-                // 释放 Native 内存
                 sizes.Dispose();
                 outPositions.Dispose();
                 outAllocIds.Dispose();
 
-                // 边界处理：如果出现分配失败，在此处触发阻塞式重排拯救空间，并对失败的块进行二次重试
-                if (needRescueRepack)
-                {
-                    Debug.LogWarning("[AtlasPacker] Batch allocation hit full space. Triggering immediate rescue repack.");
-
-                    // 核心改造点：使用委托回调，彻底解耦，不再强依赖 AtlasManager.Instance
-                    _onRescueRepackRequired?.Invoke();
-
-                    // 重排后，对刚才失败的请求进行单点抢救尝试
-                    foreach (var req in currentBatch)
-                    {
-                        if (!req.IsSuccess)
-                        {
-                            if (_rectPacker.Allocate(req.AllocW, req.AllocH, out int x, out int y, out uint id))
-                            {
-                                req.IsSuccess = true;
-                                req.AllocX = x;
-                                req.AllocY = y;
-                                req.AllocId = id;
-                                _allocatedArea += (long)(req.AllocW * 4) * (req.AllocH * 4);
-                            }
-                            else
-                            {
-                                Debug.LogError($"[AtlasPacker] Fatal: Cannot fit {req.SpriteName} even after rescue repack.");
-                            }
-                        }
-                    }
-                }
-
-                // 派发回调
                 foreach (var req in currentBatch)
                 {
                     try
@@ -198,9 +146,41 @@ namespace CK.DynamicAtlas.Runtime
             _pendingRequests.Clear();
         }
 
-        // ==========================================
-        // 开放给 AtlasManager 重排专用的底层接口
-        // ==========================================
+        public List<RepackItemResult> ExecuteRepack(List<RepackItemInfo> elements, out IBinPacker newPacker, out long newAllocatedArea)
+        {
+            // 1. 根据你的需求，内部仍然可以通过你现有的逻辑创建新实例
+            newPacker = CreateNewPackerInstance(_atlasSize);
+            newAllocatedArea = 0;
+
+            // 如果算法在重排时需要先对 item 进行严格的排序 (例如面积降序) 来获得更优空间
+            // 这里可以在执行实际分配前，按照 Pack 算法偏好将 elements 重排序
+            elements.Sort((a, b) => (b.AllocW * b.AllocH).CompareTo(a.AllocW * a.AllocH));
+
+            var results = new List<RepackItemResult>(elements.Count);
+
+            foreach (var item in elements)
+            {
+                if (newPacker.Allocate(item.AllocW, item.AllocH, out int x, out int y, out uint id))
+                {
+                    newAllocatedArea += (long)(item.AllocW * 4) * (item.AllocH * 4);
+                    results.Add(new RepackItemResult
+                    {
+                        UserData = item.UserData,
+                        AllocX = x,
+                        AllocY = y,
+                        AllocId = id,
+                        IsSuccess = true
+                    });
+                }
+                else
+                {
+                    // 在极端挤占情况下的防御兜底
+                    results.Add(new RepackItemResult { UserData = item.UserData, IsSuccess = false });
+                }
+            }
+
+            return results;
+        }
 
         public IBinPacker CreateNewPackerInstance(int atlasSize)
         {
