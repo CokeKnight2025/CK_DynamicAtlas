@@ -1,34 +1,37 @@
+using CK.DynamicAtlas.Runtime.Streaming;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Unity.Collections;
 using UnityEngine;
-using CK.DynamicAtlas.Runtime.Streaming;
-
 namespace CK.DynamicAtlas.Runtime
 {
     public class AtlasLoadContext
     {
         public string atlasName;
         public string spriteName;
-        // Added dimensions to context so receiver knows the valid size in the padded container
         public int Width;
         public int Height;
         public int Padding;
         public Action<Texture2D> callBack;
     }
 
-    // 移除 MonoBehaviour，不再作为组件挂载
+    public class AtlasManifest
+    {
+        public long TotalSizeBytes;
+        public Dictionary<string, AtlasDataLoader.SpriteInfo> Sprites = new Dictionary<string, AtlasDataLoader.SpriteInfo>();
+    }
+
     public class AtlasDataLoader
     {
-        // 移除 static，作为实例状态存储
-        private AsyncPaddedStreamer _streamer;
-        private Dictionary<string, Dictionary<string, SpriteInfo>> _manifestCache = new Dictionary<string, Dictionary<string, SpriteInfo>>();
+        private AsyncPaddedStreamer _ioStreamer;
+        private ResidentBytesStreamer _residentStreamer;
+        private Dictionary<string, AtlasManifest> _manifestCache = new Dictionary<string, AtlasManifest>();
 
-        public class Atlas
-        {
-            public string Name;
-            public Dictionary<string, Texture2D> Textures = new Dictionary<string, Texture2D>();
-        }
+        private const long RESIDENT_THRESHOLD_BYTES = 5 * 1024 * 1024;
+
+        private Dictionary<int, Stack<Texture2D>> _containerPools = new Dictionary<int, Stack<Texture2D>>();
+        private HashSet<Texture2D> _poolOwnership = new HashSet<Texture2D>();
 
         public struct SpriteInfo
         {
@@ -38,31 +41,24 @@ namespace CK.DynamicAtlas.Runtime
             public int Length;
         }
 
-        // 构造函数注入 Streamer
-        public AtlasDataLoader(AsyncPaddedStreamer streamer)
+        public AtlasDataLoader(AsyncPaddedStreamer ioStreamer, ResidentBytesStreamer residentStreamer)
         {
-            _streamer = streamer;
-            StreamingAssetStream.InitializeOnMainThread();
+            _ioStreamer = ioStreamer;
+            _residentStreamer = residentStreamer;
         }
 
-        private Dictionary<string, SpriteInfo> GetOrLoadManifest(string atlasName)
+        private AtlasManifest GetOrLoadManifest(string atlasName)
         {
             if (_manifestCache.TryGetValue(atlasName, out var manifest)) return manifest;
 
             var cfg = DynamicAtlasConfig.Default;
-            string atlasRelativeDir = cfg.atlasBaseDirectory;
-            string txtRelativePath = $"{atlasRelativeDir}/{atlasName}.txt";
+            string txtRelativePath = $"{cfg.atlasBaseDirectory}/{atlasName}.txt";
 
-            if (!StreamingAssetFile.Exists(txtRelativePath))
-            {
-                Debug.LogError($"Manifest not found: {txtRelativePath}");
-                return null;
-            }
-
-            manifest = new Dictionary<string, SpriteInfo>();
+            manifest = new AtlasManifest();
             string[] lines = StreamingAssetFile.ReadAllLines(txtRelativePath);
-            long currentOffset = 0;
 
+            long currentOffset = 0;
+            long totalSize = 0;
             int paddingBlocks = cfg.padding / 4;
             const int BYTES_PER_BLOCK = 16;
             const int BLOCK_SIZE = 4;
@@ -88,7 +84,7 @@ namespace CK.DynamicAtlas.Runtime
                         len = bw * bh * BYTES_PER_BLOCK;
                     }
 
-                    manifest[sName] = new SpriteInfo
+                    manifest.Sprites[sName] = new SpriteInfo
                     {
                         Width = w,
                         Height = h,
@@ -96,9 +92,11 @@ namespace CK.DynamicAtlas.Runtime
                         Length = len
                     };
                     currentOffset += len;
+                    totalSize += len;
                 }
             }
 
+            manifest.TotalSizeBytes = totalSize;
             _manifestCache[atlasName] = manifest;
             return manifest;
         }
@@ -107,7 +105,20 @@ namespace CK.DynamicAtlas.Runtime
         {
             info = default;
             var manifest = GetOrLoadManifest(atlasName);
-            return manifest != null && manifest.TryGetValue(spriteName, out info);
+            return manifest != null && manifest.Sprites.TryGetValue(spriteName, out info);
+        }
+
+        private Texture2D GetContainerFromPool(int size, TextureFormat format)
+        {
+            if (!_containerPools.TryGetValue(size, out var pool))
+            {
+                pool = new Stack<Texture2D>();
+                _containerPools[size] = pool;
+            }
+
+            Texture2D tex = pool.Count > 0 ? pool.Pop() : new Texture2D(size, size, format, false);
+            _poolOwnership.Add(tex);
+            return tex;
         }
 
         public void Load(List<AtlasLoadContext> contexts, Action onComplete)
@@ -120,13 +131,14 @@ namespace CK.DynamicAtlas.Runtime
 
             var cfg = DynamicAtlasConfig.Default;
             string atlasRelativeDir = cfg.atlasBaseDirectory;
+            TextureFormat texFormat = cfg.GetPlatformTextureFormat();
 
-            List<AsyncPaddedStreamer.IORequest> ioRequests = new List<AsyncPaddedStreamer.IORequest>();
-            Dictionary<int, AtlasLoadContext> reqIdToContext = new Dictionary<int, AtlasLoadContext>();
+            var ioRequests = new List<AsyncPaddedStreamer.IORequest>();
+            var residentRequests = new List<AsyncPaddedStreamer.IORequest>();
+
+            var reqIdToContext = new Dictionary<int, AtlasLoadContext>();
             int reqIdCounter = 0;
-
-            int paddingBlocks = cfg.padding / 4;
-            int pixelPadding = paddingBlocks * 4;
+            int pixelPadding = (cfg.padding / 4) * 4;
 
             var groups = contexts.GroupBy(c => c.atlasName);
 
@@ -138,9 +150,11 @@ namespace CK.DynamicAtlas.Runtime
                 var manifest = GetOrLoadManifest(atlasName);
                 if (manifest == null) continue;
 
+                bool isResident = manifest.TotalSizeBytes <= RESIDENT_THRESHOLD_BYTES;
+
                 foreach (var ctx in group)
                 {
-                    if (manifest.TryGetValue(ctx.spriteName, out var info))
+                    if (manifest.Sprites.TryGetValue(ctx.spriteName, out var info))
                     {
                         ctx.Width = info.Width;
                         ctx.Height = info.Height;
@@ -153,55 +167,101 @@ namespace CK.DynamicAtlas.Runtime
                             CompressedSize = info.Length,
                             Width = info.Width + pixelPadding * 2,
                             Height = info.Height + pixelPadding * 2,
+                            TotalFileSize = manifest.TotalSizeBytes
                         };
 
-                        ioRequests.Add(req);
+                        if (isResident) residentRequests.Add(req);
+                        else ioRequests.Add(req);
+
                         reqIdToContext[reqIdCounter] = ctx;
                         reqIdCounter++;
-                    }
-                    else
-                    {
-                        Debug.LogError($"Sprite {ctx.spriteName} not found in atlas {atlasName}");
                     }
                 }
             }
 
-            if (ioRequests.Count == 0)
+            int pendingBatches = 0;
+            Action checkAllComplete = () =>
             {
-                onComplete?.Invoke();
-                return;
-            }
+                pendingBatches--;
+                if (pendingBatches <= 0) onComplete?.Invoke();
+            };
 
-            // 使用实例变量 _streamer 调用
-            _streamer.ProcessBatch(ioRequests,
-                (id, container) =>
+            Action<int, int, NativeArray<byte>> sharedCallback = (id, containerSize, paddedData) =>
+            {
+                Texture2D container = null;
+                AtlasLoadContext ctx = null;
+                reqIdToContext.TryGetValue(id, out ctx);
+
+                try
                 {
-                    if (reqIdToContext.TryGetValue(id, out var ctx))
+                    if (ctx != null && paddedData.IsCreated)
+                    {
+                        container = GetContainerFromPool(containerSize, texFormat);
+                        if (container != null)
+                        {
+                            container.LoadRawTextureData(paddedData);
+                            container.Apply(false, false);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogError($"[AtlasDataLoader] Texture upload error for ID {id}: {ex}");
+                    container = null;
+                }
+                finally
+                {
+                    if (paddedData.IsCreated)
+                    {
+                        paddedData.Dispose();
+                    }
+
+                    if (ctx != null)
                     {
                         try
                         {
                             ctx.callBack?.Invoke(container);
                         }
-                        catch (Exception ex)
+                        catch (Exception cbEx)
                         {
-                            Debug.LogError($"Error in AtlasDataLoader callback: {ex}");
+                            Debug.LogError($"[AtlasDataLoader] Upstream callback error: {cbEx}");
                         }
                     }
-                },
-                () =>
-                {
-                    onComplete?.Invoke();
                 }
-            );
+            };
+
+            if (ioRequests.Count > 0)
+            {
+                pendingBatches++;
+                _ioStreamer.ProcessBatch(ioRequests, sharedCallback, checkAllComplete);
+            }
+
+            if (residentRequests.Count > 0)
+            {
+                pendingBatches++;
+                _residentStreamer.ProcessBatch(residentRequests, sharedCallback, checkAllComplete);
+            }
+
+            if (pendingBatches == 0) onComplete?.Invoke();
         }
 
-        // 供 AtlasManager 完成 Copy，或者取消任务时安全调用
         public void UnloadContainer(Texture2D container)
         {
-            if (container != null)
+            if (container == null) return;
+
+            if (_poolOwnership.Contains(container))
             {
-                // 归还至对象池，杜绝了每帧创建和销毁产生的巨大内存碎片
-                _streamer.ReleaseContainer(container);
+                int sizeKey = container.width;
+                if (!_containerPools.TryGetValue(sizeKey, out var pool))
+                {
+                    pool = new Stack<Texture2D>();
+                    _containerPools[sizeKey] = pool;
+                }
+                pool.Push(container);
+            }
+            else
+            {
+                UnityEngine.Object.Destroy(container);
             }
         }
     }

@@ -9,17 +9,14 @@ using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using UnityEngine;
 using Debug = UnityEngine.Debug;
-using CK.DynamicAtlas.Runtime;
 
-namespace CK.DynamicAtlas.Runtime.Streaming
+namespace CK.DynamicAtlas.Runtime
 {
     public class AsyncPaddedStreamer : MonoBehaviour
     {
-        // --- 统计数据 ---
         public double LastBatchTotalTime { get; private set; }
         public double LastBatchMainThreadTime { get; private set; }
 
-        // --- 内部结构 ---
         public struct IORequest
         {
             public int Id;
@@ -28,6 +25,7 @@ namespace CK.DynamicAtlas.Runtime.Streaming
             public int CompressedSize;
             public int Width;
             public int Height;
+            public long TotalFileSize;
         }
 
         public struct IOResult
@@ -44,23 +42,17 @@ namespace CK.DynamicAtlas.Runtime.Streaming
         private SemaphoreSlim _signal = new SemaphoreSlim(0);
         private bool _isRunning = true;
 
-        private FixedTexturePool _pool;
-
-        // 耗时统计
         private Stopwatch _mainThreadSw = new Stopwatch();
         private Stopwatch _batchSw = new Stopwatch();
         private int _pendingCount = 0;
         private Action _onBatchComplete;
-        private Action<int, Texture2D> _onTextureReady;
+        private Action<int, int, NativeArray<byte>> _onDataReady;
 
         private const int BLOCK_SIZE = 4;
         private const int BYTES_PER_BLOCK = 16;
 
-        public void Init()
+        public void Init(DynamicAtlasConfig cfg)
         {
-            var cfg = DynamicAtlasConfig.Default;
-            _pool = new FixedTexturePool(cfg.GetPlatformTextureFormat(), cfg.poolSizes, cfg.poolCounts);
-
             Task.Run(IOThreadLoop);
         }
 
@@ -68,7 +60,6 @@ namespace CK.DynamicAtlas.Runtime.Streaming
         {
             _isRunning = false;
             _signal.Release();
-            _pool?.Dispose();
         }
 
         public void ProcessBatch(List<IORequest> requests, Action onComplete)
@@ -76,11 +67,11 @@ namespace CK.DynamicAtlas.Runtime.Streaming
             ProcessBatch(requests, null, onComplete);
         }
 
-        public void ProcessBatch(List<IORequest> requests, Action<int, Texture2D> onTextureReady, Action onComplete)
+        public void ProcessBatch(List<IORequest> requests, Action<int, int, NativeArray<byte>> onDataReady, Action onComplete)
         {
             _pendingCount = requests.Count;
             _onBatchComplete = onComplete;
-            _onTextureReady = onTextureReady;
+            _onDataReady = onDataReady;
 
             _mainThreadSw.Reset();
             _batchSw.Restart();
@@ -92,16 +83,6 @@ namespace CK.DynamicAtlas.Runtime.Streaming
             }
         }
 
-        // [新增] 开放给 Loader 的物理回收接口
-        public void ReleaseContainer(Texture2D container)
-        {
-            if (container != null && _pool != null)
-            {
-                _pool.ReturnContainer(container);
-            }
-        }
-
-        // --- 1. 后台 IO 线程 (Padding 核心) ---
         private async Task IOThreadLoop()
         {
             var cfg = DynamicAtlasConfig.Default;
@@ -236,14 +217,19 @@ namespace CK.DynamicAtlas.Runtime.Streaming
                     }
                     catch (Exception e)
                     {
-                        Debug.LogError($"IO Error: {e}");
+                        Debug.LogError($"[AsyncPaddedStreamer] IO Error on file {req.FilePath}: {e}");
+                        _resultQueue.Enqueue(new IOResult
+                        {
+                            Id = req.Id,
+                            ContainerSize = 0,
+                            Data = default
+                        });
                     }
                 }
             }
             foreach (var s in streams.Values) s.Dispose();
         }
 
-        // --- 2. 主线程 Update (上传 & Copy) ---
         private void Update()
         {
             if (_resultQueue.IsEmpty) return;
@@ -252,24 +238,15 @@ namespace CK.DynamicAtlas.Runtime.Streaming
 
             while (_resultQueue.TryDequeue(out IOResult res))
             {
-                int cSize;
-                Texture2D container = _pool.GetContainer(res.ContainerSize, out cSize);
-
-                if (container != null)
+                if (_onDataReady != null)
                 {
-                    container.LoadRawTextureData(res.Data);
-                    container.Apply(false, false);
-
-                    if (_onTextureReady != null)
-                    {
-                        _onTextureReady(res.Id, container);
-                    }
-
-                    // 【核心改动】：移除了 _pool.ReturnContainer(container); 
-                    // 容器的生命周期现在移交给了 Loader / Manager，等待使用完毕后由外部进行释放。
+                    _onDataReady(res.Id, res.ContainerSize, res.Data);
+                }
+                else
+                {
+                    if (res.Data.IsCreated) res.Data.Dispose();
                 }
 
-                res.Data.Dispose();
                 _pendingCount--;
             }
 
