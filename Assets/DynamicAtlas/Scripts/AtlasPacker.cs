@@ -8,26 +8,43 @@ using CK.RuntimePacker;
 
 namespace CK.DynamicAtlas.Runtime
 {
-    public class PackRequestContext
+    public struct RepackItemInfo
     {
-        public string AtlasName;
-        public string SpriteName;
+        public object UserData;
         public int AllocW;
         public int AllocH;
+    }
 
+    public struct RepackAllocation
+    {
+        public object UserData;
+        public int AllocW;
+        public int AllocH;
+        public int NewAllocX;
+        public int NewAllocY;
+        public uint NewAllocId;
         public bool IsSuccess;
-        public int AllocX;
-        public int AllocY;
-        public uint AllocId;
+    }
 
-        public Action<PackRequestContext> OnComplete;
+    public class RepackPlan
+    {
+        public bool IsValid;
+        public float ExpectedUsage;
+        public List<RepackAllocation> Allocations;
+
+        public RepackPlan(int capacity)
+        {
+            Allocations = new List<RepackAllocation>(capacity);
+        }
     }
 
     public class AtlasPacker : MonoBehaviour
     {
         private IBinPacker _rectPacker;
-        private List<PackRequestContext> _pendingRequests = new List<PackRequestContext>();
+        private IBinPacker _pendingRepackPacker;
 
+        // 核心改动：直接存储接口引用，消除闭包和中间态类
+        private List<IPackRequest> _pendingRequests = new List<IPackRequest>();
         private int _atlasSize;
 
         public bool IsRepacking { get; private set; } = false;
@@ -35,21 +52,13 @@ namespace CK.DynamicAtlas.Runtime
         public void Init(int atlasSize, int blockPadding)
         {
             _atlasSize = atlasSize;
-            _rectPacker = new GuillotierePacker(atlasSize / 4, atlasSize / 4, Allocator.Persistent);
+            _rectPacker = CreateNewPackerInstance(_atlasSize);
             StartCoroutine(Co_ProcessPackBatch());
         }
 
-        public void RequestPack(string atlasName, string spriteName, int allocW, int allocH, Action<PackRequestContext> onComplete)
+        public void RequestPack(IPackRequest request)
         {
-            var req = new PackRequestContext
-            {
-                AtlasName = atlasName,
-                SpriteName = spriteName,
-                AllocW = allocW,
-                AllocH = allocH,
-                OnComplete = onComplete
-            };
-            _pendingRequests.Add(req);
+            _pendingRequests.Add(request);
         }
 
         private IEnumerator Co_ProcessPackBatch()
@@ -63,11 +72,8 @@ namespace CK.DynamicAtlas.Runtime
                 }
 
                 int batchCount = _pendingRequests.Count;
-                var currentBatch = new List<PackRequestContext>(batchCount);
-                for (int i = 0; i < batchCount; i++)
-                {
-                    currentBatch.Add(_pendingRequests[i]);
-                }
+                var currentBatch = new List<IPackRequest>(batchCount);
+                for (int i = 0; i < batchCount; i++) currentBatch.Add(_pendingRequests[i]);
                 _pendingRequests.RemoveRange(0, batchCount);
 
                 NativeArray<int2> sizes = new NativeArray<int2>(batchCount, Allocator.TempJob);
@@ -79,23 +85,22 @@ namespace CK.DynamicAtlas.Runtime
                     sizes[i] = new int2(currentBatch[i].AllocW, currentBatch[i].AllocH);
                 }
 
-                int successCount = _rectPacker.AllocateBatch(sizes, outPositions, outAllocIds);
+                _rectPacker.AllocateBatch(sizes, outPositions, outAllocIds);
 
                 for (int i = 0; i < batchCount; i++)
                 {
                     var req = currentBatch[i];
                     int2 pos = outPositions[i];
+                    bool success = (pos.x != -1 && pos.y != -1);
 
-                    if (pos.x != -1 && pos.y != -1)
+                    try
                     {
-                        req.IsSuccess = true;
-                        req.AllocX = pos.x;
-                        req.AllocY = pos.y;
-                        req.AllocId = outAllocIds[i];
+                        // 接口直接回调，状态由外部 Task 自己维护
+                        req.OnPackCompleted(success, pos.x, pos.y, outAllocIds[i]);
                     }
-                    else
+                    catch (Exception ex)
                     {
-                        req.IsSuccess = false;
+                        Debug.LogError($"[AtlasPacker] Error in callback for {req.SpriteName}: {ex}");
                     }
                 }
 
@@ -103,108 +108,84 @@ namespace CK.DynamicAtlas.Runtime
                 outPositions.Dispose();
                 outAllocIds.Dispose();
 
-                foreach (var req in currentBatch)
-                {
-                    try
-                    {
-                        req.OnComplete?.Invoke(req);
-                    }
-                    catch (Exception ex)
-                    {
-                        Debug.LogError($"[AtlasPacker] Error in callback: {ex}");
-                    }
-                }
-
                 yield return null;
             }
         }
 
         public void Free(uint allocId, int allocW, int allocH)
         {
-            if (_rectPacker != null && _rectPacker.IsCreated)
-            {
-                _rectPacker.Free(allocId);
-            }
+            if (_rectPacker != null && _rectPacker.IsCreated) _rectPacker.Free(allocId);
         }
 
         public void FreeAll()
         {
-            if (_rectPacker != null && _rectPacker.IsCreated)
-            {
-                _rectPacker.FreeAll();
-            }
+            if (_rectPacker != null && _rectPacker.IsCreated) _rectPacker.FreeAll();
             _pendingRequests.Clear();
         }
 
-        // [新增] 透传底层 Packer 的实际面积占用率
-        public float GetActualUsagePercentage()
-        {
-            return _rectPacker != null && _rectPacker.IsCreated ? _rectPacker.GetActualUsagePercentage() : 0f;
-        }
+        public float GetActualUsagePercentage() => _rectPacker?.IsCreated == true ? _rectPacker.GetActualUsagePercentage() : 0f;
+        public float GetEstimatedUsage() => _rectPacker?.IsCreated == true ? _rectPacker.GetEstimatedUsage() : 0f;
+        public void SetRepackState(bool state) => IsRepacking = state;
+        private IBinPacker CreateNewPackerInstance(int atlasSize) => new GuillotierePacker(atlasSize / 4, atlasSize / 4, Allocator.Persistent);
 
-        // [新增] 透传底层 Packer 的估算占用率 (包含死区)
-        public float GetEstimatedUsage()
-        {
-            return _rectPacker != null && _rectPacker.IsCreated ? _rectPacker.GetEstimatedUsage() : 0f;
-        }
+        // =========================================================================
+        // [模块]: 两阶段提交事务 (Two-Phase Commit)
+        // =========================================================================
 
-        // 移除 out long newAllocatedArea
-        public List<RepackItemResult> ExecuteRepack(List<RepackItemInfo> elements, out IBinPacker newPacker)
+        public RepackPlan PrepareRepackPlan(List<RepackItemInfo> elements)
         {
-            newPacker = CreateNewPackerInstance(_atlasSize);
+            AbortRepack();
+            _pendingRepackPacker = CreateNewPackerInstance(_atlasSize);
+            var plan = new RepackPlan(elements.Count);
 
             elements.Sort((a, b) => (b.AllocW * b.AllocH).CompareTo(a.AllocW * a.AllocH));
 
-            var results = new List<RepackItemResult>(elements.Count);
-
+            bool isAllSuccess = true;
             foreach (var item in elements)
             {
-                if (newPacker.Allocate(item.AllocW, item.AllocH, out int x, out int y, out uint id))
+                if (_pendingRepackPacker.Allocate(item.AllocW, item.AllocH, out int x, out int y, out uint id))
                 {
-                    results.Add(new RepackItemResult
+                    plan.Allocations.Add(new RepackAllocation
                     {
                         UserData = item.UserData,
-                        AllocX = x,
-                        AllocY = y,
-                        AllocId = id,
+                        AllocW = item.AllocW,
+                        AllocH = item.AllocH,
+                        NewAllocX = x,
+                        NewAllocY = y,
+                        NewAllocId = id,
                         IsSuccess = true
                     });
                 }
                 else
                 {
-                    results.Add(new RepackItemResult { UserData = item.UserData, IsSuccess = false });
+                    plan.Allocations.Add(new RepackAllocation { UserData = item.UserData, IsSuccess = false });
+                    isAllSuccess = false;
                 }
             }
 
-            return results;
+            plan.IsValid = isAllSuccess;
+            plan.ExpectedUsage = _pendingRepackPacker.GetEstimatedUsage();
+            return plan;
         }
 
-        public IBinPacker CreateNewPackerInstance(int atlasSize)
+        public void CommitRepack()
         {
-            return new GuillotierePacker(atlasSize / 4, atlasSize / 4, Allocator.Persistent);
+            if (_pendingRepackPacker == null || !_pendingRepackPacker.IsCreated) return;
+            if (_rectPacker != null && _rectPacker.IsCreated) _rectPacker.Dispose();
+            _rectPacker = _pendingRepackPacker;
+            _pendingRepackPacker = null;
         }
 
-        // 移除 long newAllocatedArea 参数
-        public void ReplacePackerInstance(IBinPacker newPacker)
+        public void AbortRepack()
         {
-            if (_rectPacker != null && _rectPacker.IsCreated)
-            {
-                _rectPacker.Dispose();
-            }
-            _rectPacker = newPacker;
-        }
-
-        public void SetRepackState(bool state)
-        {
-            IsRepacking = state;
+            if (_pendingRepackPacker != null && _pendingRepackPacker.IsCreated) _pendingRepackPacker.Dispose();
+            _pendingRepackPacker = null;
         }
 
         private void OnDestroy()
         {
-            if (_rectPacker != null && _rectPacker.IsCreated)
-            {
-                _rectPacker.Dispose();
-            }
+            if (_rectPacker != null && _rectPacker.IsCreated) _rectPacker.Dispose();
+            if (_pendingRepackPacker != null && _pendingRepackPacker.IsCreated) _pendingRepackPacker.Dispose();
         }
     }
 }

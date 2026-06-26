@@ -58,23 +58,28 @@ public static class StreamingAssetFile
         string absolutePath = Path.Combine(Application.streamingAssetsPath, relativePath);
         return File.ReadAllText(absolutePath);
 #else
-        string fullText = ReadAllText(relativePath);
-        if (string.IsNullOrEmpty(fullText))
+        try
         {
-            return new string[0];
-        }
-
-        // 使用 StringReader 100% 模拟 File 类的逐行读取机制
-        var lines = new System.Collections.Generic.List<string>();
-        using (var reader = new System.IO.StringReader(fullText))
-        {
-            string line;
-            while ((line = reader.ReadLine()) != null)
+            using (var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+            using (var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity"))
+            using (var assetManager = activity.Call<AndroidJavaObject>("getAssets"))
+            using (var inputStream = assetManager.Call<AndroidJavaObject>("open", relativePath))
             {
-                lines.Add(line);
+                // 使用 Scanner 直接读取 InputStream 内容
+                using (var scanner = new AndroidJavaObject("java.util.Scanner", inputStream, "UTF-8"))
+                {
+                    scanner.Call<AndroidJavaObject>("useDelimiter", "\\A");
+                    string text = scanner.Call<bool>("hasNext") ? scanner.Call<string>("next") : string.Empty;
+                    inputStream.Call("close");
+                    return text;
+                }
             }
         }
-        return lines.ToArray();
+        catch (Exception ex)
+        {
+            Debug.LogError($"[StreamingAssetFile] ReadAllText Failed: {ex}");
+            return string.Empty;
+        }
 #endif
     }
 

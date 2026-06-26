@@ -10,9 +10,9 @@ namespace CK.RuntimePacker
 {
     // =========================================================================
     // 终极性能怪兽版 GuillotierePacker (SIMD化 + Cache Line对齐 + 24位极速世代校验)
-    // 包含修复：阻断 Free 状态回归导致的 ABA 重叠问题
-    // 包含新增：极速占用率与碎片化监控
+    // 包含优化：分支消除、脏标记缓存 O(1) 水位查询、降维向量化计算
     // =========================================================================
+
     [BurstCompile(CompileSynchronously = true, DisableSafetyChecks = true, OptimizeFor = OptimizeFor.Performance)]
     public struct GuillotierePacker : IBinPacker
     {
@@ -80,7 +80,7 @@ namespace CK.RuntimePacker
         }
 
         // ==========================================
-        // [新增] IBinPacker 接口方法实现
+        // 面积与占用率查询接口
         // ==========================================
         public float GetActualUsagePercentage()
         {
@@ -213,10 +213,12 @@ namespace CK.RuntimePacker
             private AllocIndex root_node;
 
             // ==========================================
-            // [新增] 面积统计状态
+            // 性能优化：面积统计与缓存状态
             // ==========================================
             private long _totalArea;
             private long _usedArea;
+            private float _cachedEstimatedUsage;
+            private bool _isEstimatedUsageDirty;
 
             public bool IsCreated => nodes.IsCreated;
 
@@ -228,9 +230,10 @@ namespace CK.RuntimePacker
                 large_size_threshold = opt.large_size_threshold;
                 this.size = size;
 
-                // [新增] 初始化面积状态
                 this._totalArea = (long)size.x * size.y;
                 this._usedArea = 0;
+                this._cachedEstimatedUsage = 0f;
+                this._isEstimatedUsageDirty = false;
 
                 int initialCapacity = 16384;
                 nodes = new NativeList<Node>(initialCapacity, allocator);
@@ -269,7 +272,7 @@ namespace CK.RuntimePacker
                 rootPtr[0].next_sibling = AllocIndex.NONE;
                 rootPtr[0].prev_sibling = AllocIndex.NONE;
                 rootPtr[0].rect = new Rectangle(int2.zero, size);
-                rootPtr[0].state = 0; // 彻底清空所有标志位
+                rootPtr[0].state = 0;
                 rootPtr[0].Kind = NodeKind.Free;
                 rootPtr[0].NodeOrientation = Orientation.Vertical;
                 rootPtr[0].Generation = nextGen;
@@ -277,7 +280,10 @@ namespace CK.RuntimePacker
                 root_node = new AllocIndex(0);
                 unused_nodes = AllocIndex.NONE;
 
-                _usedArea = 0; // [新增] 重置已用面积
+                // 重置统计状态
+                _usedArea = 0;
+                _cachedEstimatedUsage = 0f;
+                _isEstimatedUsageDirty = false;
 
                 free_list_0.Clear();
                 free_list_1.Clear();
@@ -432,11 +438,9 @@ namespace CK.RuntimePacker
                 if (split_id.IsSome) AddFreeRect(split_id, split_rect.Size);
                 if (leftover_id.IsSome) AddFreeRect(leftover_id, leftover_rect.Size);
 
-                // ==========================================
-                // [新增] 增量累加已占用面积
-                // (注意：这里使用对齐调整后的 requestedSize，因为对于打包器来说它也是已消耗的)
-                // ==========================================
+                // 更新面积与脏标记
                 _usedArea += (long)requestedSize.x * requestedSize.y;
+                _isEstimatedUsageDirty = true;
 
                 allocation = new Allocation { id = GetAllocId(allocated_id), rectangle = allocated_rect };
                 return true;
@@ -450,11 +454,9 @@ namespace CK.RuntimePacker
 
                 if (nodesPtr[idx.Index].Kind == NodeKind.Free) return;
 
-                // ==========================================
-                // [新增] 增量扣除已占用面积
-                // ==========================================
                 int2 freedSize = nodesPtr[idx.Index].rect.Size;
                 _usedArea -= (long)freedSize.x * freedSize.y;
+                _isEstimatedUsageDirty = true;
 
                 nodesPtr[idx.Index].Kind = NodeKind.Free;
 
@@ -493,9 +495,6 @@ namespace CK.RuntimePacker
                 }
             }
 
-            // ==========================================
-            // [新增] 核心统计查询逻辑 (SIMD 友好)
-            // ==========================================
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public float GetActualUsage()
             {
@@ -503,31 +502,57 @@ namespace CK.RuntimePacker
                 return math.clamp((float)((double)_usedArea / _totalArea), 0f, 1f);
             }
 
+            // ==========================================
+            // [终极优化] 无分支 Gather 计算与 O(1) 脏标记拦截
+            // ==========================================
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public unsafe float GetEstimatedUsage()
             {
                 if (_totalArea == 0) return 0f;
 
-                long usableFreeArea = 0;
+                // O(1) 拦截，极其适合批量请求
+                if (!_isEstimatedUsageDirty) return _cachedEstimatedUsage;
 
-                // Burst 在处理这两个 for 循环时，由于内存完全连续且无分支，会自动应用向量化指令 (SIMD)
-                int len1 = free_list_1.Length;
-                if (len1 > 0)
+                int maxFreeBlockArea = 0;
+                Node* nodesPtr = (Node*)nodes.GetUnsafePtr();
+
+                // 强制内联，方便复用逻辑
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                void ScanFreeList(ref NativeList<FreeCandidate> freeList, ref int currentMaxArea)
                 {
-                    FreeCandidate* ptr1 = (FreeCandidate*)free_list_1.GetUnsafePtr();
-                    for (int i = 0; i < len1; i++) usableFreeArea += (long)ptr1[i].size.x * ptr1[i].size.y;
+                    int len = freeList.Length;
+                    if (len == 0) return;
+
+                    FreeCandidate* ptr = (FreeCandidate*)freeList.GetUnsafePtr();
+
+                    // 无分支设计，依靠 SIMD 指令进行展开并计算
+                    for (int i = 0; i < len; i++)
+                    {
+                        // 剔除失效节点，利用 select 消除条件分支
+                        int stateMatch = math.select(0, 1, nodesPtr[ptr[i].nodeIndex].state == ptr[i].expectedState);
+
+                        // stateMatch = 0 时直接将面积归零
+                        int validArea = ptr[i].size.x * ptr[i].size.y * stateMatch;
+
+                        currentMaxArea = math.max(currentMaxArea, validArea);
+                    }
                 }
 
-                int len2 = free_list_2.Length;
-                if (len2 > 0)
+                // 优先从大尺寸块池开始扫描
+                ScanFreeList(ref free_list_2, ref maxFreeBlockArea);
+
+                // 剪枝逻辑：只有大尺寸池无任何有效空闲块时，再退而求其次扫描中尺寸池
+                if (maxFreeBlockArea == 0)
                 {
-                    FreeCandidate* ptr2 = (FreeCandidate*)free_list_2.GetUnsafePtr();
-                    for (int i = 0; i < len2; i++) usableFreeArea += (long)ptr2[i].size.x * ptr2[i].size.y;
+                    ScanFreeList(ref free_list_1, ref maxFreeBlockArea);
                 }
 
-                // 估算占用率 = 1.0 - (可用大中型空闲块面积总和 / 总面积)
-                float estimatedFreeRatio = (float)((double)usableFreeArea / _totalArea);
-                return math.clamp(1.0f - estimatedFreeRatio, 0f, 1f);
+                // 彻底抛弃 double，全程 float 降低 FPU 延迟
+                float estimatedFreeRatio = (float)maxFreeBlockArea / (float)_totalArea;
+                _cachedEstimatedUsage = math.clamp(1.0f - estimatedFreeRatio, 0f, 1f);
+                _isEstimatedUsageDirty = false;
+
+                return _cachedEstimatedUsage;
             }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]

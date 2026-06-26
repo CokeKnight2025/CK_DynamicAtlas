@@ -185,6 +185,12 @@ public class StreamingAssetStream : Stream
 #endif
     }
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void AutoInitializeAndroidStream()
+    {
+        InitializeOnMainThread();
+    }
+
     public override void Flush() { }
     public override void SetLength(long value) => throw new NotSupportedException();
     public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();

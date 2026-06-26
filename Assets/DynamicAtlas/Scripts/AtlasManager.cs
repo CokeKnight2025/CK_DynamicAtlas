@@ -1,108 +1,32 @@
-using CK.DynamicAtlas.Runtime;
 using CK.DynamicAtlas.Runtime.Streaming;
-using CK.RuntimePacker;
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.Rendering; // 引入 CommandBuffer
 
 namespace CK.DynamicAtlas.Runtime
 {
-    public interface IDynamicAtlasHandler
-    {
-        void OnDataLoaded(string atlasName, string spriteName, Texture2D atlasTexture, Rect pixelRect);
-        void OnDataRepacked(string atlasName, string spriteName, Texture2D newAtlasTexture, Rect newPixelRect);
-        void OnDataReleased(string atlasName, string spriteName);
-    }
-
-    internal enum RegionLoadState { Loading, Loaded, Failed }
-
-    // --- 与 AtlasPacker 交互的契约结构 ---
-    public struct RepackItemInfo
-    {
-        public object UserData; // 透传 AtlasRegionRecord 或 AssemblyTask
-        public int AllocW;
-        public int AllocH;
-    }
-
-    public struct RepackItemResult
-    {
-        public object UserData;
-        public int AllocX;
-        public int AllocY;
-        public uint AllocId;
-        public bool IsSuccess;
-    }
-    // -------------------------------------
-
-    internal class AtlasRegionRecord
-    {
-        public string AtlasName;
-        public string SpriteName;
-        public RegionLoadState State;
-        public List<Action<bool>> PendingCallbacks = new List<Action<bool>>();
-
-        public int PixelWidth; public int PixelHeight;
-        public int AllocW; public int AllocH;
-        public int AllocX; public int AllocY;
-        public uint AllocId;
-        public int TempPixelX; public int TempPixelY;
-    }
-
-    internal class AssemblyTask
-    {
-        public string AtlasName;
-        public string SpriteName;
-
-        public bool IsIoReady = false;
-        public Texture2D LoadedContainer;
-        public int PixelWidth; public int PixelHeight;
-
-        public bool IsPackReady = false;
-        public bool PackSuccess = false;
-        public int AllocW; public int AllocH;
-        public int AllocX; public int AllocY;
-        public uint AllocId;
-
-        public bool IsFailed = false;
-        public bool IsCancelled = false;
-
-        public bool IsBothReady => IsIoReady && IsPackReady;
-    }
-
-    // 针对加载队列的高效排序结构
-    internal struct LoadSortItem
-    {
-        public string AtlasName;
-        public string SpriteName;
-        public int Width;
-        public int Height;
-        public int MaxSide;
-        public int Area;
-        public int Diff;
-    }
-
     [RequireComponent(typeof(AtlasPacker))]
     [RequireComponent(typeof(AsyncPaddedStreamer))]
     public class AtlasManager : MonoBehaviour
     {
         public IDynamicAtlasHandler Handler { get; set; }
         public AsyncPaddedStreamer PaddedStreamer { get; private set; }
-
         public ResidentBytesStreamer ResidentStreamer { get; private set; }
 
-        private AtlasDataLoader _dataLoader;
+        public bool HasHitHighWatermark => _hasHitHighWatermark;
+        public bool HasHitLowWatermark => _hasHitLowWatermark;
+        public bool IsRepacking => (_atlasPacker != null && _atlasPacker.IsRepacking) || _isRescueRepacking;
 
-        private Dictionary<(string, string), AtlasRegionRecord> _regionRecords = new Dictionary<(string, string), AtlasRegionRecord>();
-        private Dictionary<string, HashSet<string>> _atlasToSpriteNames = new Dictionary<string, HashSet<string>>();
+        private AtlasDataLoader _dataLoader;
+        private AtlasStateDatabase _database = new AtlasStateDatabase();
 
         public Texture2D runtimeAtlas;
         private AtlasPacker _atlasPacker;
-
         private int _atlasSize; private int _blockPadding; private TextureFormat _textureFormat;
 
-        private List<AtlasIoContextPending> _currentIoBatch = new List<AtlasIoContextPending>();
         private struct AtlasIoContextPending { public AtlasLoadContext ctx; public AssemblyTask task; }
         private List<AtlasIoContextPending> _pendingIoRequests = new List<AtlasIoContextPending>();
 
@@ -115,28 +39,24 @@ namespace CK.DynamicAtlas.Runtime
         private Queue<AssemblyTask> _deferredAssembliesDuringRepack = new Queue<AssemblyTask>();
         private Queue<Action> _pendingLoadsDuringRepack = new Queue<Action>();
 
-        private struct RepackTempData
-        {
-            public int AllocX; public int AllocY; public int TempPixelX; public int TempPixelY; public uint AllocId;
-        }
-
         [Header("Load Queue Settings")]
         public int MaxConcurrentLoadTasks = 50;
-        private Queue<(string, string)> _loadTaskQueue = new Queue<(string, string)>();
+        private Queue<AtlasKey> _loadTaskQueue = new Queue<AtlasKey>();
 
-        [Header("Repack Settings (Override)")]
+        [Header("Repack Settings")]
         [Range(0f, 1f)] public float HighWatermark = 0.75f;
         [Range(0f, 1f)] public float LowWatermark = 0.25f;
         public int AsyncRepackProcessPerFrame = 20;
 
         private bool _hasHitHighWatermark = false;
         private bool _hasHitLowWatermark = false;
-
         private int _maxBatchCount = 50;
         private long _maxBatchSize = 1024 * 1024;
         private float _watermarkMonitorInterval = 1.0f;
 
-        private Dictionary<(string, string), AssemblyTask> _activeAssemblyTasks = new Dictionary<(string, string), AssemblyTask>();
+        // =========================================================================
+        // [模块]: 初始化与生命周期
+        // =========================================================================
 
         public void Init(DynamicAtlasConfig cfg)
         {
@@ -145,29 +65,24 @@ namespace CK.DynamicAtlas.Runtime
 
             if (runtimeAtlas == null)
             {
-                runtimeAtlas = new Texture2D(_atlasSize, _atlasSize, _textureFormat, false);
+                runtimeAtlas = new Texture2D(_atlasSize, _atlasSize, _textureFormat, false) { name = $"GlobalRuntimeAtlas_{GetInstanceID()}" };
                 runtimeAtlas.Apply(false, true);
-                runtimeAtlas.name = $"GlobalRuntimeAtlas_{GetInstanceID()}";
             }
 
 #if UNITY_EDITOR
-            AtlasDebugCanvas.Create(runtimeAtlas, _atlasSize);
+            AtlasDebugCanvas.Create(runtimeAtlas, _atlasSize);
 #endif
 
-            _atlasPacker = GetComponent<AtlasPacker>();
+            _atlasPacker = GetComponent<AtlasPacker>();
             if (_atlasPacker == null) _atlasPacker = gameObject.AddComponent<AtlasPacker>();
             _atlasPacker.Init(_atlasSize, _blockPadding);
 
-            PaddedStreamer = GetComponent<AsyncPaddedStreamer>();
-            if (PaddedStreamer == null) PaddedStreamer = gameObject.AddComponent<AsyncPaddedStreamer>();
+            PaddedStreamer = GetComponent<AsyncPaddedStreamer>() ?? gameObject.AddComponent<AsyncPaddedStreamer>();
             PaddedStreamer.Init(cfg);
-
-            ResidentStreamer = GetComponent<ResidentBytesStreamer>();
-            if (ResidentStreamer == null) ResidentStreamer = gameObject.AddComponent<ResidentBytesStreamer>();
+            ResidentStreamer = GetComponent<ResidentBytesStreamer>() ?? gameObject.AddComponent<ResidentBytesStreamer>();
             ResidentStreamer.Init(cfg);
 
             _dataLoader = new AtlasDataLoader(PaddedStreamer, ResidentStreamer);
-
 
             StartCoroutine(Co_ProcessIoBatch());
             StartCoroutine(Co_WatermarkMonitor());
@@ -182,32 +97,32 @@ namespace CK.DynamicAtlas.Runtime
                 yield return wait;
                 CheckLowWatermark();
 
-                if (_hasHitLowWatermark && !_packingIo && !_atlasPacker.IsRepacking && !_isRescueRepacking && _activeAssemblyTasks.Count == 0)
+                // 水位触发且 IO 稳定时启动异步重整
+                if (_hasHitLowWatermark && !_packingIo && !_atlasPacker.IsRepacking && !_isRescueRepacking)
                 {
                     TriggerAsyncRepack();
                 }
             }
         }
 
+        // =========================================================================
+        // [模块]: 区域加载与管线装配
+        // =========================================================================
+
         public void EnsureRegionLoaded(string atlasName, string spriteName, Action<bool> onComplete)
         {
-            if (_atlasPacker.IsRepacking || _isRescueRepacking)
+            if (IsRepacking)
             {
                 _pendingLoadsDuringRepack.Enqueue(() => EnsureRegionLoaded(atlasName, spriteName, onComplete));
                 return;
             }
 
-            var key = (atlasName, spriteName);
+            var key = new AtlasKey(atlasName, spriteName);
 
-            if (!_regionRecords.TryGetValue(key, out var record))
+            if (!_database.TryGetRecord(key, out var record))
             {
-                record = new AtlasRegionRecord
-                {
-                    AtlasName = atlasName,
-                    SpriteName = spriteName,
-                    State = RegionLoadState.Loading
-                };
-                _regionRecords[key] = record;
+                record = new AtlasRegionRecord { AtlasName = atlasName, SpriteName = spriteName, State = RegionLoadState.Loading };
+                _database.AddRecord(key, record);
                 _loadTaskQueue.Enqueue(key);
             }
 
@@ -218,64 +133,48 @@ namespace CK.DynamicAtlas.Runtime
 
         private IEnumerator Co_ProcessLoadQueue()
         {
+            List<LoadSortItem> batchToProcess = new List<LoadSortItem>(MaxConcurrentLoadTasks);
+
             while (true)
             {
-                if (_atlasPacker.IsRepacking || _isRescueRepacking || _activeAssemblyTasks.Count > 0)
-                {
-                    yield return null; continue;
-                }
-                if (_hasHitLowWatermark)
-                {
-                    yield return null; continue;
-                }
+                if (IsRepacking) { yield return null; continue; }
+                if (_hasHitLowWatermark) { yield return null; continue; }
 
-                List<LoadSortItem> batchToProcess = new List<LoadSortItem>();
+                batchToProcess.Clear();
 
                 while (_loadTaskQueue.Count > 0 && batchToProcess.Count < MaxConcurrentLoadTasks)
                 {
                     var key = _loadTaskQueue.Dequeue();
-                    if (_regionRecords.TryGetValue(key, out var record))
+                    if (_database.TryGetRecord(key, out var record))
                     {
-                        if (_dataLoader.GetSpriteInfo(key.Item1, key.Item2, out var info))
+                        if (_dataLoader.GetSpriteInfo(key.AtlasName, key.SpriteName, out var info))
                         {
-                            int w = info.Width;
-                            int h = info.Height;
+                            int w = info.Width; int h = info.Height;
                             batchToProcess.Add(new LoadSortItem
                             {
-                                AtlasName = key.Item1,
-                                SpriteName = key.Item2,
+                                Key = key,
                                 Width = w,
                                 Height = h,
                                 MaxSide = Mathf.Max(w, h),
                                 Area = w * h,
-                                Diff = Mathf.Abs(w - h) // 差值越小，越接近正方形
-                            });
+                                Diff = Mathf.Abs(w - h)
+                            });
                         }
                         else
                         {
                             FailRecord(record);
-                            _regionRecords.Remove(key);
+                            _database.RemoveRecord(key);
                         }
                     }
                 }
 
                 if (batchToProcess.Count > 0)
                 {
-                    // 高效排序算法：最大边优先 -> 面积优先 -> 方形度优先（长宽差值越小优先级越高）
-                    batchToProcess.Sort((a, b) =>
+                    batchToProcess.Sort(); // 利用 IComparable 进行零 GC 排序
+                    for (int i = 0; i < batchToProcess.Count; i++)
                     {
-                        int maxCmp = b.MaxSide.CompareTo(a.MaxSide);
-                        if (maxCmp != 0) return maxCmp;
-
-                        int areaCmp = b.Area.CompareTo(a.Area);
-                        if (areaCmp != 0) return areaCmp;
-
-                        return a.Diff.CompareTo(b.Diff);
-                    });
-
-                    foreach (var item in batchToProcess)
-                    {
-                        LaunchParallelLoadAndPack(item.AtlasName, item.SpriteName, item.Width, item.Height);
+                        var item = batchToProcess[i];
+                        LaunchParallelLoadAndPack(item.Key, item.Width, item.Height);
                     }
                 }
 
@@ -283,28 +182,27 @@ namespace CK.DynamicAtlas.Runtime
             }
         }
 
-        private void LaunchParallelLoadAndPack(string atlasName, string spriteName, int width, int height)
+        private void LaunchParallelLoadAndPack(AtlasKey key, int width, int height)
         {
-            var key = (atlasName, spriteName);
-
             int blockW = (width + 3) / 4; int blockH = (height + 3) / 4;
             int allocW = blockW + _blockPadding * 2; int allocH = blockH + _blockPadding * 2;
 
             var task = new AssemblyTask
             {
-                AtlasName = atlasName,
-                SpriteName = spriteName,
+                AtlasName = key.AtlasName,
+                SpriteName = key.SpriteName,
                 PixelWidth = width,
                 PixelHeight = height,
                 AllocW = allocW,
-                AllocH = allocH
+                AllocH = allocH,
+                AssemblyCheckCallback = CheckAssemblyPoint // 直接挂载回调，消除闭包
             };
-            _activeAssemblyTasks[key] = task;
+            _database.AddTask(key, task);
 
             var ioContext = new AtlasLoadContext
             {
-                atlasName = atlasName,
-                spriteName = spriteName,
+                atlasName = key.AtlasName,
+                spriteName = key.SpriteName,
                 Width = width,
                 Height = height,
                 callBack = (container) => OnIoLoadedCallback(task, container)
@@ -312,7 +210,8 @@ namespace CK.DynamicAtlas.Runtime
             _pendingIoRequests.Add(new AtlasIoContextPending { ctx = ioContext, task = task });
             _needResort = true;
 
-            _atlasPacker.RequestPack(atlasName, spriteName, allocW, allocH, (packResult) => OnPackAllocatedCallback(task, packResult));
+            // 提交接口请求给 Packer
+            _atlasPacker.RequestPack(task);
         }
 
         private void OnIoLoadedCallback(AssemblyTask task, Texture2D container)
@@ -322,7 +221,6 @@ namespace CK.DynamicAtlas.Runtime
                 if (container != null) _dataLoader.UnloadContainer(container);
                 return;
             }
-
             if (container == null)
             {
                 HandleTaskFailed(task, "IO streaming returned null texture."); return;
@@ -333,50 +231,70 @@ namespace CK.DynamicAtlas.Runtime
             CheckAssemblyPoint(task);
         }
 
-        private void OnPackAllocatedCallback(AssemblyTask task, PackRequestContext packResult)
-        {
-            if (task.IsCancelled || task.IsFailed)
-            {
-                if (packResult.IsSuccess) _atlasPacker.Free(packResult.AllocId, task.AllocW, task.AllocH);
-                return;
-            }
-
-            if (!packResult.IsSuccess)
-            {
-                _rescueQueue.Enqueue(task);
-                if (!_isRescueRepacking)
-                {
-                    Debug.LogWarning($"[AtlasManager] Space exhausted. Enqueuing task {task.SpriteName} and starting Global Rescue Flow.");
-                    _isRescueRepacking = true;
-                    StartCoroutine(Co_RescueRepackFlow());
-                }
-                return;
-            }
-
-            task.IsPackReady = true;
-            task.PackSuccess = true;
-            task.AllocX = packResult.AllocX;
-            task.AllocY = packResult.AllocY;
-            task.AllocId = packResult.AllocId;
-
-            CheckAssemblyPoint(task);
-        }
-
         private void CheckAssemblyPoint(AssemblyTask task)
         {
-            if (task.IsBothReady)
+            if (!task.IsBothReady)
             {
-                if (_isRescueRepacking || _atlasPacker.IsRepacking)
+                if (task.IsPackReady && !task.PackSuccess)
                 {
-                    if (!_deferredAssembliesDuringRepack.Contains(task))
-                        _deferredAssembliesDuringRepack.Enqueue(task);
+                    _rescueQueue.Enqueue(task);
+                    if (!_isRescueRepacking)
+                    {
+                        Debug.LogWarning($"[AtlasManager] Space exhausted. Enqueuing task {task.SpriteName} and starting Global Rescue Flow.");
+                        _isRescueRepacking = true;
+                        StartCoroutine(Co_RescueRepackFlow());
+                    }
                 }
-                else
-                {
-                    _activeAssemblyTasks.Remove((task.AtlasName, task.SpriteName));
-                    ProcessFinalAssembly(task);
-                }
+                return;
             }
+
+            if (IsRepacking)
+            {
+                if (!_deferredAssembliesDuringRepack.Contains(task)) _deferredAssembliesDuringRepack.Enqueue(task);
+            }
+            else
+            {
+                _database.RemoveTask(new AtlasKey(task.AtlasName, task.SpriteName));
+                ProcessFinalAssembly(task);
+            }
+        }
+
+        private void ProcessFinalAssembly(AssemblyTask task)
+        {
+            var key = new AtlasKey(task.AtlasName, task.SpriteName);
+
+            if (!_database.TryGetRecord(key, out var record))
+            {
+                _atlasPacker.Free(task.AllocId, task.AllocW, task.AllocH);
+                if (task.LoadedContainer != null) _dataLoader.UnloadContainer(task.LoadedContainer);
+                return;
+            }
+
+            record.PixelWidth = task.PixelWidth; record.PixelHeight = task.PixelHeight;
+            record.AllocW = task.AllocW; record.AllocH = task.AllocH;
+            record.AllocId = task.AllocId; record.AllocX = task.AllocX; record.AllocY = task.AllocY;
+
+            int copyX = task.AllocX * 4; int copyY = task.AllocY * 4;
+            int pixelX = (task.AllocX + _blockPadding) * 4; int pixelY = (task.AllocY + _blockPadding) * 4;
+
+            Graphics.CopyTexture(task.LoadedContainer, 0, 0, 0, 0, task.AllocW * 4, task.AllocH * 4, runtimeAtlas, 0, 0, copyX, copyY);
+            _dataLoader.UnloadContainer(task.LoadedContainer);
+
+            record.State = RegionLoadState.Loaded;
+            _database.LinkSpriteToAtlas(task.AtlasName, task.SpriteName);
+            CheckHighWatermark();
+
+            var callbacks = record.PendingCallbacks.ToList();
+            record.PendingCallbacks.Clear();
+
+            try
+            {
+                Rect rect = new Rect(pixelX, pixelY, task.PixelWidth, task.PixelHeight);
+                Handler?.OnDataLoaded(task.AtlasName, task.SpriteName, runtimeAtlas, rect);
+            }
+            catch (Exception e) { Debug.LogError($"[AtlasManager] Handler Exception: {e}"); }
+
+            foreach (var cb in callbacks) cb?.Invoke(true);
         }
 
         private void HandleTaskFailed(AssemblyTask task, string reason)
@@ -384,13 +302,10 @@ namespace CK.DynamicAtlas.Runtime
             if (task.IsFailed) return;
             task.IsFailed = true;
 
-            Debug.LogError($"[AtlasManager] Task aborted for {task.SpriteName}. Reason: {reason}");
+            var key = new AtlasKey(task.AtlasName, task.SpriteName);
+            _database.RemoveTask(key);
 
-            var key = (task.AtlasName, task.SpriteName);
-            _activeAssemblyTasks.Remove(key);
-
-            // [修复]：如果打包成功，释放后必须重置 PackSuccess 为 false，防止 Repack 时双重释放新 Packer
-            if (task.PackSuccess)
+            if (task.PackSuccess)
             {
                 _atlasPacker.Free(task.AllocId, task.AllocW, task.AllocH);
                 task.PackSuccess = false;
@@ -402,54 +317,7 @@ namespace CK.DynamicAtlas.Runtime
                 task.LoadedContainer = null;
             }
 
-            if (_regionRecords.TryGetValue(key, out var record)) FailRecord(record);
-        }
-
-        private void ProcessFinalAssembly(AssemblyTask task)
-        {
-            var key = (task.AtlasName, task.SpriteName);
-
-            if (!_regionRecords.TryGetValue(key, out var record))
-            {
-                _atlasPacker.Free(task.AllocId, task.AllocW, task.AllocH);
-                if (task.LoadedContainer != null) _dataLoader.UnloadContainer(task.LoadedContainer);
-                return;
-            }
-
-            record.PixelWidth = task.PixelWidth; record.PixelHeight = task.PixelHeight;
-            record.AllocW = task.AllocW; record.AllocH = task.AllocH;
-            record.AllocId = task.AllocId; record.AllocX = task.AllocX; record.AllocY = task.AllocY;
-
-            int blockX = task.AllocX + _blockPadding; int blockY = task.AllocY + _blockPadding;
-            int copyX = task.AllocX * 4; int copyY = task.AllocY * 4;
-            int copyW = task.AllocW * 4; int copyH = task.AllocH * 4;
-            int pixelX = blockX * 4; int pixelY = blockY * 4;
-
-            Graphics.CopyTexture(task.LoadedContainer, 0, 0, 0, 0, copyW, copyH, runtimeAtlas, 0, 0, copyX, copyY);
-            _dataLoader.UnloadContainer(task.LoadedContainer);
-
-            record.State = RegionLoadState.Loaded;
-
-            if (!_atlasToSpriteNames.ContainsKey(task.AtlasName))
-                _atlasToSpriteNames[task.AtlasName] = new HashSet<string>();
-            _atlasToSpriteNames[task.AtlasName].Add(task.SpriteName);
-
-            CheckHighWatermark();
-
-            var callbacks = record.PendingCallbacks.ToList();
-            record.PendingCallbacks.Clear();
-
-            try
-            {
-                Rect rect = new Rect(pixelX, pixelY, task.PixelWidth, task.PixelHeight);
-                Handler?.OnDataLoaded(task.AtlasName, task.SpriteName, runtimeAtlas, rect);
-            }
-            catch (Exception e)
-            {
-                Debug.LogError($"[AtlasManager] Handler.OnDataLoaded Exception: {e}");
-            }
-
-            foreach (var cb in callbacks) cb?.Invoke(true);
+            if (_database.TryGetRecord(key, out var record)) FailRecord(record);
         }
 
         private void FailRecord(AtlasRegionRecord record)
@@ -460,25 +328,23 @@ namespace CK.DynamicAtlas.Runtime
             foreach (var cb in callbacks) cb?.Invoke(false);
         }
 
+        // =========================================================================
+        // [模块]: IO 批处理控制
+        // =========================================================================
+
         private IEnumerator Co_ProcessIoBatch()
         {
             while (true)
             {
-                if (_atlasPacker.IsRepacking || _isRescueRepacking || _pendingIoRequests.Count == 0)
-                {
-                    yield return null; continue;
-                }
+                if (IsRepacking || _pendingIoRequests.Count == 0) { yield return null; continue; }
 
                 _packingIo = true;
-
                 if (_needResort)
                 {
                     _needResort = false;
-                    _pendingIoRequests.Sort((a, b) =>
-                    {
-                        int c = string.Compare(a.ctx.atlasName, b.ctx.atlasName, StringComparison.Ordinal);
-                        if (c != 0) return c;
-                        return string.Compare(a.ctx.spriteName, b.ctx.spriteName, StringComparison.Ordinal);
+                    _pendingIoRequests.Sort((a, b) => {
+                        int c = string.CompareOrdinal(a.ctx.atlasName, b.ctx.atlasName);
+                        return c != 0 ? c : string.CompareOrdinal(a.ctx.spriteName, b.ctx.spriteName);
                     });
                 }
 
@@ -528,8 +394,8 @@ namespace CK.DynamicAtlas.Runtime
             {
                 foreach (var ctx in batch)
                 {
-                    var key = (ctx.atlasName, ctx.spriteName);
-                    if (_activeAssemblyTasks.TryGetValue(key, out var task) && !task.IsIoReady && !task.IsFailed && !task.IsCancelled)
+                    var key = new AtlasKey(ctx.atlasName, ctx.spriteName);
+                    if (_database.TryGetTask(key, out var task) && !task.IsIoReady && !task.IsFailed && !task.IsCancelled)
                     {
                         HandleTaskFailed(task, "IO Batch finalized without setting Ready flag.");
                     }
@@ -538,15 +404,19 @@ namespace CK.DynamicAtlas.Runtime
             });
         }
 
+        // =========================================================================
+        // [模块]: 卸载与内存回收
+        // =========================================================================
+
         public void UnloadRegion(string atlasName, string spriteName)
         {
-            var key = (atlasName, spriteName);
-            if (_regionRecords.TryGetValue(key, out var record))
+            var key = new AtlasKey(atlasName, spriteName);
+            if (_database.TryGetRecord(key, out var record))
             {
-                if (_activeAssemblyTasks.TryGetValue(key, out var task))
+                if (_database.TryGetTask(key, out var task))
                 {
                     task.IsCancelled = true;
-                    _activeAssemblyTasks.Remove(key);
+                    _database.RemoveTask(key);
 
                     if (task.IsPackReady && task.PackSuccess)
                     {
@@ -567,69 +437,44 @@ namespace CK.DynamicAtlas.Runtime
                 }
                 else
                 {
-                    // 对于 Loading 或 Failed 状态，直接清空 PendingCallbacks 并移除记录
-                    // 不通知回调失败，避免上层逻辑混乱
-                    record.PendingCallbacks.Clear();
-                    _regionRecords.Remove(key);
+                    record.PendingCallbacks.Clear();
+                    _database.RemoveRecord(key);
                 }
             }
         }
 
-        private void FreeRegionData(AtlasRegionRecord record, (string, string) key)
+        private void FreeRegionData(AtlasRegionRecord record, AtlasKey key)
         {
-            try
-            {
-                Handler?.OnDataReleased(record.AtlasName, record.SpriteName);
-            }
-            catch (Exception e)
-            {
-                Debug.LogError($"[AtlasManager] Handler.OnDataReleased Exception: {e}");
-            }
+            try { Handler?.OnDataReleased(record.AtlasName, record.SpriteName); }
+            catch (Exception e) { Debug.LogError($"[AtlasManager] OnDataReleased Exception: {e}"); }
 
             _atlasPacker.Free(record.AllocId, record.AllocW, record.AllocH);
-            _regionRecords.Remove(key);
-
-            if (_atlasToSpriteNames.TryGetValue(record.AtlasName, out var spriteSet))
-            {
-                spriteSet.Remove(record.SpriteName);
-                if (spriteSet.Count == 0) _atlasToSpriteNames.Remove(record.AtlasName);
-            }
+            _database.RemoveRecord(key);
+            _database.UnlinkSprite(record.AtlasName, record.SpriteName);
 
             CheckLowWatermark();
         }
 
-        private void CheckHighWatermark()
-        {
-            // 使用包含碎片化死区估算的百分比作为上限标准，提早进行 Repack 整理碎片
-            float ratio = _atlasPacker.GetEstimatedUsage();
-            if (ratio >= HighWatermark) _hasHitHighWatermark = true;
-        }
+        // =========================================================================
+        // [模块]: 图集重整管线 (Repack Pipeline) & CommandBuffer GPU 提交
+        // =========================================================================
 
+        private void CheckHighWatermark() { if (_atlasPacker.GetEstimatedUsage() >= HighWatermark) _hasHitHighWatermark = true; }
         private void CheckLowWatermark()
         {
             if (!_hasHitHighWatermark || _atlasPacker.IsRepacking) return;
-
-            // 使用实际像素占用百分比检测下限，实际有效像素变少时才触发重整降级
-            float actualRatio = _atlasPacker.GetActualUsagePercentage();
-            if (actualRatio <= LowWatermark)
-            {
-                Debug.Log($"[AtlasManager] Hit Low Watermark ({actualRatio:P0}).");
-                _hasHitLowWatermark = true;
-            }
+            if (_atlasPacker.GetActualUsagePercentage() <= LowWatermark) _hasHitLowWatermark = true;
         }
 
         private void TriggerAsyncRepack()
         {
-            Debug.Log("Triggering Async Repack.");
             _hasHitHighWatermark = false; _hasHitLowWatermark = false;
             StartCoroutine(Co_RepackAsync());
         }
 
         private IEnumerator Co_RescueRepackFlow()
         {
-            Debug.Log("[AtlasManager] Commencing Global Rescue Flow.");
             yield return StartCoroutine(Co_RepackAsync());
-
             _isRescueRepacking = false;
 
             while (_rescueQueue.Count > 0)
@@ -637,193 +482,191 @@ namespace CK.DynamicAtlas.Runtime
                 var task = _rescueQueue.Dequeue();
                 if (task.IsCancelled || task.IsFailed) continue;
 
-                _atlasPacker.RequestPack(task.AtlasName, task.SpriteName, task.AllocW, task.AllocH, (packResult) =>
-                {
-                    if (task.IsCancelled || task.IsFailed)
-                    {
-                        if (packResult.IsSuccess) _atlasPacker.Free(packResult.AllocId, task.AllocW, task.AllocH);
-                        return;
-                    }
-
-                    if (!packResult.IsSuccess)
-                    {
-                        HandleTaskFailed(task, "One-Shot Rescue completely failed. Memory is absolutely exhausted.");
-                    }
-                    else
-                    {
-                        task.IsPackReady = true; task.PackSuccess = true;
-                        task.AllocX = packResult.AllocX; task.AllocY = packResult.AllocY; task.AllocId = packResult.AllocId;
-                        CheckAssemblyPoint(task);
-                    }
-                });
+                _atlasPacker.RequestPack(task);
             }
         }
 
         public void RepackImmediate()
         {
             if (_atlasPacker.IsRepacking) return;
-
             _atlasPacker.SetRepackState(true);
             long startTime = System.Diagnostics.Stopwatch.GetTimestamp();
 
-            var activeRecords = _regionRecords.Values.Where(r => r.State == RegionLoadState.Loaded).ToList();
-            var floatingTasks = _activeAssemblyTasks.Values.Where(t => t.IsPackReady && !t.IsCancelled).Concat(_deferredAssembliesDuringRepack).ToList();
+            var repackElements = new List<RepackItemInfo>();
+            _database.FillRepackElements(repackElements, _deferredAssembliesDuringRepack); // 无 LINQ、无 GC 拉取
 
-            var repackElements = new List<RepackItemInfo>(activeRecords.Count + floatingTasks.Count);
-            foreach (var r in activeRecords) repackElements.Add(new RepackItemInfo { UserData = r, AllocW = r.AllocW, AllocH = r.AllocH });
-            foreach (var f in floatingTasks) repackElements.Add(new RepackItemInfo { UserData = f, AllocW = f.AllocW, AllocH = f.AllocH });
-
-            var repackResults = _atlasPacker.ExecuteRepack(repackElements, out IBinPacker newPacker);
-
-            Texture2D newAtlas = new Texture2D(_atlasSize, _atlasSize, _textureFormat, false);
-            newAtlas.Apply(false, true); newAtlas.name = $"GlobalRuntimeAtlas_{GetInstanceID()}";
-
-            Dictionary<AtlasRegionRecord, RepackTempData> repackMap = new Dictionary<AtlasRegionRecord, RepackTempData>();
-            Dictionary<AssemblyTask, RepackTempData> repackFloatingMap = new Dictionary<AssemblyTask, RepackTempData>();
-
-            foreach (var result in repackResults)
+            RepackPlan plan = _atlasPacker.PrepareRepackPlan(repackElements);
+            if (!plan.IsValid)
             {
-                if (!result.IsSuccess) continue;
-
-                if (result.UserData is AtlasRegionRecord record)
-                {
-                    repackMap[record] = CopyRecordToNewAtlas(record, newAtlas, result.AllocX, result.AllocY, result.AllocId);
-                }
-                else if (result.UserData is AssemblyTask task)
-                {
-                    repackFloatingMap[task] = new RepackTempData { AllocX = result.AllocX, AllocY = result.AllocY, AllocId = result.AllocId };
-                }
+                _atlasPacker.AbortRepack();
+                _atlasPacker.SetRepackState(false);
+                return;
             }
 
-            SwapAtlas(newAtlas, newPacker, activeRecords, repackMap, floatingTasks, repackFloatingMap);
+            Texture2D newAtlas = new Texture2D(_atlasSize, _atlasSize, _textureFormat, false) { name = $"GlobalRuntimeAtlas_{GetInstanceID()}_{Time.frameCount}" };
+            newAtlas.Apply(false, true);
 
-            _atlasPacker.SetRepackState(false);
-            FlushDeferredAssemblies();
-            FlushPendingLoads();
+            try
+            {
+                // [优化]: 立即执行使用 CommandBuffer 以优化 CPU 端耗时和图形驱动同步
+                CommandBuffer cb = new CommandBuffer { name = "AtlasImmediateRepackCopy" };
+                for (int i = 0; i < plan.Allocations.Count; i++) AddCopyCommandToBuffer(cb, plan.Allocations[i], newAtlas);
+                Graphics.ExecuteCommandBuffer(cb);
+                cb.Release();
 
-            long elapsedMs = (System.Diagnostics.Stopwatch.GetTimestamp() - startTime) / 10000;
-            Debug.Log($"[AtlasManager] Immediate Repack Complete in {elapsedMs}ms.");
+                _atlasPacker.CommitRepack();
+                SwapAndNotify(newAtlas, plan.Allocations);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[AtlasManager] Repack exception: {ex}\nExecuting Safe Rollback.");
+                _atlasPacker.AbortRepack();
+                if (newAtlas != null) Destroy(newAtlas);
+            }
+            finally
+            {
+                _atlasPacker.SetRepackState(false);
+                FlushDeferredAssemblies();
+                FlushPendingLoads();
+                long elapsedMs = (System.Diagnostics.Stopwatch.GetTimestamp() - startTime) / 10000;
+                Debug.Log($"[AtlasManager] Immediate Repack Complete in {elapsedMs}ms.");
+            }
         }
 
         private IEnumerator Co_RepackAsync()
         {
             while (_isIoCollecting) yield return null;
-
             _atlasPacker.SetRepackState(true);
 
-            var activeRecords = _regionRecords.Values.Where(r => r.State == RegionLoadState.Loaded).ToList();
-            var floatingTasks = _activeAssemblyTasks.Values.Where(t => t.IsPackReady && !t.IsCancelled).Concat(_deferredAssembliesDuringRepack).ToList();
+            var repackElements = new List<RepackItemInfo>();
+            _database.FillRepackElements(repackElements, _deferredAssembliesDuringRepack);
 
-            var repackElements = new List<RepackItemInfo>(activeRecords.Count + floatingTasks.Count);
-            foreach (var r in activeRecords) repackElements.Add(new RepackItemInfo { UserData = r, AllocW = r.AllocW, AllocH = r.AllocH });
-            foreach (var f in floatingTasks) repackElements.Add(new RepackItemInfo { UserData = f, AllocW = f.AllocW, AllocH = f.AllocH });
+            RepackPlan plan = _atlasPacker.PrepareRepackPlan(repackElements);
+            if (!plan.IsValid)
+            {
+                _atlasPacker.AbortRepack();
+                _atlasPacker.SetRepackState(false);
+                yield break;
+            }
 
-            var repackResults = _atlasPacker.ExecuteRepack(repackElements, out IBinPacker newPacker);
+            Texture2D newAtlas = new Texture2D(_atlasSize, _atlasSize, _textureFormat, false) { name = $"GlobalRuntimeAtlas_{GetInstanceID()}_{Time.frameCount}" };
+            newAtlas.Apply(false, true);
 
-            Texture2D newAtlas = new Texture2D(_atlasSize, _atlasSize, _textureFormat, false);
-            newAtlas.Apply(false, true); newAtlas.name = $"GlobalRuntimeAtlas_{GetInstanceID()}";
+            bool executionSuccess = true;
+            Exception caughtException = null;
 
-            Dictionary<AtlasRegionRecord, RepackTempData> repackMap = new Dictionary<AtlasRegionRecord, RepackTempData>();
-            Dictionary<AssemblyTask, RepackTempData> repackFloatingMap = new Dictionary<AssemblyTask, RepackTempData>();
-
+            CommandBuffer cb = new CommandBuffer { name = "AtlasAsyncRepackCopy" };
             int processedCount = 0;
 
-            foreach (var result in repackResults)
+            // 1. 遍历组装与分帧提交
+            for (int i = 0; i < plan.Allocations.Count; i++)
             {
-                if (!result.IsSuccess) continue;
-
-                if (result.UserData is AtlasRegionRecord record)
+                try
                 {
-                    repackMap[record] = CopyRecordToNewAtlas(record, newAtlas, result.AllocX, result.AllocY, result.AllocId);
+                    AddCopyCommandToBuffer(cb, plan.Allocations[i], newAtlas);
 
                     if (++processedCount >= AsyncRepackProcessPerFrame)
                     {
-                        processedCount = 0;
-                        yield return null;
+                        Graphics.ExecuteCommandBuffer(cb);
+                        cb.Clear(); // 清理当前缓冲，留待下帧
                     }
                 }
-                else if (result.UserData is AssemblyTask task)
+                catch (Exception ex)
                 {
-                    repackFloatingMap[task] = new RepackTempData { AllocX = result.AllocX, AllocY = result.AllocY, AllocId = result.AllocId };
+                    caughtException = ex;
+                    break; // 发生异常，立即跳出循环，不要再 yield 了
+                }
+
+                // 【核心修复】：将 yield 移出 try-catch 块
+                // 如果缓冲刚好被清理，说明这一帧的任务做完了，需要让出 CPU
+                if (caughtException == null && processedCount >= AsyncRepackProcessPerFrame)
+                {
+                    processedCount = 0; // 重置计数器
+                    yield return null;
                 }
             }
 
-            SwapAtlas(newAtlas, newPacker, activeRecords, repackMap, floatingTasks, repackFloatingMap);
-
-            _atlasPacker.SetRepackState(false);
-            FlushDeferredAssemblies();
-            FlushPendingLoads();
-
-            Debug.Log("[AtlasManager] Async Repack Complete.");
-        }
-
-        private RepackTempData CopyRecordToNewAtlas(AtlasRegionRecord record, Texture2D newAtlas, int newAllocX, int newAllocY, uint newAllocId)
-        {
-            int copyX = newAllocX * 4; int copyY = newAllocY * 4;
-            int copyW = record.AllocW * 4; int copyH = record.AllocH * 4;
-            int oldPixelX = record.AllocX * 4; int oldPixelY = record.AllocY * 4;
-
-            Graphics.CopyTexture(runtimeAtlas, 0, 0, oldPixelX, oldPixelY, copyW, copyH, newAtlas, 0, 0, copyX, copyY);
-
-            return new RepackTempData
+            // 2. 循环结束后，如果没有发生异常，提交剩余指令并替换图集
+            if (caughtException == null)
             {
-                AllocX = newAllocX,
-                AllocY = newAllocY,
-                TempPixelX = (newAllocX + _blockPadding) * 4,
-                TempPixelY = (newAllocY + _blockPadding) * 4,
-                AllocId = newAllocId
-            };
-        }
-
-        private void SwapAtlas(
-          Texture2D newAtlas, IBinPacker newPacker,
-          List<AtlasRegionRecord> recordsSnapshot, Dictionary<AtlasRegionRecord, RepackTempData> repackMap,
-          List<AssemblyTask> floatingTasksSnapshot, Dictionary<AssemblyTask, RepackTempData> repackFloatingMap)
-        {
-            foreach (var fTask in floatingTasksSnapshot)
-            {
-                // Repack期间发生取消的Task，依然通过 Free 释放，Packer 内部会自动更新其实际占用
-                if (fTask.IsCancelled && repackFloatingMap.TryGetValue(fTask, out var dataToKill))
-                {
-                    newPacker.Free(dataToKill.AllocId);
-                    repackFloatingMap.Remove(fTask);
-                }
-            }
-
-            _atlasPacker.ReplacePackerInstance(newPacker);
-            Texture2D oldAtlas = runtimeAtlas; runtimeAtlas = newAtlas;
-
-#if UNITY_EDITOR
-            AtlasDebugCanvas.UpdateTexture(runtimeAtlas);
-#endif
-
-            foreach (var record in recordsSnapshot)
-            {
-                if (!repackMap.TryGetValue(record, out var tempData)) continue;
-                if (!_regionRecords.ContainsKey((record.AtlasName, record.SpriteName)))
-                {
-                    _atlasPacker.Free(tempData.AllocId, record.AllocW, record.AllocH); continue;
-                }
-
-                record.AllocX = tempData.AllocX; record.AllocY = tempData.AllocY;
-                record.TempPixelX = tempData.TempPixelX; record.TempPixelY = tempData.TempPixelY; record.AllocId = tempData.AllocId;
-
                 try
                 {
-                    Rect rect = new Rect(record.TempPixelX, record.TempPixelY, record.PixelWidth, record.PixelHeight);
-                    Handler?.OnDataRepacked(record.AtlasName, record.SpriteName, runtimeAtlas, rect);
+                    if (processedCount > 0) Graphics.ExecuteCommandBuffer(cb);
+
+                    _atlasPacker.CommitRepack();
+                    SwapAndNotify(newAtlas, plan.Allocations);
                 }
-                catch (Exception e)
+                catch (Exception ex)
                 {
-                    Debug.LogError($"[AtlasManager] Handler.OnDataRepacked Exception: {e}");
+                    caughtException = ex;
                 }
             }
 
-            foreach (var kvp in repackFloatingMap)
+            // 释放 CommandBuffer 内存
+            cb.Release();
+
+            // 3. 统一异常处理与回滚 (替代原来的 catch 块)
+            if (caughtException != null)
             {
-                kvp.Key.AllocX = kvp.Value.AllocX;
-                kvp.Key.AllocY = kvp.Value.AllocY;
-                kvp.Key.AllocId = kvp.Value.AllocId;
+                executionSuccess = false;
+                Debug.LogError($"[AtlasManager] Async Repack exception: {caughtException}. Rolling back.");
+                _atlasPacker.AbortRepack();
+                if (newAtlas != null) Destroy(newAtlas);
+            }
+
+            // 4. 统一清理工作 (替代原来的 finally 块)
+            _atlasPacker.SetRepackState(false);
+            if (executionSuccess)
+            {
+                FlushDeferredAssemblies();
+                FlushPendingLoads();
+                Debug.Log("[AtlasManager] Async Repack Complete.");
+            }
+        }
+
+        private void AddCopyCommandToBuffer(CommandBuffer cb, RepackAllocation alloc, Texture2D targetAtlas)
+        {
+            int oldPixelX = 0, oldPixelY = 0;
+            if (alloc.UserData is AtlasRegionRecord record) { oldPixelX = record.AllocX * 4; oldPixelY = record.AllocY * 4; }
+            else if (alloc.UserData is AssemblyTask task) { oldPixelX = task.AllocX * 4; oldPixelY = task.AllocY * 4; }
+
+            cb.CopyTexture(runtimeAtlas, 0, 0, oldPixelX, oldPixelY, alloc.AllocW * 4, alloc.AllocH * 4, targetAtlas, 0, 0, alloc.NewAllocX * 4, alloc.NewAllocY * 4);
+        }
+
+        private void SwapAndNotify(Texture2D newAtlas, List<RepackAllocation> allocations)
+        {
+            Texture2D oldAtlas = runtimeAtlas;
+            runtimeAtlas = newAtlas;
+
+#if UNITY_EDITOR
+            AtlasDebugCanvas.UpdateTexture(runtimeAtlas);
+#endif
+
+            for (int i = 0; i < allocations.Count; i++)
+            {
+                var alloc = allocations[i];
+                if (alloc.UserData is AtlasRegionRecord record)
+                {
+                    var key = new AtlasKey(record.AtlasName, record.SpriteName);
+                    if (!_database.TryGetRecord(key, out _))
+                    {
+                        _atlasPacker.Free(alloc.NewAllocId, alloc.AllocW, alloc.AllocH); continue;
+                    }
+
+                    record.AllocX = alloc.NewAllocX; record.AllocY = alloc.NewAllocY; record.AllocId = alloc.NewAllocId;
+                    record.TempPixelX = (alloc.NewAllocX + _blockPadding) * 4; record.TempPixelY = (alloc.NewAllocY + _blockPadding) * 4;
+
+                    try
+                    {
+                        Rect rect = new Rect(record.TempPixelX, record.TempPixelY, record.PixelWidth, record.PixelHeight);
+                        Handler?.OnDataRepacked(record.AtlasName, record.SpriteName, runtimeAtlas, rect);
+                    }
+                    catch (Exception e) { Debug.LogError($"[AtlasManager] OnDataRepacked Exception: {e}"); }
+                }
+                else if (alloc.UserData is AssemblyTask task)
+                {
+                    task.AllocX = alloc.NewAllocX; task.AllocY = alloc.NewAllocY; task.AllocId = alloc.NewAllocId;
+                }
             }
 
             Destroy(oldAtlas);
@@ -834,11 +677,11 @@ namespace CK.DynamicAtlas.Runtime
             while (_deferredAssembliesDuringRepack.Count > 0)
             {
                 var task = _deferredAssembliesDuringRepack.Dequeue();
-                _activeAssemblyTasks.Remove((task.AtlasName, task.SpriteName));
+                _database.RemoveTask(new AtlasKey(task.AtlasName, task.SpriteName));
+
                 if (task.IsCancelled)
                 {
-                    // 这里就不会触发双重释放或者旧 ID 丢给新 Packer 了，因为前面已经重置了 PackSuccess = false
-                    if (task.PackSuccess) _atlasPacker.Free(task.AllocId, task.AllocW, task.AllocH);
+                    if (task.PackSuccess) _atlasPacker.Free(task.AllocId, task.AllocW, task.AllocH);
                     if (task.LoadedContainer != null) _dataLoader.UnloadContainer(task.LoadedContainer);
                 }
                 else
@@ -848,23 +691,18 @@ namespace CK.DynamicAtlas.Runtime
             }
         }
 
-        private void FlushPendingLoads()
-        {
-            while (_pendingLoadsDuringRepack.Count > 0) _pendingLoadsDuringRepack.Dequeue()?.Invoke();
-        }
+        private void FlushPendingLoads() { while (_pendingLoadsDuringRepack.Count > 0) _pendingLoadsDuringRepack.Dequeue()?.Invoke(); }
 
-        public List<string> GetDataList(string atlasName)
-        {
-            if (_atlasToSpriteNames.TryGetValue(atlasName, out var set)) return set.ToList();
-            return null;
-        }
+        public float GetActualUsagePercentage() => _atlasPacker != null ? _atlasPacker.GetActualUsagePercentage() : 0f;
+        public float GetEstimatedUsagePercentage() => _atlasPacker != null ? _atlasPacker.GetEstimatedUsage() : 0f;
+        public List<string> GetDataList(string atlasName) => _database.GetSpriteList(atlasName);
 
         private void OnDestroy() { FreeAll(); }
 
         public void FreeAll()
         {
             _atlasPacker.FreeAll();
-            _regionRecords.Clear(); _atlasToSpriteNames.Clear(); _activeAssemblyTasks.Clear();
+            _database.ClearAll();
             _pendingIoRequests.Clear(); _pendingLoadsDuringRepack.Clear(); _loadTaskQueue.Clear();
             _deferredAssembliesDuringRepack.Clear(); _rescueQueue.Clear();
             _hasHitHighWatermark = false; _isRescueRepacking = false;
