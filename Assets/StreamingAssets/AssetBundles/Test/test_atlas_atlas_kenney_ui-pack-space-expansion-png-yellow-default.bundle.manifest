@@ -1,0 +1,24 @@
+ManifestFileVersion: 0
+CRC: 2652317164
+Hashes:
+  AssetFileHash:
+    serializedVersion: 2
+    Hash: f2c7a1f1de30816f28f386f5d1151ae7
+  TypeTreeHash:
+    serializedVersion: 2
+    Hash: 033fafe2c9f6c610c3a734393882fd4c
+  IncrementalBuildHash:
+    serializedVersion: 2
+    Hash: f2c7a1f1de30816f28f386f5d1151ae7
+HashAppended: 0
+ClassTypes:
+- Class: 28
+  Script: {instanceID: 0}
+- Class: 213
+  Script: {instanceID: 0}
+- Class: 687078895
+  Script: {instanceID: 0}
+SerializeReferenceClassIdentifiers: []
+Assets:
+- Assets/Atlas/kenney_ui-pack-space-expansion-PNG-Yellow-Default/kenney_ui-pack-space-expansion-PNG-Yellow-Default_TestAtlas.spriteatlas
+Dependencies: []

@@ -6,7 +6,7 @@ SpriteAtlas:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: kenney_input-prompts_1.4.1-Nintendo Gamecube-Default_TestAtlas
+  m_Name: kenney_input-prompts_141-Nintendo_Gamecube-Default_TestAtlas
   m_EditorData:
     serializedVersion: 2
     textureSettings:
@@ -332,5 +332,5 @@ SpriteAtlas:
   - gamecube_stick_c_left
   - gamecube_stick_grip_up
   m_RenderDataMap: {}
-  m_Tag: kenney_input-prompts_1.4.1-Nintendo Gamecube-Default_TestAtlas
+  m_Tag: kenney_input-prompts_141-Nintendo_Gamecube-Default_TestAtlas
   m_IsVariant: 0

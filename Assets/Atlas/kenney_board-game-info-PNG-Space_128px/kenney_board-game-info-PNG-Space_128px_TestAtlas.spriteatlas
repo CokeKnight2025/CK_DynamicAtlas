@@ -6,7 +6,7 @@ SpriteAtlas:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: kenney_board-game-info-PNG-Space (128px)_TestAtlas
+  m_Name: kenney_board-game-info-PNG-Space_128px_TestAtlas
   m_EditorData:
     serializedVersion: 2
     textureSettings:
@@ -424,5 +424,5 @@ SpriteAtlas:
   - players_1_13
   - players_4_10_4
   m_RenderDataMap: {}
-  m_Tag: kenney_board-game-info-PNG-Space (128px)_TestAtlas
+  m_Tag: kenney_board-game-info-PNG-Space_128px_TestAtlas
   m_IsVariant: 0

@@ -6,7 +6,7 @@ SpriteAtlas:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: "mobile-controls-1-Sprites-Style D-Large (2\xD7)_TestAtlas"
+  m_Name: mobile-controls-1-Sprites-Style_D-Large_2_TestAtlas
   m_EditorData:
     serializedVersion: 2
     textureSettings:
@@ -224,5 +224,5 @@ SpriteAtlas:
   - joystick_square_nub_c_7
   - joystick_square_pad_b_7
   m_RenderDataMap: {}
-  m_Tag: "mobile-controls-1-Sprites-Style D-Large (2\xD7)_TestAtlas"
+  m_Tag: mobile-controls-1-Sprites-Style_D-Large_2_TestAtlas
   m_IsVariant: 0

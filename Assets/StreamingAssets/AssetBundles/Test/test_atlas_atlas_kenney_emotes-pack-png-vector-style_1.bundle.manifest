@@ -1,0 +1,24 @@
+ManifestFileVersion: 0
+CRC: 1496953159
+Hashes:
+  AssetFileHash:
+    serializedVersion: 2
+    Hash: 5ee6d4bb1650f49cf4bf5f1a473d57dc
+  TypeTreeHash:
+    serializedVersion: 2
+    Hash: 033fafe2c9f6c610c3a734393882fd4c
+  IncrementalBuildHash:
+    serializedVersion: 2
+    Hash: 5ee6d4bb1650f49cf4bf5f1a473d57dc
+HashAppended: 0
+ClassTypes:
+- Class: 28
+  Script: {instanceID: 0}
+- Class: 213
+  Script: {instanceID: 0}
+- Class: 687078895
+  Script: {instanceID: 0}
+SerializeReferenceClassIdentifiers: []
+Assets:
+- Assets/Atlas/kenney_emotes-pack-PNG-Vector-Style_1/kenney_emotes-pack-PNG-Vector-Style_1_TestAtlas.spriteatlas
+Dependencies: []

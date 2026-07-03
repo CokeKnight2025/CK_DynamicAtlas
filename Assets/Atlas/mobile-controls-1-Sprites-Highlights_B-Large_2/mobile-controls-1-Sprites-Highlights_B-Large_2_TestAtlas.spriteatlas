@@ -6,7 +6,7 @@ SpriteAtlas:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: "mobile-controls-1-Sprites-Highlights B-Large (2\xD7)_TestAtlas"
+  m_Name: mobile-controls-1-Sprites-Highlights_B-Large_2_TestAtlas
   m_EditorData:
     serializedVersion: 2
     textureSettings:
@@ -144,5 +144,5 @@ SpriteAtlas:
   - button_circle_wide_highlight_3
   - button_circle_highlight_3
   m_RenderDataMap: {}
-  m_Tag: "mobile-controls-1-Sprites-Highlights B-Large (2\xD7)_TestAtlas"
+  m_Tag: mobile-controls-1-Sprites-Highlights_B-Large_2_TestAtlas
   m_IsVariant: 0

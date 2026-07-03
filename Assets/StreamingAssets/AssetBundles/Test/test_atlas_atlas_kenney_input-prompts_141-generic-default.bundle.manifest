@@ -1,0 +1,24 @@
+ManifestFileVersion: 0
+CRC: 2129738267
+Hashes:
+  AssetFileHash:
+    serializedVersion: 2
+    Hash: 77f113997b05b6d3f5ed65246cc779dc
+  TypeTreeHash:
+    serializedVersion: 2
+    Hash: 033fafe2c9f6c610c3a734393882fd4c
+  IncrementalBuildHash:
+    serializedVersion: 2
+    Hash: 77f113997b05b6d3f5ed65246cc779dc
+HashAppended: 0
+ClassTypes:
+- Class: 28
+  Script: {instanceID: 0}
+- Class: 213
+  Script: {instanceID: 0}
+- Class: 687078895
+  Script: {instanceID: 0}
+SerializeReferenceClassIdentifiers: []
+Assets:
+- Assets/Atlas/kenney_input-prompts_141-Generic-Default/kenney_input-prompts_141-Generic-Default_TestAtlas.spriteatlas
+Dependencies: []

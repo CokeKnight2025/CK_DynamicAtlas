@@ -6,7 +6,7 @@ SpriteAtlas:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: kenney_input-prompts_1.4.1-Playdate-Double_TestAtlas
+  m_Name: kenney_input-prompts_141-Playdate-Double_TestAtlas
   m_EditorData:
     serializedVersion: 2
     textureSettings:
@@ -152,5 +152,5 @@ SpriteAtlas:
   - playdate_icon_crank_1
   - playdate_dpad_right_outline_1
   m_RenderDataMap: {}
-  m_Tag: kenney_input-prompts_1.4.1-Playdate-Double_TestAtlas
+  m_Tag: kenney_input-prompts_141-Playdate-Double_TestAtlas
   m_IsVariant: 0

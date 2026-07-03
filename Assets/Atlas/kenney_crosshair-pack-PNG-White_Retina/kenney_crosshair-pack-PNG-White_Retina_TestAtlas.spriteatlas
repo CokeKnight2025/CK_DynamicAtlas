@@ -6,7 +6,7 @@ SpriteAtlas:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: kenney_crosshair-pack-PNG-White Retina_TestAtlas
+  m_Name: kenney_crosshair-pack-PNG-White_Retina_TestAtlas
   m_EditorData:
     serializedVersion: 2
     textureSettings:
@@ -840,5 +840,5 @@ SpriteAtlas:
   - crosshair060_5
   - crosshair167_5
   m_RenderDataMap: {}
-  m_Tag: kenney_crosshair-pack-PNG-White Retina_TestAtlas
+  m_Tag: kenney_crosshair-pack-PNG-White_Retina_TestAtlas
   m_IsVariant: 0

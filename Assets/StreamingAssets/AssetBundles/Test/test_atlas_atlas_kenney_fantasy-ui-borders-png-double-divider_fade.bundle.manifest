@@ -1,0 +1,24 @@
+ManifestFileVersion: 0
+CRC: 2295958440
+Hashes:
+  AssetFileHash:
+    serializedVersion: 2
+    Hash: 581dbf7f0b043be032c22ad0456a3fae
+  TypeTreeHash:
+    serializedVersion: 2
+    Hash: 033fafe2c9f6c610c3a734393882fd4c
+  IncrementalBuildHash:
+    serializedVersion: 2
+    Hash: 581dbf7f0b043be032c22ad0456a3fae
+HashAppended: 0
+ClassTypes:
+- Class: 28
+  Script: {instanceID: 0}
+- Class: 213
+  Script: {instanceID: 0}
+- Class: 687078895
+  Script: {instanceID: 0}
+SerializeReferenceClassIdentifiers: []
+Assets:
+- Assets/Atlas/kenney_fantasy-ui-borders-PNG-Double-Divider_Fade/kenney_fantasy-ui-borders-PNG-Double-Divider_Fade_TestAtlas.spriteatlas
+Dependencies: []

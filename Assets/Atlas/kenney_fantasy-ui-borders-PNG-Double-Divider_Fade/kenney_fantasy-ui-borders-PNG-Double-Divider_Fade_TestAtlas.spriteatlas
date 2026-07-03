@@ -6,7 +6,7 @@ SpriteAtlas:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: kenney_fantasy-ui-borders-PNG-Double-Divider Fade_TestAtlas
+  m_Name: kenney_fantasy-ui-borders-PNG-Double-Divider_Fade_TestAtlas
   m_EditorData:
     serializedVersion: 2
     textureSettings:
@@ -64,5 +64,5 @@ SpriteAtlas:
   - divider-fade-004_1
   - divider-fade-003_1
   m_RenderDataMap: {}
-  m_Tag: kenney_fantasy-ui-borders-PNG-Double-Divider Fade_TestAtlas
+  m_Tag: kenney_fantasy-ui-borders-PNG-Double-Divider_Fade_TestAtlas
   m_IsVariant: 0

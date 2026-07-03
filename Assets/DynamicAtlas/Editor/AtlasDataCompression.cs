@@ -122,13 +122,13 @@ namespace CK.DynamicAtlas.Editor
 
                             fs.Write(lz4Buffer, 0, compressedLength);
                             // 格式扩展：在末尾追加压缩后的尺寸
-                            sw.WriteLine($"{Path.GetFileName(path)},{sourceTex.width},{sourceTex.height},{compressedLength}");
+                            sw.WriteLine($"{Path.GetFileNameWithoutExtension(path)},{sourceTex.width},{sourceTex.height},{compressedLength}");
                         }
                         else
                         {
                             // 原始未压缩路径
                             fs.Write(paddedData, 0, paddedData.Length);
-                            sw.WriteLine($"{Path.GetFileName(path)},{sourceTex.width},{sourceTex.height}");
+                            sw.WriteLine($"{Path.GetFileNameWithoutExtension(path)},{sourceTex.width},{sourceTex.height}");
                         }
                     }
                 }

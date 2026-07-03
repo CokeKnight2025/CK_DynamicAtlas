@@ -50,15 +50,15 @@ public class TraditionalAtlasManager : MonoBehaviour
     // ==========================================
     private string GetBundlePath(string atlasName)
     {
-        // 对应: StreamingAssets\AssetBundles\Test\test_atlas_pic_blue.bundle
-        string bundleName = $"test_atlas_pic_{atlasName.ToLower()}.bundle";
+        // 对应: StreamingAssets\AssetBundles\Test\test_atlas_atlas_blue.bundle
+        string bundleName = $"test_atlas_atlas_{atlasName.ToLower()}.bundle";
         return Path.Combine(Application.streamingAssetsPath, "AssetBundles", "Test", bundleName);
     }
 
     private string GetAtlasAssetPath(string atlasName)
     {
-        // 对应: Assets/Pic/Blue/Blue_TestAtlas.spriteatlas
-        return $"Assets/Pic/{atlasName}/{atlasName}_TestAtlas.spriteatlas";
+        // 对应: Assets/Atlas/Blue/Blue_TestAtlas.spriteatlas
+        return $"Assets/Atlas/{atlasName}/{atlasName}_TestAtlas.spriteatlas";
     }
 
     private string GetKey(string atlas, string sprite) => $"{atlas}_{sprite}";

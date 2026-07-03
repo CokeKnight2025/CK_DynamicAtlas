@@ -6,7 +6,7 @@ SpriteAtlas:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: kenney_fantasy-ui-borders-PNG-Default-Transparent border_TestAtlas
+  m_Name: kenney_fantasy-ui-borders-PNG-Default-Transparent_border_TestAtlas
   m_EditorData:
     serializedVersion: 2
     textureSettings:
@@ -168,5 +168,5 @@ SpriteAtlas:
   - panel-transparent-border-004
   - panel-transparent-border-006
   m_RenderDataMap: {}
-  m_Tag: kenney_fantasy-ui-borders-PNG-Default-Transparent border_TestAtlas
+  m_Tag: kenney_fantasy-ui-borders-PNG-Default-Transparent_border_TestAtlas
   m_IsVariant: 0

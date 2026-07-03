@@ -1,0 +1,24 @@
+ManifestFileVersion: 0
+CRC: 1443705569
+Hashes:
+  AssetFileHash:
+    serializedVersion: 2
+    Hash: 1dc19f72754a11c104135723904b4be4
+  TypeTreeHash:
+    serializedVersion: 2
+    Hash: 033fafe2c9f6c610c3a734393882fd4c
+  IncrementalBuildHash:
+    serializedVersion: 2
+    Hash: 1dc19f72754a11c104135723904b4be4
+HashAppended: 0
+ClassTypes:
+- Class: 28
+  Script: {instanceID: 0}
+- Class: 213
+  Script: {instanceID: 0}
+- Class: 687078895
+  Script: {instanceID: 0}
+SerializeReferenceClassIdentifiers: []
+Assets:
+- Assets/Atlas/kenney_input-prompts_141-Playdate-Default/kenney_input-prompts_141-Playdate-Default_TestAtlas.spriteatlas
+Dependencies: []

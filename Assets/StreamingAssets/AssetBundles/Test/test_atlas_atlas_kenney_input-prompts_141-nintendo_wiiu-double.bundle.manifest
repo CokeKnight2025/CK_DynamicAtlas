@@ -1,0 +1,24 @@
+ManifestFileVersion: 0
+CRC: 577672967
+Hashes:
+  AssetFileHash:
+    serializedVersion: 2
+    Hash: ffc0c1a34a4e22c2d55187ee0612211e
+  TypeTreeHash:
+    serializedVersion: 2
+    Hash: 033fafe2c9f6c610c3a734393882fd4c
+  IncrementalBuildHash:
+    serializedVersion: 2
+    Hash: ffc0c1a34a4e22c2d55187ee0612211e
+HashAppended: 0
+ClassTypes:
+- Class: 28
+  Script: {instanceID: 0}
+- Class: 213
+  Script: {instanceID: 0}
+- Class: 687078895
+  Script: {instanceID: 0}
+SerializeReferenceClassIdentifiers: []
+Assets:
+- Assets/Atlas/kenney_input-prompts_141-Nintendo_WiiU-Double/kenney_input-prompts_141-Nintendo_WiiU-Double_TestAtlas.spriteatlas
+Dependencies: []

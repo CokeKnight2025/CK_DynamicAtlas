@@ -1,0 +1,24 @@
+ManifestFileVersion: 0
+CRC: 2418054167
+Hashes:
+  AssetFileHash:
+    serializedVersion: 2
+    Hash: 86ddfe05dcdf2434fa9df5e56e7e2f65
+  TypeTreeHash:
+    serializedVersion: 2
+    Hash: 033fafe2c9f6c610c3a734393882fd4c
+  IncrementalBuildHash:
+    serializedVersion: 2
+    Hash: 86ddfe05dcdf2434fa9df5e56e7e2f65
+HashAppended: 0
+ClassTypes:
+- Class: 28
+  Script: {instanceID: 0}
+- Class: 213
+  Script: {instanceID: 0}
+- Class: 687078895
+  Script: {instanceID: 0}
+SerializeReferenceClassIdentifiers: []
+Assets:
+- Assets/Atlas/kenney_input-prompts_141-Steam_Deck-Default/kenney_input-prompts_141-Steam_Deck-Default_TestAtlas.spriteatlas
+Dependencies: []

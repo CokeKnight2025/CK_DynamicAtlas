@@ -6,7 +6,7 @@ SpriteAtlas:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: kenney_board-game-icons-PNG-Default (64px)_TestAtlas
+  m_Name: kenney_board-game-icons-PNG-Default_64px_TestAtlas
   m_EditorData:
     serializedVersion: 2
     textureSettings:
@@ -1060,5 +1060,5 @@ SpriteAtlas:
   - d20_outline
   - card_lift
   m_RenderDataMap: {}
-  m_Tag: kenney_board-game-icons-PNG-Default (64px)_TestAtlas
+  m_Tag: kenney_board-game-icons-PNG-Default_64px_TestAtlas
   m_IsVariant: 0

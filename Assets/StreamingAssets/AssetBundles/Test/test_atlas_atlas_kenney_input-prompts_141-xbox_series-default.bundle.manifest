@@ -1,0 +1,24 @@
+ManifestFileVersion: 0
+CRC: 26610524
+Hashes:
+  AssetFileHash:
+    serializedVersion: 2
+    Hash: 83547a4ca07eaad1326064f6ff92a31e
+  TypeTreeHash:
+    serializedVersion: 2
+    Hash: 033fafe2c9f6c610c3a734393882fd4c
+  IncrementalBuildHash:
+    serializedVersion: 2
+    Hash: 83547a4ca07eaad1326064f6ff92a31e
+HashAppended: 0
+ClassTypes:
+- Class: 28
+  Script: {instanceID: 0}
+- Class: 213
+  Script: {instanceID: 0}
+- Class: 687078895
+  Script: {instanceID: 0}
+SerializeReferenceClassIdentifiers: []
+Assets:
+- Assets/Atlas/kenney_input-prompts_141-Xbox_Series-Default/kenney_input-prompts_141-Xbox_Series-Default_TestAtlas.spriteatlas
+Dependencies: []

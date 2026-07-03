@@ -1,0 +1,24 @@
+ManifestFileVersion: 0
+CRC: 349702742
+Hashes:
+  AssetFileHash:
+    serializedVersion: 2
+    Hash: 959b78c8e6b5a95b50488bebd081f968
+  TypeTreeHash:
+    serializedVersion: 2
+    Hash: 033fafe2c9f6c610c3a734393882fd4c
+  IncrementalBuildHash:
+    serializedVersion: 2
+    Hash: 959b78c8e6b5a95b50488bebd081f968
+HashAppended: 0
+ClassTypes:
+- Class: 28
+  Script: {instanceID: 0}
+- Class: 213
+  Script: {instanceID: 0}
+- Class: 687078895
+  Script: {instanceID: 0}
+SerializeReferenceClassIdentifiers: []
+Assets:
+- Assets/Atlas/kenney_input-prompts-pixel-1-bit-Tiles_White/kenney_input-prompts-pixel-1-bit-Tiles_White_TestAtlas.spriteatlas
+Dependencies: []

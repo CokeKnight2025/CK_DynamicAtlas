@@ -1,0 +1,24 @@
+ManifestFileVersion: 0
+CRC: 3096043048
+Hashes:
+  AssetFileHash:
+    serializedVersion: 2
+    Hash: 64d842e79b0b8c66fceb909aab668630
+  TypeTreeHash:
+    serializedVersion: 2
+    Hash: 033fafe2c9f6c610c3a734393882fd4c
+  IncrementalBuildHash:
+    serializedVersion: 2
+    Hash: 64d842e79b0b8c66fceb909aab668630
+HashAppended: 0
+ClassTypes:
+- Class: 28
+  Script: {instanceID: 0}
+- Class: 213
+  Script: {instanceID: 0}
+- Class: 687078895
+  Script: {instanceID: 0}
+SerializeReferenceClassIdentifiers: []
+Assets:
+- Assets/Atlas/kenney_cursor-pack-PNG-Outline-Double/kenney_cursor-pack-PNG-Outline-Double_TestAtlas.spriteatlas
+Dependencies: []

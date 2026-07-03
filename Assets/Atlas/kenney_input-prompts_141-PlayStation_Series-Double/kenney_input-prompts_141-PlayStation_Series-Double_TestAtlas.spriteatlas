@@ -6,7 +6,7 @@ SpriteAtlas:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: kenney_input-prompts_1.4.1-PlayStation Series-Double_TestAtlas
+  m_Name: kenney_input-prompts_141-PlayStation_Series-Double_TestAtlas
   m_EditorData:
     serializedVersion: 2
     textureSettings:
@@ -576,5 +576,5 @@ SpriteAtlas:
   - playstation_stick_side_l_1
   - playstation_button_circle_outline_1
   m_RenderDataMap: {}
-  m_Tag: kenney_input-prompts_1.4.1-PlayStation Series-Double_TestAtlas
+  m_Tag: kenney_input-prompts_141-PlayStation_Series-Double_TestAtlas
   m_IsVariant: 0

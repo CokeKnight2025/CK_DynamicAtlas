@@ -1,0 +1,24 @@
+ManifestFileVersion: 0
+CRC: 290040948
+Hashes:
+  AssetFileHash:
+    serializedVersion: 2
+    Hash: 1839375e9d273d30a86a51c2c828eb62
+  TypeTreeHash:
+    serializedVersion: 2
+    Hash: 033fafe2c9f6c610c3a734393882fd4c
+  IncrementalBuildHash:
+    serializedVersion: 2
+    Hash: 1839375e9d273d30a86a51c2c828eb62
+HashAppended: 0
+ClassTypes:
+- Class: 28
+  Script: {instanceID: 0}
+- Class: 213
+  Script: {instanceID: 0}
+- Class: 687078895
+  Script: {instanceID: 0}
+SerializeReferenceClassIdentifiers: []
+Assets:
+- Assets/Atlas/kenney_ranks-pack-PNG-Retina-Black/kenney_ranks-pack-PNG-Retina-Black_TestAtlas.spriteatlas
+Dependencies: []

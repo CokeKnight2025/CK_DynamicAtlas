@@ -1,0 +1,24 @@
+ManifestFileVersion: 0
+CRC: 2057733128
+Hashes:
+  AssetFileHash:
+    serializedVersion: 2
+    Hash: b070f6382f62d4219589db3e92d6c86e
+  TypeTreeHash:
+    serializedVersion: 2
+    Hash: 033fafe2c9f6c610c3a734393882fd4c
+  IncrementalBuildHash:
+    serializedVersion: 2
+    Hash: b070f6382f62d4219589db3e92d6c86e
+HashAppended: 0
+ClassTypes:
+- Class: 28
+  Script: {instanceID: 0}
+- Class: 213
+  Script: {instanceID: 0}
+- Class: 687078895
+  Script: {instanceID: 0}
+SerializeReferenceClassIdentifiers: []
+Assets:
+- Assets/Atlas/kenney_ui-pack-PNG-Blue-Default/kenney_ui-pack-PNG-Blue-Default_TestAtlas.spriteatlas
+Dependencies: []

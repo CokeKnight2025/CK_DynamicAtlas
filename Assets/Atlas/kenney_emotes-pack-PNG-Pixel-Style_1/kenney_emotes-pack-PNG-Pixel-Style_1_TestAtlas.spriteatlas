@@ -6,7 +6,7 @@ SpriteAtlas:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: kenney_emotes-pack-PNG-Pixel-Style 1_TestAtlas
+  m_Name: kenney_emotes-pack-PNG-Pixel-Style_1_TestAtlas
   m_EditorData:
     serializedVersion: 2
     textureSettings:
@@ -160,5 +160,5 @@ SpriteAtlas:
   - emote_dots3
   - emote_dots2
   m_RenderDataMap: {}
-  m_Tag: kenney_emotes-pack-PNG-Pixel-Style 1_TestAtlas
+  m_Tag: kenney_emotes-pack-PNG-Pixel-Style_1_TestAtlas
   m_IsVariant: 0

@@ -6,7 +6,7 @@ SpriteAtlas:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: kenney_ui-pack-pixel-adventure-Tiles-Large tiles-Thick outline_TestAtlas
+  m_Name: kenney_ui-pack-pixel-adventure-Tiles-Large_tiles-Thick_outline_TestAtlas
   m_EditorData:
     serializedVersion: 2
     textureSettings:
@@ -404,5 +404,5 @@ SpriteAtlas:
   - tile_0051_4
   - tile_0090_4
   m_RenderDataMap: {}
-  m_Tag: kenney_ui-pack-pixel-adventure-Tiles-Large tiles-Thick outline_TestAtlas
+  m_Tag: kenney_ui-pack-pixel-adventure-Tiles-Large_tiles-Thick_outline_TestAtlas
   m_IsVariant: 0

@@ -1,6 +1,6 @@
-divider-fade-000.png,96,22,419
-divider-fade-001.png,96,22,322
-divider-fade-002.png,96,10,232
-divider-fade-003.png,96,18,401
-divider-fade-004.png,96,14,367
-divider-fade-005.png,96,18,417
+divider-fade-000,96,22,419
+divider-fade-001,96,22,322
+divider-fade-002,96,10,232
+divider-fade-003,96,18,401
+divider-fade-004,96,14,367
+divider-fade-005,96,18,417

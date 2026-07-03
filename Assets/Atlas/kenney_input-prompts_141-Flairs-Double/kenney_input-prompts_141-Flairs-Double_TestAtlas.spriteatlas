@@ -6,7 +6,7 @@ SpriteAtlas:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: kenney_input-prompts_1.4.1-Flairs-Double_TestAtlas
+  m_Name: kenney_input-prompts_141-Flairs-Double_TestAtlas
   m_EditorData:
     serializedVersion: 2
     textureSettings:
@@ -412,5 +412,5 @@ SpriteAtlas:
   - controller_icon_battery_half_1
   - flair_number_7_1
   m_RenderDataMap: {}
-  m_Tag: kenney_input-prompts_1.4.1-Flairs-Double_TestAtlas
+  m_Tag: kenney_input-prompts_141-Flairs-Double_TestAtlas
   m_IsVariant: 0

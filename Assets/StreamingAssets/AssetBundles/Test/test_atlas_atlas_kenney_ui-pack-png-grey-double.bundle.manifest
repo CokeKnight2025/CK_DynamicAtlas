@@ -1,0 +1,24 @@
+ManifestFileVersion: 0
+CRC: 3907187766
+Hashes:
+  AssetFileHash:
+    serializedVersion: 2
+    Hash: 65ff10accff87a0ccaae6fb701d32498
+  TypeTreeHash:
+    serializedVersion: 2
+    Hash: 033fafe2c9f6c610c3a734393882fd4c
+  IncrementalBuildHash:
+    serializedVersion: 2
+    Hash: 65ff10accff87a0ccaae6fb701d32498
+HashAppended: 0
+ClassTypes:
+- Class: 28
+  Script: {instanceID: 0}
+- Class: 213
+  Script: {instanceID: 0}
+- Class: 687078895
+  Script: {instanceID: 0}
+SerializeReferenceClassIdentifiers: []
+Assets:
+- Assets/Atlas/kenney_ui-pack-PNG-Grey-Double/kenney_ui-pack-PNG-Grey-Double_TestAtlas.spriteatlas
+Dependencies: []

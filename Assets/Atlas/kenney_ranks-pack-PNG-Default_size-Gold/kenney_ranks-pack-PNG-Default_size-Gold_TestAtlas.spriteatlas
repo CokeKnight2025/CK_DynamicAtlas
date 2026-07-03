@@ -6,7 +6,7 @@ SpriteAtlas:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: kenney_ranks-pack-PNG-Default size-Gold_TestAtlas
+  m_Name: kenney_ranks-pack-PNG-Default_size-Gold_TestAtlas
   m_EditorData:
     serializedVersion: 2
     textureSettings:
@@ -352,5 +352,5 @@ SpriteAtlas:
   - rank066_2
   - rank062_2
   m_RenderDataMap: {}
-  m_Tag: kenney_ranks-pack-PNG-Default size-Gold_TestAtlas
+  m_Tag: kenney_ranks-pack-PNG-Default_size-Gold_TestAtlas
   m_IsVariant: 0

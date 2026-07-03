@@ -1,0 +1,24 @@
+ManifestFileVersion: 0
+CRC: 740019946
+Hashes:
+  AssetFileHash:
+    serializedVersion: 2
+    Hash: cd59973053ebc2e6383a00eeda94eefe
+  TypeTreeHash:
+    serializedVersion: 2
+    Hash: 033fafe2c9f6c610c3a734393882fd4c
+  IncrementalBuildHash:
+    serializedVersion: 2
+    Hash: cd59973053ebc2e6383a00eeda94eefe
+HashAppended: 0
+ClassTypes:
+- Class: 28
+  Script: {instanceID: 0}
+- Class: 213
+  Script: {instanceID: 0}
+- Class: 687078895
+  Script: {instanceID: 0}
+SerializeReferenceClassIdentifiers: []
+Assets:
+- Assets/Atlas/kenney_cursor-pack-PNG-Basic-Double/kenney_cursor-pack-PNG-Basic-Double_TestAtlas.spriteatlas
+Dependencies: []

@@ -1,0 +1,24 @@
+ManifestFileVersion: 0
+CRC: 3473237562
+Hashes:
+  AssetFileHash:
+    serializedVersion: 2
+    Hash: 79459f7e6b000535e08cc273c0de40c1
+  TypeTreeHash:
+    serializedVersion: 2
+    Hash: 033fafe2c9f6c610c3a734393882fd4c
+  IncrementalBuildHash:
+    serializedVersion: 2
+    Hash: 79459f7e6b000535e08cc273c0de40c1
+HashAppended: 0
+ClassTypes:
+- Class: 28
+  Script: {instanceID: 0}
+- Class: 213
+  Script: {instanceID: 0}
+- Class: 687078895
+  Script: {instanceID: 0}
+SerializeReferenceClassIdentifiers: []
+Assets:
+- Assets/Atlas/mobile-controls-1-Sprites-Style_C-Default/mobile-controls-1-Sprites-Style_C-Default_TestAtlas.spriteatlas
+Dependencies: []

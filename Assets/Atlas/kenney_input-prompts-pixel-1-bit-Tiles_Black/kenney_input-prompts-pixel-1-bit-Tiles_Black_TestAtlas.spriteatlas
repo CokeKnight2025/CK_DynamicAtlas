@@ -6,7 +6,7 @@ SpriteAtlas:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: kenney_input-prompts-pixel-1-bit-Tiles (Black)_TestAtlas
+  m_Name: kenney_input-prompts-pixel-1-bit-Tiles_Black_TestAtlas
   m_EditorData:
     serializedVersion: 2
     textureSettings:
@@ -3304,5 +3304,5 @@ SpriteAtlas:
   - tile_0433_1
   - tile_0304_1
   m_RenderDataMap: {}
-  m_Tag: kenney_input-prompts-pixel-1-bit-Tiles (Black)_TestAtlas
+  m_Tag: kenney_input-prompts-pixel-1-bit-Tiles_Black_TestAtlas
   m_IsVariant: 0

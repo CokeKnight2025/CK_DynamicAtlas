@@ -1,0 +1,24 @@
+ManifestFileVersion: 0
+CRC: 1566188704
+Hashes:
+  AssetFileHash:
+    serializedVersion: 2
+    Hash: 6a656a72621858677cffa6e01b35c1e6
+  TypeTreeHash:
+    serializedVersion: 2
+    Hash: 033fafe2c9f6c610c3a734393882fd4c
+  IncrementalBuildHash:
+    serializedVersion: 2
+    Hash: 6a656a72621858677cffa6e01b35c1e6
+HashAppended: 0
+ClassTypes:
+- Class: 28
+  Script: {instanceID: 0}
+- Class: 213
+  Script: {instanceID: 0}
+- Class: 687078895
+  Script: {instanceID: 0}
+SerializeReferenceClassIdentifiers: []
+Assets:
+- Assets/Atlas/kenney_crosshair-pack-PNG-Outline/kenney_crosshair-pack-PNG-Outline_TestAtlas.spriteatlas
+Dependencies: []

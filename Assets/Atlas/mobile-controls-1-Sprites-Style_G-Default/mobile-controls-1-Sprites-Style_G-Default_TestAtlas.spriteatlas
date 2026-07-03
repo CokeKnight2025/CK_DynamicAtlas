@@ -6,7 +6,7 @@ SpriteAtlas:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: mobile-controls-1-Sprites-Style G-Default_TestAtlas
+  m_Name: mobile-controls-1-Sprites-Style_G-Default_TestAtlas
   m_EditorData:
     serializedVersion: 2
     textureSettings:
@@ -224,5 +224,5 @@ SpriteAtlas:
   - joystick_polygon_pad_d_12
   - joystick_circle_pad_c_12
   m_RenderDataMap: {}
-  m_Tag: mobile-controls-1-Sprites-Style G-Default_TestAtlas
+  m_Tag: mobile-controls-1-Sprites-Style_G-Default_TestAtlas
   m_IsVariant: 0

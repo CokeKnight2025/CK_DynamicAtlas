@@ -6,7 +6,7 @@ SpriteAtlas:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: kenney_input-prompts_1.4.1-Nintendo WiiU-Default_TestAtlas
+  m_Name: kenney_input-prompts_141-Nintendo_WiiU-Default_TestAtlas
   m_EditorData:
     serializedVersion: 2
     textureSettings:
@@ -312,5 +312,5 @@ SpriteAtlas:
   - wiiu_stick_top_r
   - wiiu_dpad_vertical_outline
   m_RenderDataMap: {}
-  m_Tag: kenney_input-prompts_1.4.1-Nintendo WiiU-Default_TestAtlas
+  m_Tag: kenney_input-prompts_141-Nintendo_WiiU-Default_TestAtlas
   m_IsVariant: 0

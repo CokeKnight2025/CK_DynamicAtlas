@@ -1,0 +1,24 @@
+ManifestFileVersion: 0
+CRC: 3684351760
+Hashes:
+  AssetFileHash:
+    serializedVersion: 2
+    Hash: e150fea2ed1a2493029b3fd024eaa218
+  TypeTreeHash:
+    serializedVersion: 2
+    Hash: 033fafe2c9f6c610c3a734393882fd4c
+  IncrementalBuildHash:
+    serializedVersion: 2
+    Hash: e150fea2ed1a2493029b3fd024eaa218
+HashAppended: 0
+ClassTypes:
+- Class: 28
+  Script: {instanceID: 0}
+- Class: 213
+  Script: {instanceID: 0}
+- Class: 687078895
+  Script: {instanceID: 0}
+SerializeReferenceClassIdentifiers: []
+Assets:
+- Assets/Atlas/kenney_board-game-info-PNG-Default_256px/kenney_board-game-info-PNG-Default_256px_TestAtlas.spriteatlas
+Dependencies: []

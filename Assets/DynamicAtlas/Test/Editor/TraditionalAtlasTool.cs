@@ -133,6 +133,7 @@ public class TraditionalAtlasTool
                 {
                     importer.textureType = TextureImporterType.Sprite;
                     importer.spriteImportMode = SpriteImportMode.Single;
+                    importer.maxTextureSize = 4096;
                     needReimport = true;
                 }
 

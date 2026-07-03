@@ -6,7 +6,7 @@ SpriteAtlas:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: kenney_input-prompts_1.4.1-Flairs-Default_TestAtlas
+  m_Name: kenney_input-prompts_141-Flairs-Default_TestAtlas
   m_EditorData:
     serializedVersion: 2
     textureSettings:
@@ -412,5 +412,5 @@ SpriteAtlas:
   - flair_disabled_cross_outline
   - flair_small_cross_outline
   m_RenderDataMap: {}
-  m_Tag: kenney_input-prompts_1.4.1-Flairs-Default_TestAtlas
+  m_Tag: kenney_input-prompts_141-Flairs-Default_TestAtlas
   m_IsVariant: 0

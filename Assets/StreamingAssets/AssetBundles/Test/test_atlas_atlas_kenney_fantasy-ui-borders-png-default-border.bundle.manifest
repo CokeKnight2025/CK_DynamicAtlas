@@ -1,0 +1,24 @@
+ManifestFileVersion: 0
+CRC: 4079518452
+Hashes:
+  AssetFileHash:
+    serializedVersion: 2
+    Hash: 3a30fb0468c74fab373307b3ac384a65
+  TypeTreeHash:
+    serializedVersion: 2
+    Hash: 033fafe2c9f6c610c3a734393882fd4c
+  IncrementalBuildHash:
+    serializedVersion: 2
+    Hash: 3a30fb0468c74fab373307b3ac384a65
+HashAppended: 0
+ClassTypes:
+- Class: 28
+  Script: {instanceID: 0}
+- Class: 213
+  Script: {instanceID: 0}
+- Class: 687078895
+  Script: {instanceID: 0}
+SerializeReferenceClassIdentifiers: []
+Assets:
+- Assets/Atlas/kenney_fantasy-ui-borders-PNG-Default-Border/kenney_fantasy-ui-borders-PNG-Default-Border_TestAtlas.spriteatlas
+Dependencies: []

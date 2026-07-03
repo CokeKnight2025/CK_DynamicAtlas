@@ -1,0 +1,24 @@
+ManifestFileVersion: 0
+CRC: 546235280
+Hashes:
+  AssetFileHash:
+    serializedVersion: 2
+    Hash: 2cc43e5ddfaa28fbef4e0148fc44a3c2
+  TypeTreeHash:
+    serializedVersion: 2
+    Hash: 033fafe2c9f6c610c3a734393882fd4c
+  IncrementalBuildHash:
+    serializedVersion: 2
+    Hash: 2cc43e5ddfaa28fbef4e0148fc44a3c2
+HashAppended: 0
+ClassTypes:
+- Class: 28
+  Script: {instanceID: 0}
+- Class: 213
+  Script: {instanceID: 0}
+- Class: 687078895
+  Script: {instanceID: 0}
+SerializeReferenceClassIdentifiers: []
+Assets:
+- Assets/Atlas/kenney_input-prompts_141-PlayStation_Series-Double/kenney_input-prompts_141-PlayStation_Series-Double_TestAtlas.spriteatlas
+Dependencies: []

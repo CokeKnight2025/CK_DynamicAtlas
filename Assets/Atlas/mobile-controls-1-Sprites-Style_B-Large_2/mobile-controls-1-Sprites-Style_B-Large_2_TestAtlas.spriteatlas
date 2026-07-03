@@ -6,7 +6,7 @@ SpriteAtlas:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: "mobile-controls-1-Sprites-Style B-Large (2\xD7)_TestAtlas"
+  m_Name: mobile-controls-1-Sprites-Style_B-Large_2_TestAtlas
   m_EditorData:
     serializedVersion: 2
     textureSettings:
@@ -224,5 +224,5 @@ SpriteAtlas:
   - direction_right_3
   - joystick_circle_pad_a_3
   m_RenderDataMap: {}
-  m_Tag: "mobile-controls-1-Sprites-Style B-Large (2\xD7)_TestAtlas"
+  m_Tag: mobile-controls-1-Sprites-Style_B-Large_2_TestAtlas
   m_IsVariant: 0

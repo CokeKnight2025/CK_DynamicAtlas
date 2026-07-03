@@ -1,0 +1,24 @@
+ManifestFileVersion: 0
+CRC: 1611578206
+Hashes:
+  AssetFileHash:
+    serializedVersion: 2
+    Hash: 82d6664a97024ded92680c163165c0bb
+  TypeTreeHash:
+    serializedVersion: 2
+    Hash: 033fafe2c9f6c610c3a734393882fd4c
+  IncrementalBuildHash:
+    serializedVersion: 2
+    Hash: 82d6664a97024ded92680c163165c0bb
+HashAppended: 0
+ClassTypes:
+- Class: 28
+  Script: {instanceID: 0}
+- Class: 213
+  Script: {instanceID: 0}
+- Class: 687078895
+  Script: {instanceID: 0}
+SerializeReferenceClassIdentifiers: []
+Assets:
+- Assets/Atlas/kenney_game-icons-PNG-White-2x/kenney_game-icons-PNG-White-2x_TestAtlas.spriteatlas
+Dependencies: []

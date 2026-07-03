@@ -1,0 +1,24 @@
+ManifestFileVersion: 0
+CRC: 3737417088
+Hashes:
+  AssetFileHash:
+    serializedVersion: 2
+    Hash: 5e0cec9a0dd5654472d72ef541c4957b
+  TypeTreeHash:
+    serializedVersion: 2
+    Hash: 033fafe2c9f6c610c3a734393882fd4c
+  IncrementalBuildHash:
+    serializedVersion: 2
+    Hash: 5e0cec9a0dd5654472d72ef541c4957b
+HashAppended: 0
+ClassTypes:
+- Class: 28
+  Script: {instanceID: 0}
+- Class: 213
+  Script: {instanceID: 0}
+- Class: 687078895
+  Script: {instanceID: 0}
+SerializeReferenceClassIdentifiers: []
+Assets:
+- Assets/Atlas/kenney_crosshair-pack-PNG-Black/kenney_crosshair-pack-PNG-Black_TestAtlas.spriteatlas
+Dependencies: []
