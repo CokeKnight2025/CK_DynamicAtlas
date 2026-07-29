@@ -1,0 +1,30 @@
+{
+  "name": "com.ck.dynamicatlas",
+  "version": "0.1.0",
+  "displayName": "CK Dynamic Atlas",
+  "description": "Runtime dynamic texture atlas for Unity with zero-GC streaming, dual pluggable bin-packer backends, two-phase repack transactions, and multi-platform support (Standalone/Android/iOS).",
+  "unity": "2022.3",
+  "unityRelease": "62f3",
+  "dependencies": {
+    "com.unity.burst": "1.8.28",
+    "com.unity.collections": "2.6.6",
+    "com.unity.mathematics": "1.3.4"
+  },
+  "keywords": [
+    "atlas",
+    "texture",
+    "dynamic",
+    "packer",
+    "streaming",
+    "performance",
+    "zero-gc",
+    "burst"
+  ],
+  "author": {
+    "name": "CK",
+    "url": ""
+  },
+  "license": "MIT",
+  "type": "library",
+  "hideInEditor": false
+}
