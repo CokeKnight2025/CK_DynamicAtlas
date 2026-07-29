@@ -4,8 +4,10 @@ using System.IO;
 using System.Threading;
 using UnityEngine;
 
-public class Logger : MonoBehaviour
+namespace CK.Helper
 {
+    public class Logger : MonoBehaviour
+    {
     private string logFilePath;
     private StreamWriter streamWriter;
     private Queue<string> logQueue = new Queue<string>();
@@ -123,13 +125,14 @@ public class Logger : MonoBehaviour
             }
         }
 
-        // 安全关闭流
-        if (streamWriter != null)
-        {
-            streamWriter.Flush();
-            streamWriter.Close();
-            streamWriter.Dispose();
-            streamWriter = null;
+            // 安全关闭流
+            if (streamWriter != null)
+            {
+                streamWriter.Flush();
+                streamWriter.Close();
+                streamWriter.Dispose();
+                streamWriter = null;
+            }
         }
     }
 }

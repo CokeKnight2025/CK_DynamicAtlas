@@ -1,5 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+
+// 允许测试程序集访问 internal 类型（AtlasKey、LoadSortItem、AtlasStateDatabase 等）
+[assembly: InternalsVisibleTo("DynamicAtlas.Tests.Editor")]
+[assembly: InternalsVisibleTo("DynamicAtlas.Tests.Runtime")]
 
 namespace CK.DynamicAtlas.Runtime
 {

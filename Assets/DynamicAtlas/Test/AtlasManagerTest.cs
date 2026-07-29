@@ -1,4 +1,5 @@
 using CK.DynamicAtlas.Runtime;
+using CK.Helper;
 using System;
 using System.Collections;
 using System.Collections.Generic;

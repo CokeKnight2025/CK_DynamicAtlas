@@ -1,11 +1,12 @@
 using UnityEditor;
 using UnityEngine;
+using CK.DynamicAtlas.Runtime;
 
 public class CustomTextureImporter : AssetPostprocessor
 {
-    // 配置目标文件夹路径（请务必修改为你项目中的实际路径）
-    // 注意：路径必须以 "Assets/" 开头，且使用正斜杠 "/"
-    private const string TargetFolder = "Assets/Atlas";
+    // 目标文件夹从 DynamicAtlasConfig.editorCompression.atlasSourceDirectory 读取，
+    // 不再硬编码。路径必须以 "Assets/" 开头，且使用正斜杠 "/"
+    private static string TargetFolder => DynamicAtlasConfig.Default.editorCompression.atlasSourceDirectory;
 
     void OnPreprocessTexture()
     {

@@ -1,7 +1,7 @@
 using CK.DynamicAtlas.Runtime.Streaming;
+using CK.Helper;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Unity.Collections;
 using UnityEngine;
 namespace CK.DynamicAtlas.Runtime
@@ -22,16 +22,16 @@ namespace CK.DynamicAtlas.Runtime
         public Dictionary<string, AtlasDataLoader.SpriteInfo> Sprites = new Dictionary<string, AtlasDataLoader.SpriteInfo>();
     }
 
-    public class AtlasDataLoader
+    public class AtlasDataLoader : System.IDisposable
     {
         private AsyncPaddedStreamer _ioStreamer;
         private ResidentBytesStreamer _residentStreamer;
         private Dictionary<string, AtlasManifest> _manifestCache = new Dictionary<string, AtlasManifest>();
 
-        private const long RESIDENT_THRESHOLD_BYTES = 5 * 1024 * 1024;
-
+        private DynamicAtlasConfig _config;
         private Dictionary<int, Stack<Texture2D>> _containerPools = new Dictionary<int, Stack<Texture2D>>();
         private HashSet<Texture2D> _poolOwnership = new HashSet<Texture2D>();
+        private long _pooledTextureBytes;
 
         public struct SpriteInfo
         {
@@ -41,39 +41,49 @@ namespace CK.DynamicAtlas.Runtime
             public int Length;
         }
 
-        public AtlasDataLoader(AsyncPaddedStreamer ioStreamer, ResidentBytesStreamer residentStreamer)
+        public AtlasDataLoader(DynamicAtlasConfig config, AsyncPaddedStreamer ioStreamer, ResidentBytesStreamer residentStreamer)
         {
+            _config = config;
             _ioStreamer = ioStreamer;
             _residentStreamer = residentStreamer;
+
+            if (config.memory.prewarmTexturePools)
+            {
+                PrewarmTexturePools(config.GetPlatformTextureFormat());
+            }
         }
 
         private AtlasManifest GetOrLoadManifest(string atlasName)
         {
             if (_manifestCache.TryGetValue(atlasName, out var manifest)) return manifest;
 
-            var cfg = DynamicAtlasConfig.Default;
-            string txtRelativePath = $"{cfg.atlasBaseDirectory}/{atlasName}.txt";
+            string txtRelativePath = $"{_config.streaming.atlasBaseDirectory}/{atlasName}.txt";
 
             manifest = new AtlasManifest();
             string[] lines = StreamingAssetFile.ReadAllLines(txtRelativePath);
 
+            // 文件缺失时 ReadAllLines 返回空数组，manifest.Sprites 为空，后续查找会静默失败。
+            // 在这里给出一次性显式警告，帮助用户定位问题。
+            if (lines == null || lines.Length == 0)
+            {
+                Debug.LogWarning($"[AtlasDataLoader] Atlas manifest not found or empty: '{txtRelativePath}'. " +
+                    $"All sprites in atlas '{atlasName}' will fail to load. " +
+                    $"Please run 'Tools/CK/DynamicAtlas/Compress Atlas Data' to generate the data files.");
+            }
+
             long currentOffset = 0;
             long totalSize = 0;
-            int paddingBlocks = cfg.padding / 4;
-            const int BYTES_PER_BLOCK = 16;
-            const int BLOCK_SIZE = 4;
+            int paddingBlocks = _config.core.paddingPixels / 4;
+            int BYTES_PER_BLOCK = _config.core.bytesPerBlock;
+            int BLOCK_SIZE = _config.core.blockSize;
 
             foreach (var line in lines)
             {
                 if (string.IsNullOrWhiteSpace(line)) continue;
-                string[] parts = line.Split(',');
-                if (parts.Length < 3) continue;
-
-                string sName = parts[0];
-                if (int.TryParse(parts[1], out int w) && int.TryParse(parts[2], out int h))
+                if (TryParseManifestLine(line, out string sName, out int w, out int h, out int compressedLen))
                 {
                     int len = 0;
-                    if (cfg.useLZ4Compression && parts.Length >= 4 && int.TryParse(parts[3], out int compressedLen))
+                    if (_config.streaming.useLZ4Compression && compressedLen > 0)
                     {
                         len = compressedLen;
                     }
@@ -108,6 +118,50 @@ namespace CK.DynamicAtlas.Runtime
             return manifest != null && manifest.Sprites.TryGetValue(spriteName, out info);
         }
 
+        internal static bool TryParseManifestLine(string line, out string spriteName, out int width, out int height, out int compressedLength)
+        {
+            spriteName = null;
+            width = 0;
+            height = 0;
+            compressedLength = 0;
+
+            int firstComma = line.IndexOf(',');
+            if (firstComma <= 0) return false;
+
+            int secondComma = line.IndexOf(',', firstComma + 1);
+            if (secondComma <= firstComma + 1) return false;
+
+            int thirdComma = line.IndexOf(',', secondComma + 1);
+            int heightEnd = thirdComma < 0 ? line.Length : thirdComma;
+            if (heightEnd <= secondComma + 1) return false;
+
+            if (!TryParsePositiveInt(line, firstComma + 1, secondComma, out width)) return false;
+            if (!TryParsePositiveInt(line, secondComma + 1, heightEnd, out height)) return false;
+
+            if (thirdComma >= 0 && thirdComma + 1 < line.Length)
+            {
+                TryParsePositiveInt(line, thirdComma + 1, line.Length, out compressedLength);
+            }
+
+            spriteName = line.Substring(0, firstComma);
+            return true;
+        }
+
+        internal static bool TryParsePositiveInt(string value, int start, int end, out int result)
+        {
+            result = 0;
+            if (start >= end) return false;
+
+            for (int i = start; i < end; i++)
+            {
+                int digit = value[i] - '0';
+                if (digit < 0 || digit > 9) return false;
+                result = result * 10 + digit;
+            }
+
+            return true;
+        }
+
         private Texture2D GetContainerFromPool(int size, TextureFormat format)
         {
             if (!_containerPools.TryGetValue(size, out var pool))
@@ -116,9 +170,47 @@ namespace CK.DynamicAtlas.Runtime
                 _containerPools[size] = pool;
             }
 
-            Texture2D tex = pool.Count > 0 ? pool.Pop() : new Texture2D(size, size, format, false);
+            Texture2D tex;
+            if (pool.Count > 0)
+            {
+                tex = pool.Pop();
+                _pooledTextureBytes -= EstimateTextureBytes(size);
+            }
+            else
+            {
+                tex = new Texture2D(size, size, format, false);
+            }
+
             _poolOwnership.Add(tex);
             return tex;
+        }
+
+        private void PrewarmTexturePools(TextureFormat format)
+        {
+            int[] sizes = _config.memory.texturePoolSizes;
+            int[] counts = _config.memory.texturePoolPrewarmCounts;
+            if (sizes == null || counts == null) return;
+
+            int pairCount = Math.Min(sizes.Length, counts.Length);
+            for (int i = 0; i < pairCount; i++)
+            {
+                int size = sizes[i];
+                int count = counts[i];
+                if (size <= 0 || count <= 0) continue;
+
+                if (!_containerPools.TryGetValue(size, out var pool))
+                {
+                    pool = new Stack<Texture2D>(count);
+                    _containerPools[size] = pool;
+                }
+
+                for (int j = 0; j < count; j++)
+                {
+                    if (!CanPoolTexture(size, pool.Count)) break;
+                    pool.Push(new Texture2D(size, size, format, false));
+                    _pooledTextureBytes += EstimateTextureBytes(size);
+                }
+            }
         }
 
         public void Load(List<AtlasLoadContext> contexts, Action onComplete)
@@ -129,53 +221,50 @@ namespace CK.DynamicAtlas.Runtime
                 return;
             }
 
-            var cfg = DynamicAtlasConfig.Default;
-            string atlasRelativeDir = cfg.atlasBaseDirectory;
-            TextureFormat texFormat = cfg.GetPlatformTextureFormat();
+            string atlasRelativeDir = _config.streaming.atlasBaseDirectory;
+            TextureFormat texFormat = _config.GetPlatformTextureFormat();
 
-            var ioRequests = new List<AsyncPaddedStreamer.IORequest>();
-            var residentRequests = new List<AsyncPaddedStreamer.IORequest>();
+            // 每批次独立创建请求列表与上下文映射，杜绝跨批次串线。
+            // 之前复用实例字段的写法依赖 AtlasManager._isIoCollecting 串行化，属于脆弱隐式契约。
+            var ioRequests = new List<AsyncPaddedStreamer.IORequest>(contexts.Count);
+            var residentRequests = new List<AsyncPaddedStreamer.IORequest>(contexts.Count);
+            var reqIdToContext = new Dictionary<int, AtlasLoadContext>(contexts.Count);
 
-            var reqIdToContext = new Dictionary<int, AtlasLoadContext>();
             int reqIdCounter = 0;
-            int pixelPadding = (cfg.padding / 4) * 4;
+            int pixelPadding = (_config.core.paddingPixels / 4) * 4;
 
-            var groups = contexts.GroupBy(c => c.atlasName);
-
-            foreach (var group in groups)
+            for (int i = 0; i < contexts.Count; i++)
             {
-                string atlasName = group.Key;
+                AtlasLoadContext ctx = contexts[i];
+                string atlasName = ctx.atlasName;
                 string dataRelativePath = $"{atlasRelativeDir}/{atlasName}";
 
                 var manifest = GetOrLoadManifest(atlasName);
-                if (manifest == null) continue;
+                // GetOrLoadManifest 不会返回 null（文件缺失时返回空 manifest，上面已警告）
 
-                bool isResident = manifest.TotalSizeBytes <= RESIDENT_THRESHOLD_BYTES;
+                bool isResident = manifest.TotalSizeBytes <= _config.streaming.residentThresholdBytes;
 
-                foreach (var ctx in group)
+                if (manifest.Sprites.TryGetValue(ctx.spriteName, out var info))
                 {
-                    if (manifest.Sprites.TryGetValue(ctx.spriteName, out var info))
+                    ctx.Width = info.Width;
+                    ctx.Height = info.Height;
+
+                    var req = new AsyncPaddedStreamer.IORequest
                     {
-                        ctx.Width = info.Width;
-                        ctx.Height = info.Height;
+                        Id = reqIdCounter,
+                        FilePath = dataRelativePath,
+                        Offset = (int)info.Offset,
+                        CompressedSize = info.Length,
+                        Width = info.Width + pixelPadding * 2,
+                        Height = info.Height + pixelPadding * 2,
+                        TotalFileSize = manifest.TotalSizeBytes
+                    };
 
-                        var req = new AsyncPaddedStreamer.IORequest
-                        {
-                            Id = reqIdCounter,
-                            FilePath = dataRelativePath,
-                            Offset = (int)info.Offset,
-                            CompressedSize = info.Length,
-                            Width = info.Width + pixelPadding * 2,
-                            Height = info.Height + pixelPadding * 2,
-                            TotalFileSize = manifest.TotalSizeBytes
-                        };
+                    if (isResident) residentRequests.Add(req);
+                    else ioRequests.Add(req);
 
-                        if (isResident) residentRequests.Add(req);
-                        else ioRequests.Add(req);
-
-                        reqIdToContext[reqIdCounter] = ctx;
-                        reqIdCounter++;
-                    }
+                    reqIdToContext[reqIdCounter] = ctx;
+                    reqIdCounter++;
                 }
             }
 
@@ -200,7 +289,7 @@ namespace CK.DynamicAtlas.Runtime
                         if (container != null)
                         {
                             container.LoadRawTextureData(paddedData);
-                            container.Apply(false, false);
+                            container.Apply(false, _config.memory.makeContainerNoLongerReadable);
                         }
                     }
                 }
@@ -257,12 +346,73 @@ namespace CK.DynamicAtlas.Runtime
                     pool = new Stack<Texture2D>();
                     _containerPools[sizeKey] = pool;
                 }
+
+                if (!CanPoolTexture(sizeKey, pool.Count))
+                {
+                    _poolOwnership.Remove(container);
+                    UnityEngine.Object.Destroy(container);
+                    return;
+                }
+
                 pool.Push(container);
+                _pooledTextureBytes += EstimateTextureBytes(sizeKey);
             }
             else
             {
                 UnityEngine.Object.Destroy(container);
             }
+        }
+
+        /// <summary>
+        /// 释放容器池中的所有 Texture2D，在 AtlasManager.OnDestroy 时调用，防止纹理泄漏。
+        /// </summary>
+        public void Dispose()
+        {
+            foreach (var pool in _containerPools.Values)
+            {
+                while (pool.Count > 0)
+                {
+                    var tex = pool.Pop();
+                    if (tex != null) UnityEngine.Object.Destroy(tex);
+                }
+            }
+            _containerPools.Clear();
+            _poolOwnership.Clear();
+            _pooledTextureBytes = 0;
+        }
+
+        private bool CanPoolTexture(int size, int currentCount)
+        {
+            int maxCount = GetMaxPoolCount(size);
+            if (maxCount >= 0 && currentCount >= maxCount) return false;
+
+            long maxBytes = _config.memory.maxTexturePoolBytes;
+            if (maxBytes > 0 && _pooledTextureBytes + EstimateTextureBytes(size) > maxBytes) return false;
+
+            return true;
+        }
+
+        private long EstimateTextureBytes(int size)
+        {
+            int blockSize = _config.core.blockSize;
+            int bytesPerBlock = _config.core.bytesPerBlock;
+            int blocks = (size + blockSize - 1) / blockSize;
+            return (long)blocks * blocks * bytesPerBlock;
+        }
+
+        private int GetMaxPoolCount(int size)
+        {
+            int[] sizes = _config.memory.texturePoolSizes;
+            int[] maxCounts = _config.memory.texturePoolMaxCounts;
+            if (sizes == null || maxCounts == null) return -1;
+
+            int count = Math.Min(sizes.Length, maxCounts.Length);
+            for (int i = 0; i < count; i++)
+            {
+                if (sizes[i] == size) return maxCounts[i];
+            }
+
+            return -1;
         }
     }
 }

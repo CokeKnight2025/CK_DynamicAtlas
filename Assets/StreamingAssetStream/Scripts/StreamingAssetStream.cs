@@ -1,19 +1,21 @@
 using System;
 using System.IO;
-using UnityEditor;
 using UnityEngine;
 #if UNITY_ANDROID && !UNITY_EDITOR
 using System.Runtime.InteropServices;
 #endif
-public class StreamingAssetStream : Stream
+
+namespace CK.StreamingAssetStream
 {
-    public const string Extension = ".sasdata";
-    public const string ManagedDirectoryName = "SASManaged";
+    public class StreamingAssetStream : Stream
+    {
+        public const string Extension = ".sasdata";
+        public const string ManagedDirectoryName = "SASManaged";
 
 
-    private Stream _fallbackStream;
-    #if UNITY_ANDROID && !UNITY_EDITOR    
-    private const string LibName = "AndroidAssetStream";
+        private Stream _fallbackStream;
+#if UNITY_ANDROID && !UNITY_EDITOR
+        private const string LibName = "AndroidAssetStream";
 
     // 静态缓存，避免每次打开文件都产生高昂的 JNI 调用开销
     private static IntPtr s_globalAssetManager = IntPtr.Zero;
@@ -58,20 +60,20 @@ public class StreamingAssetStream : Stream
         }
         return s_globalAssetManager;
     }
-#endif
+    #endif
 
     public StreamingAssetStream(string internalPathWithoutExt)
     {
         if (string.IsNullOrEmpty(internalPathWithoutExt))
             throw new ArgumentNullException(nameof(internalPathWithoutExt));
-#if UNITY_EDITOR || !UNITY_ANDROID
+    #if UNITY_EDITOR || !UNITY_ANDROID
         // --- 路由 A: 非 Android 平台，补全 .sasdata 并使用 FileStream ---
         string fileName = internalPathWithoutExt + Extension;
         string fullPath = Path.Combine(Application.streamingAssetsPath, fileName);
         if (!File.Exists(fullPath))
             throw new FileNotFoundException($"找不到底层流资产: {fullPath}");
         _fallbackStream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.RandomAccess);
-#else        
+    #else        
         string androidActualPath = Path.Combine(ManagedDirectoryName, internalPathWithoutExt) + Extension + ".mp4";
         
         // 现在 Open 不需要传入 AssetManager 了
@@ -81,7 +83,7 @@ public class StreamingAssetStream : Stream
             throw new FileNotFoundException($"无法在 APK 中打开底层流资产: {androidActualPath}");
 
         _length = AndroidStream_GetLength(_assetPtr);
-#endif
+    #endif
     }
 
     public override bool CanRead => true;
@@ -92,11 +94,11 @@ public class StreamingAssetStream : Stream
     {
         get
         {
-#if UNITY_EDITOR || !UNITY_ANDROID
+    #if UNITY_EDITOR || !UNITY_ANDROID
             return _fallbackStream.Length;
-#else            
+    #else            
             return _length;
-#endif
+    #endif
         }
     }
 
@@ -104,11 +106,11 @@ public class StreamingAssetStream : Stream
     {
         get
         {
-#if UNITY_EDITOR || !UNITY_ANDROID
+    #if UNITY_EDITOR || !UNITY_ANDROID
             return _fallbackStream.Position;
-#else            // SEEK_CUR = 1, offset = 0，即获取当前位置
+    #else            // SEEK_CUR = 1, offset = 0，即获取当前位置
             return AndroidStream_Seek(_assetPtr, 0, 1);
-#endif
+    #endif
         }
         set => Seek(value, SeekOrigin.Begin);
     }
@@ -116,9 +118,9 @@ public class StreamingAssetStream : Stream
     // 开启 unsafe，使用 fixed 指针替换 GCHandle，实现零 GC 开销读取
     public override unsafe int Read(byte[] buffer, int offset, int count)
     {
-#if UNITY_EDITOR || !UNITY_ANDROID
+    #if UNITY_EDITOR || !UNITY_ANDROID
         return _fallbackStream.Read(buffer, offset, count);
-#else        
+    #else        
         if (_assetPtr == IntPtr.Zero) throw new ObjectDisposedException(nameof(StreamingAssetStream));
         
         // 验证越界，防止 native 崩溃
@@ -133,14 +135,14 @@ public class StreamingAssetStream : Stream
             int bytesRead = AndroidStream_Read(_assetPtr, ptr, count);
             return bytesRead < 0 ? 0 : bytesRead;
         }
-#endif
+    #endif
     }
 
     public override long Seek(long offset, SeekOrigin origin)
     {
-#if UNITY_EDITOR || !UNITY_ANDROID
+    #if UNITY_EDITOR || !UNITY_ANDROID
         return _fallbackStream.Seek(offset, origin);
-#else        
+    #else        
         if (_assetPtr == IntPtr.Zero) throw new ObjectDisposedException(nameof(StreamingAssetStream));
         
         int whence = origin switch
@@ -154,21 +156,21 @@ public class StreamingAssetStream : Stream
         long newPos = AndroidStream_Seek(_assetPtr, offset, whence);
         if (newPos < 0) throw new IOException("Seek failed.");
         return newPos;
-#endif
+    #endif
     }
 
     protected override void Dispose(bool disposing)
     {
-#if UNITY_EDITOR || !UNITY_ANDROID
+    #if UNITY_EDITOR || !UNITY_ANDROID
         _fallbackStream?.Dispose();
         _fallbackStream = null;
-#else        
+    #else        
         if (_assetPtr != IntPtr.Zero)
         {
             AndroidStream_Close(_assetPtr);
             _assetPtr = IntPtr.Zero;
         }
-#endif
+    #endif
         base.Dispose(disposing);
     }
 
@@ -178,20 +180,21 @@ public class StreamingAssetStream : Stream
     /// </summary>
     public static void InitializeOnMainThread()
     {
-#if UNITY_ANDROID && !UNITY_EDITOR        // 提前获取 Java 层的 AssetManager
+    #if UNITY_ANDROID && !UNITY_EDITOR        // 提前获取 Java 层的 AssetManager
         IntPtr am = GetGlobalAssetManager();
         // 将其传递给 C++ 并在 Native 层缓存指针
         AndroidStream_Init(am);
-#endif
+    #endif
     }
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void AutoInitializeAndroidStream()
-    {
-        InitializeOnMainThread();
-    }
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void AutoInitializeAndroidStream()
+        {
+            InitializeOnMainThread();
+        }
 
-    public override void Flush() { }
-    public override void SetLength(long value) => throw new NotSupportedException();
-    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override void Flush() { }
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
 }

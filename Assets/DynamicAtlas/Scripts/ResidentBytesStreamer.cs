@@ -1,4 +1,5 @@
-﻿using System;
+﻿using CK.StreamingAssetStream;
+using System;
 using System.Buffers;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -13,11 +14,13 @@ namespace CK.DynamicAtlas.Runtime
 {
     public class ResidentBytesStreamer : MonoBehaviour
     {
-        [Header("Cache Settings")]
-        public float autoReleaseSeconds = 30f;
-
-        private const int BLOCK_SIZE = 4;
-        private const int BYTES_PER_BLOCK = 16;
+        private int _blockSize;
+        private int _bytesPerBlock;
+        private int _minimumContainerSize;
+        private long _maxTotalBytes;
+        private int _maxFileCount;
+        private bool _useLZ4Compression;
+        private NativeArrayOptions _nativeArrayOptions;
 
         private class ResidentBlob
         {
@@ -47,13 +50,33 @@ namespace CK.DynamicAtlas.Runtime
         // 使用 TaskCompletionSource 来实现无锁的单次 IO 屏障
         private ConcurrentDictionary<string, Task<byte[]>> _pendingReads = new ConcurrentDictionary<string, Task<byte[]>>();
         private ConcurrentQueue<ResultItem> _resultQueue = new ConcurrentQueue<ResultItem>();
-
+        // 并发限制：避免大批量请求瞬间向 ThreadPool 压入数百个 Task，挤占其他系统
+        private SemaphoreSlim _concurrencyLimiter;
         private long _releaseTicks;
+        private long _residentTotalBytes;
 
         public void Init(DynamicAtlasConfig cfg)
         {
             // 将配置的秒数，转换为 Stopwatch 的高精度频率刻度
-            _releaseTicks = (long)(autoReleaseSeconds * System.Diagnostics.Stopwatch.Frequency);
+            _releaseTicks = (long)(cfg.streaming.residentAutoReleaseSeconds * System.Diagnostics.Stopwatch.Frequency);
+            _blockSize = cfg.core.blockSize;
+            _bytesPerBlock = cfg.core.bytesPerBlock;
+            _minimumContainerSize = cfg.core.minimumContainerSize;
+            _maxTotalBytes = cfg.streaming.residentMaxTotalBytes;
+            _maxFileCount = cfg.streaming.residentMaxFileCount;
+            _useLZ4Compression = cfg.streaming.useLZ4Compression;
+            _nativeArrayOptions = cfg.memory.clearNativeMemoryOnAllocate ? NativeArrayOptions.ClearMemory : NativeArrayOptions.UninitializedMemory;
+
+            // 默认并发上限：逻辑核心数，最小 2，最大 8。驻留路径是 CPU 密集（LZ4 解压 + MemCpy），
+            // 超过核心数无收益，且会挤占主线程调度。
+            int maxConcurrent = Mathf.Clamp(System.Environment.ProcessorCount, 2, 8);
+            _concurrencyLimiter = new SemaphoreSlim(maxConcurrent, maxConcurrent);
+        }
+
+        private void OnDestroy()
+        {
+            _concurrencyLimiter?.Dispose();
+            _concurrencyLimiter = null;
         }
 
         private void Update()
@@ -86,9 +109,39 @@ namespace CK.DynamicAtlas.Runtime
                 {
                     if (_memoryCache.TryRemove(kvp.Key, out _))
                     {
+                        Interlocked.Add(ref _residentTotalBytes, -kvp.Value.Data.Length);
                         Debug.Log($"[ResidentBytesStreamer] Auto released resident atlas: {kvp.Key}");
                     }
                 }
+            }
+
+            EnforceCacheLimits();
+        }
+
+        private void EnforceCacheLimits()
+        {
+            if ((_maxTotalBytes <= 0 || Interlocked.Read(ref _residentTotalBytes) <= _maxTotalBytes) &&
+                (_maxFileCount <= 0 || _memoryCache.Count <= _maxFileCount))
+            {
+                return;
+            }
+
+            string oldestKey = null;
+            long oldestTick = long.MaxValue;
+
+            foreach (var kvp in _memoryCache)
+            {
+                long tick = Interlocked.Read(ref kvp.Value.LastAccessTick);
+                if (tick < oldestTick)
+                {
+                    oldestTick = tick;
+                    oldestKey = kvp.Key;
+                }
+            }
+
+            if (oldestKey != null && _memoryCache.TryRemove(oldestKey, out var removed))
+            {
+                Interlocked.Add(ref _residentTotalBytes, -removed.Data.Length);
             }
         }
 
@@ -110,20 +163,34 @@ namespace CK.DynamicAtlas.Runtime
                 PendingCount = requests.Count
             };
 
-            var cfg = DynamicAtlasConfig.Default;
-            bool useLZ4 = cfg.useLZ4Compression;
-
-            // 彻底抛弃协程，将每个请求压入 ThreadPool 并行处理
-            foreach (var req in requests)
+            // 彻底抛弃协程，将每个请求压入 ThreadPool 并行处理（受并发上限保护）
+            foreach (var req in requests)
             {
-                Task.Run(() => ProcessSingleRequestAsync(req, batchCtx, useLZ4));
+                Task.Run(() => ProcessSingleRequestGuarded(req, batchCtx));
+            }
+        }
+
+        /// <summary>
+        /// 并发守卫：先获取信号量再执行实际处理，确保同一时刻最多 N 个请求在后台并行。
+        /// </summary>
+        private async Task ProcessSingleRequestGuarded(
+          AsyncPaddedStreamer.IORequest req,
+          BatchContext batchCtx)
+        {
+            await _concurrencyLimiter.WaitAsync();
+            try
+            {
+                await ProcessSingleRequestAsync(req, batchCtx);
+            }
+            finally
+            {
+                _concurrencyLimiter.Release();
             }
         }
 
         private async Task ProcessSingleRequestAsync(
           AsyncPaddedStreamer.IORequest req,
-          BatchContext batchCtx,
-          bool useLZ4)
+          BatchContext batchCtx)
         {
             try
             {
@@ -158,7 +225,10 @@ namespace CK.DynamicAtlas.Runtime
                                 Data = fileData,
                                 LastAccessTick = System.Diagnostics.Stopwatch.GetTimestamp()
                             };
-                            _memoryCache.TryAdd(req.FilePath, blob);
+                            if (_memoryCache.TryAdd(req.FilePath, blob))
+                            {
+                                Interlocked.Add(ref _residentTotalBytes, fileData.Length);
+                            }
                             tcs.SetResult(fileData);
                         }
                         catch (Exception e)
@@ -183,17 +253,17 @@ namespace CK.DynamicAtlas.Runtime
                 // 第二阶段：尺寸计算与内存分配 (完全在后台线程)
                 int maxSide = Mathf.Max(req.Width, req.Height);
                 int containerSize = Mathf.NextPowerOfTwo(maxSide);
-                if (containerSize < 64) containerSize = 64;
+                if (containerSize < _minimumContainerSize) containerSize = _minimumContainerSize;
 
-                int blocksAcross = containerSize / BLOCK_SIZE;
-                int blocksDown = containerSize / BLOCK_SIZE;
-                int totalBytes = blocksAcross * blocksDown * BYTES_PER_BLOCK;
+                int blocksAcross = containerSize / _blockSize;
+                int blocksDown = containerSize / _blockSize;
+                int totalBytes = blocksAcross * blocksDown * _bytesPerBlock;
 
                 // NativeArray 允许在子线程 Allocator.Persistent
-                NativeArray<byte> paddedData = new NativeArray<byte>(totalBytes, Allocator.Persistent, NativeArrayOptions.ClearMemory);
+                NativeArray<byte> paddedData = new NativeArray<byte>(totalBytes, Allocator.Persistent, _nativeArrayOptions);
 
                 // 第三阶段：解压与 Padding 组装
-                ProcessDecompression(blob.Data, paddedData, req, containerSize, useLZ4, totalBytes);
+                ProcessDecompression(blob.Data, paddedData, req, containerSize, totalBytes);
 
                 _resultQueue.Enqueue(new ResultItem
                 {
@@ -216,7 +286,6 @@ namespace CK.DynamicAtlas.Runtime
           NativeArray<byte> paddedData,
           AsyncPaddedStreamer.IORequest req,
           int containerSize,
-          bool useLZ4,
           int totalBytes)
         {
             // 核心优化：使用 ArrayPool 替代 new byte[]，彻底消灭解压时的 GC Alloc 尖峰
@@ -224,11 +293,11 @@ namespace CK.DynamicAtlas.Runtime
 
             try
             {
-                if (useLZ4)
+                if (_useLZ4Compression)
                 {
-                    int srcBlocksX = (req.Width + BLOCK_SIZE - 1) / BLOCK_SIZE;
-                    int srcBlocksY = (req.Height + BLOCK_SIZE - 1) / BLOCK_SIZE;
-                    int uncompressedPaddedSize = srcBlocksX * srcBlocksY * BYTES_PER_BLOCK;
+                    int srcBlocksX = (req.Width + _blockSize - 1) / _blockSize;
+                    int srcBlocksY = (req.Height + _blockSize - 1) / _blockSize;
+                    int uncompressedPaddedSize = srcBlocksX * srcBlocksY * _bytesPerBlock;
 
                     if (req.Width == containerSize && req.Height == containerSize)
                     {
@@ -255,8 +324,8 @@ namespace CK.DynamicAtlas.Runtime
                                 K4os.Compression.LZ4.LZ4Codec.Decode(srcPtr, req.CompressedSize, decPtr, uncompressedPaddedSize);
                             }
 
-                            int srcRowBytes = srcBlocksX * BYTES_PER_BLOCK;
-                            int dstRowBytes = (containerSize / BLOCK_SIZE) * BYTES_PER_BLOCK;
+                            int srcRowBytes = srcBlocksX * _bytesPerBlock;
+                            int dstRowBytes = (containerSize / _blockSize) * _bytesPerBlock;
                             byte* dstBase = (byte*)NativeArrayUnsafeUtility.GetUnsafeBufferPointerWithoutChecks(paddedData);
 
                             fixed (byte* srcBaseDec = rentedBuffer)
@@ -287,10 +356,10 @@ namespace CK.DynamicAtlas.Runtime
                     }
                     else
                     {
-                        int srcBlocksX = (req.Width + BLOCK_SIZE - 1) / BLOCK_SIZE;
-                        int srcBlocksY = (req.Height + BLOCK_SIZE - 1) / BLOCK_SIZE;
-                        int srcRowBytes = srcBlocksX * BYTES_PER_BLOCK;
-                        int dstRowBytes = (containerSize / BLOCK_SIZE) * BYTES_PER_BLOCK;
+                        int srcBlocksX = (req.Width + _blockSize - 1) / _blockSize;
+                        int srcBlocksY = (req.Height + _blockSize - 1) / _blockSize;
+                        int srcRowBytes = srcBlocksX * _bytesPerBlock;
+                        int dstRowBytes = (containerSize / _blockSize) * _bytesPerBlock;
 
                         unsafe
                         {

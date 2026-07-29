@@ -2,138 +2,141 @@ using System;
 using System.IO;
 using UnityEngine;
 
-/// <summary>
-/// StreamingAssets ÎÄ¼şÍ¬²½¹ÜÀí¹¤¾ß
-/// ×¢Òâ£º²ÎÊıÇëÎñ±Ø´«ÈëÏà¶ÔÓÚ StreamingAssets µÄ¡¾Ïà¶ÔÂ·¾¶¡¿£¬ÀıÈç "Atlas/myAtlas.txt"
-/// </summary>
-public static class StreamingAssetFile
+namespace CK.Helper
 {
     /// <summary>
-    /// ¼ì²éÎÄ¼şÊÇ·ñ´æÔÚ (È«Æ½Ì¨Í¬²½)
+    /// StreamingAssets æ–‡ä»¶åŒæ­¥è¯»å–å·¥å…·ç±»ã€‚
+    /// æ³¨æ„ï¼šæ‰€æœ‰æµä¼ è¾“çš„èµ„æºéƒ½å­˜æ”¾åœ¨ StreamingAssets çš„ç›¸å¯¹è·¯å¾„ä¸‹ï¼Œä¾‹å¦‚ "Atlas/myAtlas.txt"ã€‚
     /// </summary>
-    public static bool Exists(string relativePath)
+    public static class StreamingAssetFile
     {
-        if (string.IsNullOrEmpty(relativePath)) return false;
+        /// <summary>
+        /// åˆ¤æ–­æ–‡ä»¶æ˜¯å¦å­˜åœ¨ï¼ˆå…¨å¹³å°åŒæ­¥ï¼‰ã€‚
+        /// </summary>
+        public static bool Exists(string relativePath)
+        {
+            if (string.IsNullOrEmpty(relativePath)) return false;
 
 #if UNITY_EDITOR || !UNITY_ANDROID
-        string absolutePath = Path.Combine(Application.streamingAssetsPath, relativePath);
-        return File.Exists(absolutePath);
+            string absolutePath = Path.Combine(Application.streamingAssetsPath, relativePath);
+            return File.Exists(absolutePath);
 #else
-        // Android Æ½Ì¨Í¨¹ıÔ­Éú AssetManager ¼ì²é
-        try
-        {
-            using (var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
-            using (var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity"))
-            using (var assetManager = activity.Call<AndroidJavaObject>("getAssets"))
-            using (var inputStream = assetManager.Call<AndroidJavaObject>("open", relativePath))
+            // Android å¹³å°é€šè¿‡åŸç”Ÿ AssetManager æ£€æŸ¥
+            try
             {
-                if (inputStream != null)
+                using (var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+                using (var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity"))
+                using (var assetManager = activity.Call<AndroidJavaObject>("getAssets"))
+                using (var inputStream = assetManager.Call<AndroidJavaObject>("open", relativePath))
                 {
-                    inputStream.Call("close"); // ¼ÇµÃ¹Ø±ÕÁ÷£¬·ÀÖ¹¾ä±úĞ¹Â©
-                    return true;
+                    if (inputStream != null)
+                    {
+                        inputStream.Call("close"); // è®°å¾—å…³é—­æµï¼Œé˜²æ­¢èµ„æºæ³„æ¼
+                        return true;
+                    }
+                    return false;
                 }
+            }
+            catch (Exception)
+            {
+                // open å¤±è´¥æ—¶ï¼ˆæ–‡ä»¶ä¸å­˜åœ¨ï¼‰Java ä¼šæŠ›å‡º FileNotFoundExceptionï¼Œç›´æ¥æ•è·å³å¯
                 return false;
             }
-        }
-        catch (Exception)
-        {
-            // open ·½·¨Èç¹ûÕÒ²»µ½ÎÄ¼ş£¬Java »áÅ×³ö FileNotFoundException£¬Ö±½Ó²¶»ñ¼´¿É
-            return false;
-        }
 #endif
-    }
-
-    /// <summary>
-    /// ¶ÁÈ¡È«²¿ÎÄ±¾ÄÚÈİ (È«Æ½Ì¨Í¬²½)
-    /// </summary>
-    public static string ReadAllText(string relativePath)
-    {
-        if (!Exists(relativePath))
-        {
-            Debug.LogError($"[StreamingAssetFile] ÎÄ¼ş²»´æÔÚ: {relativePath}");
-            return string.Empty;
         }
+
+        /// <summary>
+        /// è¯»å–å…¨éƒ¨æ–‡æœ¬å†…å®¹ï¼ˆå…¨å¹³å°åŒæ­¥ï¼‰ã€‚
+        /// </summary>
+        public static string ReadAllText(string relativePath)
+        {
+            if (!Exists(relativePath))
+            {
+                Debug.LogError($"[StreamingAssetFile] æ–‡ä»¶ä¸å­˜åœ¨: {relativePath}");
+                return string.Empty;
+            }
 
 #if UNITY_EDITOR || !UNITY_ANDROID
-        string absolutePath = Path.Combine(Application.streamingAssetsPath, relativePath);
-        return File.ReadAllText(absolutePath);
+            string absolutePath = Path.Combine(Application.streamingAssetsPath, relativePath);
+            return File.ReadAllText(absolutePath);
 #else
-        try
-        {
-            using (var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
-            using (var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity"))
-            using (var assetManager = activity.Call<AndroidJavaObject>("getAssets"))
-            using (var inputStream = assetManager.Call<AndroidJavaObject>("open", relativePath))
+            try
             {
-                // Ê¹ÓÃ Scanner Ö±½Ó¶ÁÈ¡ InputStream ÄÚÈİ
-                using (var scanner = new AndroidJavaObject("java.util.Scanner", inputStream, "UTF-8"))
+                using (var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+                using (var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity"))
+                using (var assetManager = activity.Call<AndroidJavaObject>("getAssets"))
+                using (var inputStream = assetManager.Call<AndroidJavaObject>("open", relativePath))
                 {
-                    scanner.Call<AndroidJavaObject>("useDelimiter", "\\A");
-                    string text = scanner.Call<bool>("hasNext") ? scanner.Call<string>("next") : string.Empty;
-                    inputStream.Call("close");
-                    return text;
+                    // ä½¿ç”¨ Scanner ç›´æ¥è¯»å– InputStream å†…å®¹
+                    using (var scanner = new AndroidJavaObject("java.util.Scanner", inputStream, "UTF-8"))
+                    {
+                        scanner.Call<AndroidJavaObject>("useDelimiter", "\\A");
+                        string text = scanner.Call<bool>("hasNext") ? scanner.Call<string>("next") : string.Empty;
+                        inputStream.Call("close");
+                        return text;
+                    }
                 }
             }
-        }
-        catch (Exception ex)
-        {
-            Debug.LogError($"[StreamingAssetFile] ReadAllText Failed: {ex}");
-            return string.Empty;
-        }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[StreamingAssetFile] ReadAllText Failed: {ex}");
+                return string.Empty;
+            }
 #endif
-    }
-
-    /// <summary>
-    /// ¶ÁÈ¡È«²¿×Ö½ÚÊı×é (È«Æ½Ì¨Í¬²½)
-    /// </summary>
-    public static byte[] ReadAllBytes(string relativePath)
-    {
-        if (!Exists(relativePath))
-        {
-            Debug.LogError($"[StreamingAssetFile] ÎÄ¼ş²»´æÔÚ: {relativePath}");
-            return null;
         }
+
+        /// <summary>
+        /// è¯»å–å…¨éƒ¨å­—èŠ‚å†…å®¹ï¼ˆå…¨å¹³å°åŒæ­¥ï¼‰ã€‚
+        /// </summary>
+        public static byte[] ReadAllBytes(string relativePath)
+        {
+            if (!Exists(relativePath))
+            {
+                Debug.LogError($"[StreamingAssetFile] æ–‡ä»¶ä¸å­˜åœ¨: {relativePath}");
+                return null;
+            }
 
 #if UNITY_EDITOR || !UNITY_ANDROID
-        string absolutePath = Path.Combine(Application.streamingAssetsPath, relativePath);
-        return File.ReadAllBytes(absolutePath);
+            string absolutePath = Path.Combine(Application.streamingAssetsPath, relativePath);
+            return File.ReadAllBytes(absolutePath);
 #else
-        // £¡£¡£¡ÑÏÕı¾¯¸æ£¡£¡£¡
-        // ÔÚ Android Æ½Ì¨ÉÏÍ¨¹ı JNI ¿çÓïÑÔ²ãÍ¬²½¿½±´ byte[] »áÔì³ÉÑÏÖØµÄĞÔÄÜÆ¿¾±ºÍ GC ¿¨¶Ù¡£
-        // ¼ÈÈ»Äã¼Ü¹¹ÖĞÒÑ¾­´æÔÚ¡°Á÷Ê½¼ÓÔØ½Ó¿Ú¡±£¬ÇëÔÚ Android ¶Ë½« .bin ¶ş½øÖÆÎÄ¼ş½»¸øÄãµÄÁ÷Ê½½Ó¿Ú´¦Àí£¡
-        // Èç¹ûÄãµÄÒµÎñ±ØĞëÔÚÕâÀïÍ¬²½ÄÃµ½ byte[]£¬½¨ÒéÔÚÆô¶¯Ê±½«Æä´Ó APK ¿½±´µ½ persistentDataPath£¬È»ºóÔÙÓÃÔ­Éú File ¶ÁÈ¡¡£
-        
-        Debug.LogError("[StreamingAssetFile] ²»½¨ÒéÔÚ Android Æ½Ì¨Ê¹ÓÃ JNI Í¬²½¶ÁÈ¡¶ş½øÖÆ×Ö½ÚÁ÷£¡Çë×ßÁ÷Ê½¼ÓÔØ½Ó¿Ú¡£");
-        throw new NotSupportedException("Android does not support synchronous ReadAllBytes via JNI for performance reasons.");
-#endif
-    }
+            // è­¦å‘Šï¼šæ€§èƒ½ç“¶é¢ˆï¼
+            // åœ¨ Android å¹³å°ï¼Œé€šè¿‡ JNI åŒæ­¥è¯»å–å¤§æ–‡ä»¶ä¸º byte[] ä¼šé¢ä¸´ä¸¥é‡çš„æ€§èƒ½ç“¶é¢ˆå’Œ GC å‹åŠ›ã€‚
+            // è™½ç„¶æ­¤åŠŸèƒ½å·²ç»å­˜åœ¨ï¼ˆ"æ­£å¼"åŠ è½½æ¥å£ï¼‰ï¼Œä½†å¯¹äº Android ç«¯ .bin ç­‰å¤§æ–‡ä»¶ï¼Œåº”ä½¿ç”¨"æµå¼"æ¥å£å¤„ç†ã€‚
+            // å¦‚æœä¸šåŠ¡ç«¯ç¡®å®éœ€è¦åŒæ­¥æ‹¿åˆ° byte[]ï¼Œå»ºè®®å…ˆå°†æ–‡ä»¶ä» APK è§£å‹åˆ° persistentDataPathï¼Œç„¶åå†èµ°åŸç”Ÿ File è¯»å–ã€‚
 
-    /// <summary>
-    /// ¶ÁÈ¡ÎÄ±¾µÄËùÓĞĞĞ (È«Æ½Ì¨Í¬²½)
-    /// </summary>
-    public static string[] ReadAllLines(string relativePath)
-    {
-        if (!Exists(relativePath))
-        {
-            Debug.LogError($"[StreamingAssetFile] ÎÄ¼ş²»´æÔÚ: {relativePath}");
-            return new string[0]; // ·µ»Ø¿ÕÊı×é·ÀÖ¹¿ÕÒıÓÃÒì³£
+            Debug.LogError("[StreamingAssetFile] ä¸å»ºè®®åœ¨ Android å¹³å°ä½¿ç”¨ JNI åŒæ­¥è¯»å–å¤§æ–‡ä»¶ä¸ºå­—èŠ‚æ•°ç»„ï¼Œè¯·æ”¹ç”¨æµå¼åŠ è½½æ¥å£ã€‚");
+            throw new NotSupportedException("Android does not support synchronous ReadAllBytes via JNI for performance reasons.");
+#endif
         }
+
+        /// <summary>
+        /// è¯»å–æ–‡æœ¬ä¸ºè¡Œæ•°ç»„ï¼ˆå…¨å¹³å°åŒæ­¥ï¼‰ã€‚
+        /// </summary>
+        public static string[] ReadAllLines(string relativePath)
+        {
+            if (!Exists(relativePath))
+            {
+                Debug.LogError($"[StreamingAssetFile] æ–‡ä»¶ä¸å­˜åœ¨: {relativePath}");
+                return new string[0]; // è¿”å›ç©ºæ•°ç»„é˜²æ­¢è°ƒç”¨æ–¹å¼‚å¸¸
+            }
 
 #if UNITY_EDITOR || !UNITY_ANDROID
-        string absolutePath = Path.Combine(Application.streamingAssetsPath, relativePath);
-        return File.ReadAllLines(absolutePath);
+            string absolutePath = Path.Combine(Application.streamingAssetsPath, relativePath);
+            return File.ReadAllLines(absolutePath);
 #else
-        // Android Æ½Ì¨£º¸´ÓÃ×î¸ßĞ§µÄ ReadAllText (Ö»¿çÔ½1´ÎJNI±ß½ç)
-        string fullText = ReadAllText(relativePath);
-        
-        if (string.IsNullOrEmpty(fullText))
-        {
-            return new string[0];
-        }
+            // Android å¹³å°å…ˆè¯»å–å…¨éƒ¨æ–‡æœ¬ï¼ˆåªè·¨è¶Š1æ¬¡JNIè¾¹ç•Œï¼‰
+            string fullText = ReadAllText(relativePath);
 
-        // ¼æÈİ Windows(\r\n), Mac(\r), Linux/Android(\n) µÄËùÓĞ»»ĞĞ·û
-        // Ê¹ÓÃ StringSplitOptions.None ±£³ÖĞĞÎªÓë File.ReadAllLines Ò»ÖÂ£¨±£Áô¿ÕĞĞ£©
-        return fullText.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None);
+            if (string.IsNullOrEmpty(fullText))
+            {
+                return new string[0];
+            }
+
+            // å…¼å®¹ Windows(\r\n), Mac(\r), Linux/Android(\n) ä¸‰ç§æ¢è¡Œç¬¦
+            // ä½¿ç”¨ StringSplitOptions.None ä¿æŒä¸ File.ReadAllLines ä¸€è‡´ï¼ˆä¿ç•™ç©ºè¡Œï¼‰
+            return fullText.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None);
 #endif
+        }
     }
 }

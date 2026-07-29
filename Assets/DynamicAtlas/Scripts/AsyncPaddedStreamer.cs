@@ -1,3 +1,4 @@
+using CK.StreamingAssetStream;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -40,7 +41,9 @@ namespace CK.DynamicAtlas.Runtime
         private ConcurrentQueue<IORequest> _requestQueue = new ConcurrentQueue<IORequest>();
         private ConcurrentQueue<IOResult> _resultQueue = new ConcurrentQueue<IOResult>();
         private SemaphoreSlim _signal = new SemaphoreSlim(0);
-        private bool _isRunning = true;
+        private volatile bool _isRunning = true;
+        private volatile bool _ioThreadDied = false;
+        private Task _ioTask;
 
         private Stopwatch _mainThreadSw = new Stopwatch();
         private Stopwatch _batchSw = new Stopwatch();
@@ -48,18 +51,46 @@ namespace CK.DynamicAtlas.Runtime
         private Action _onBatchComplete;
         private Action<int, int, NativeArray<byte>> _onDataReady;
 
-        private const int BLOCK_SIZE = 4;
-        private const int BYTES_PER_BLOCK = 16;
+        private int _blockSize;
+        private int _bytesPerBlock;
+        private int _minimumContainerSize;
+        private int _initialReadBufferBytes;
+        private int _maxReadBufferBytes;
+        private int _resultDrainLimitPerFrame;
+        private bool _useLZ4Compression;
+        private bool _enableBatchLog;
+        private NativeArrayOptions _nativeArrayOptions;
 
         public void Init(DynamicAtlasConfig cfg)
         {
-            Task.Run(IOThreadLoop);
+            _blockSize = cfg.core.blockSize;
+            _bytesPerBlock = cfg.core.bytesPerBlock;
+            _minimumContainerSize = cfg.core.minimumContainerSize;
+            _initialReadBufferBytes = cfg.streaming.initialReadBufferBytes;
+            _maxReadBufferBytes = cfg.streaming.maxReadBufferBytes;
+            _resultDrainLimitPerFrame = cfg.streaming.asyncResultDrainLimitPerFrame;
+            _useLZ4Compression = cfg.streaming.useLZ4Compression;
+            _enableBatchLog = cfg.debug.enableBatchLog;
+            _nativeArrayOptions = cfg.memory.clearNativeMemoryOnAllocate ? NativeArrayOptions.ClearMemory : NativeArrayOptions.UninitializedMemory;
+            _ioTask = Task.Run(IOThreadLoopGuarded);
         }
 
         private void OnDestroy()
         {
             _isRunning = false;
-            _signal.Release();
+            // 释放足够信号量，确保线程能跳出 WaitAsync 并排空剩余队列
+            try { _signal.Release(64); } catch (SemaphoreFullException) { }
+
+            // 等待线程退出，避免 NativeArray 与文件流泄漏
+            if (_ioTask != null)
+            {
+                if (!_ioTask.Wait(TimeSpan.FromSeconds(2)))
+                {
+                    Debug.LogWarning("[AsyncPaddedStreamer] IO thread did not exit within 2s during OnDestroy.");
+                }
+                _ioTask = null;
+            }
+            _signal.Dispose();
         }
 
         public void ProcessBatch(List<IORequest> requests, Action onComplete)
@@ -83,30 +114,58 @@ namespace CK.DynamicAtlas.Runtime
             }
         }
 
+        /// <summary>
+        /// IO 线程守护包装：捕获任何未处理异常，防止线程静默死亡导致 _pendingCount 永不归零、批次永久悬挂。
+        /// 线程死亡时会将所有排队中的请求以错误结果回吐，保证 Update 侧批次能正常完结。
+        /// </summary>
+        private async Task IOThreadLoopGuarded()
+        {
+            try
+            {
+                await IOThreadLoop();
+            }
+            catch (Exception fatal)
+            {
+                _ioThreadDied = true;
+                Debug.LogError($"[AsyncPaddedStreamer] FATAL: IO thread died unexpectedly: {fatal}");
+
+                // 回吐所有排队中的请求为错误结果，防止 _pendingCount 悬挂
+                while (_requestQueue.TryDequeue(out var pending))
+                {
+                    _resultQueue.Enqueue(new IOResult
+                    {
+                        Id = pending.Id,
+                        ContainerSize = 0,
+                        Data = default
+                    });
+                }
+            }
+        }
+
         private async Task IOThreadLoop()
         {
-            var cfg = DynamicAtlasConfig.Default;
             Dictionary<string, StreamingAssetStream> streams = new Dictionary<string, StreamingAssetStream>();
 
-            byte[] readBuffer = new byte[512 * 512];
+            byte[] readBuffer = new byte[Mathf.Max(1, _initialReadBufferBytes)];
             byte[] decompressBuffer = null;
 
             while (_isRunning)
             {
                 await _signal.WaitAsync();
+                if (!_isRunning) break; // OnDestroy 释放信号量后立即退出
                 if (_requestQueue.TryDequeue(out IORequest req))
                 {
                     try
                     {
                         int maxSide = Mathf.Max(req.Width, req.Height);
                         int containerSize = Mathf.NextPowerOfTwo(maxSide);
-                        if (containerSize < 64) containerSize = 64;
+                        if (containerSize < _minimumContainerSize) containerSize = _minimumContainerSize;
 
-                        int blocksAcross = containerSize / BLOCK_SIZE;
-                        int blocksDown = containerSize / BLOCK_SIZE;
-                        int totalBytes = blocksAcross * blocksDown * BYTES_PER_BLOCK;
+                        int blocksAcross = containerSize / _blockSize;
+                        int blocksDown = containerSize / _blockSize;
+                        int totalBytes = blocksAcross * blocksDown * _bytesPerBlock;
 
-                        NativeArray<byte> paddedData = new NativeArray<byte>(totalBytes, Allocator.Persistent, NativeArrayOptions.ClearMemory);
+                        NativeArray<byte> paddedData = new NativeArray<byte>(totalBytes, Allocator.Persistent, _nativeArrayOptions);
 
                         if (!streams.ContainsKey(req.FilePath))
                         {
@@ -118,16 +177,18 @@ namespace CK.DynamicAtlas.Runtime
 
                         if (readBuffer.Length < req.CompressedSize)
                         {
-                            readBuffer = new byte[Mathf.NextPowerOfTwo(req.CompressedSize)];
+                            int nextSize = Mathf.NextPowerOfTwo(req.CompressedSize);
+                            if (_maxReadBufferBytes > 0) nextSize = Mathf.Min(nextSize, _maxReadBufferBytes);
+                            readBuffer = new byte[Mathf.Max(req.CompressedSize, nextSize)];
                         }
 
-                        if (cfg.useLZ4Compression)
+                        if (_useLZ4Compression)
                         {
                             sas.Read(readBuffer, 0, req.CompressedSize);
 
-                            int srcBlocksX = (req.Width + BLOCK_SIZE - 1) / BLOCK_SIZE;
-                            int srcBlocksY = (req.Height + BLOCK_SIZE - 1) / BLOCK_SIZE;
-                            int uncompressedPaddedSize = srcBlocksX * srcBlocksY * BYTES_PER_BLOCK;
+                            int srcBlocksX = (req.Width + _blockSize - 1) / _blockSize;
+                            int srcBlocksY = (req.Height + _blockSize - 1) / _blockSize;
+                            int uncompressedPaddedSize = srcBlocksX * srcBlocksY * _bytesPerBlock;
 
                             if (req.Width == containerSize && req.Height == containerSize)
                             {
@@ -156,8 +217,8 @@ namespace CK.DynamicAtlas.Runtime
                                     }
                                 }
 
-                                int srcRowBytes = srcBlocksX * BYTES_PER_BLOCK;
-                                int dstRowBytes = blocksAcross * BYTES_PER_BLOCK;
+                                int srcRowBytes = srcBlocksX * _bytesPerBlock;
+                                int dstRowBytes = blocksAcross * _bytesPerBlock;
 
                                 unsafe
                                 {
@@ -185,10 +246,10 @@ namespace CK.DynamicAtlas.Runtime
                             {
                                 sas.Read(readBuffer, 0, req.CompressedSize);
 
-                                int srcBlocksX = (req.Width + BLOCK_SIZE - 1) / BLOCK_SIZE;
-                                int srcBlocksY = (req.Height + BLOCK_SIZE - 1) / BLOCK_SIZE;
-                                int srcRowBytes = srcBlocksX * BYTES_PER_BLOCK;
-                                int dstRowBytes = blocksAcross * BYTES_PER_BLOCK;
+                                int srcBlocksX = (req.Width + _blockSize - 1) / _blockSize;
+                                int srcBlocksY = (req.Height + _blockSize - 1) / _blockSize;
+                                int srcRowBytes = srcBlocksX * _bytesPerBlock;
+                                int dstRowBytes = blocksAcross * _bytesPerBlock;
 
                                 unsafe
                                 {
@@ -234,9 +295,17 @@ namespace CK.DynamicAtlas.Runtime
         {
             if (_resultQueue.IsEmpty) return;
 
+            // IO 线程死亡告警（仅记录一次）
+            if (_ioThreadDied)
+            {
+                _ioThreadDied = false;
+                Debug.LogError("[AsyncPaddedStreamer] IO thread is dead. All subsequent IO requests will fail immediately.");
+            }
+
             _mainThreadSw.Start();
 
-            while (_resultQueue.TryDequeue(out IOResult res))
+            int processedCount = 0;
+            while ((_resultDrainLimitPerFrame <= 0 || processedCount < _resultDrainLimitPerFrame) && _resultQueue.TryDequeue(out IOResult res))
             {
                 if (_onDataReady != null)
                 {
@@ -248,6 +317,7 @@ namespace CK.DynamicAtlas.Runtime
                 }
 
                 _pendingCount--;
+                processedCount++;
             }
 
             _mainThreadSw.Stop();
@@ -262,7 +332,10 @@ namespace CK.DynamicAtlas.Runtime
                 _onBatchComplete = null;
                 callback.Invoke();
 
-                Debug.Log($"Batch Complete! Total Time: {LastBatchTotalTime:F2} ms, Main Thread Time: {LastBatchMainThreadTime:F2} ms");
+                if (_enableBatchLog)
+                {
+                    Debug.Log($"Batch Complete! Total Time: {LastBatchTotalTime:F2} ms, Main Thread Time: {LastBatchMainThreadTime:F2} ms");
+                }
             }
         }
     }

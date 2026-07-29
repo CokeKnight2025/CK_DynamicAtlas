@@ -43,16 +43,30 @@ namespace CK.DynamicAtlas.Runtime
         private IBinPacker _rectPacker;
         private IBinPacker _pendingRepackPacker;
 
-        // 核心改动：直接存储接口引用，消除闭包和中间态类
         private List<IPackRequest> _pendingRequests = new List<IPackRequest>();
+        private List<IPackRequest> _currentBatch;
         private int _atlasSize;
+        private AtlasPackingConfig _packingConfig;
+        private int _atlasBlockCount;
 
         public bool IsRepacking { get; private set; } = false;
 
-        public void Init(int atlasSize, int blockPadding)
+        public void Init(int atlasSize, AtlasPackingConfig packingConfig)
         {
             _atlasSize = atlasSize;
-            _rectPacker = CreateNewPackerInstance(_atlasSize);
+            _atlasBlockCount = atlasSize / 4;
+            _packingConfig = packingConfig;
+
+            // RectGrid 后端的 gridSize 必须与图集块数一致，否则分配坐标系与像素坐标系错位
+            if (packingConfig.backend == PackerBackend.RectGrid && packingConfig.gridSize != _atlasBlockCount)
+            {
+                Debug.LogError($"[AtlasPacker] Config mismatch: RectGrid backend requires gridSize == atlasSize/4. " +
+                    $"gridSize={packingConfig.gridSize}, atlasSize/4={_atlasBlockCount}. " +
+                    $"Allocation coordinates will be misaligned. Please fix DynamicAtlasConfig.");
+            }
+
+            _currentBatch = new List<IPackRequest>(packingConfig.initialPendingRequestCapacity);
+            _rectPacker = CreateNewPackerInstance();
             StartCoroutine(Co_ProcessPackBatch());
         }
 
@@ -72,8 +86,8 @@ namespace CK.DynamicAtlas.Runtime
                 }
 
                 int batchCount = _pendingRequests.Count;
-                var currentBatch = new List<IPackRequest>(batchCount);
-                for (int i = 0; i < batchCount; i++) currentBatch.Add(_pendingRequests[i]);
+                _currentBatch.Clear();
+                for (int i = 0; i < batchCount; i++) _currentBatch.Add(_pendingRequests[i]);
                 _pendingRequests.RemoveRange(0, batchCount);
 
                 NativeArray<int2> sizes = new NativeArray<int2>(batchCount, Allocator.TempJob);
@@ -82,20 +96,19 @@ namespace CK.DynamicAtlas.Runtime
 
                 for (int i = 0; i < batchCount; i++)
                 {
-                    sizes[i] = new int2(currentBatch[i].AllocW, currentBatch[i].AllocH);
+                    sizes[i] = new int2(_currentBatch[i].AllocW, _currentBatch[i].AllocH);
                 }
 
                 _rectPacker.AllocateBatch(sizes, outPositions, outAllocIds);
 
                 for (int i = 0; i < batchCount; i++)
                 {
-                    var req = currentBatch[i];
+                    var req = _currentBatch[i];
                     int2 pos = outPositions[i];
                     bool success = (pos.x != -1 && pos.y != -1);
 
                     try
                     {
-                        // 接口直接回调，状态由外部 Task 自己维护
                         req.OnPackCompleted(success, pos.x, pos.y, outAllocIds[i]);
                     }
                     catch (Exception ex)
@@ -126,7 +139,24 @@ namespace CK.DynamicAtlas.Runtime
         public float GetActualUsagePercentage() => _rectPacker?.IsCreated == true ? _rectPacker.GetActualUsagePercentage() : 0f;
         public float GetEstimatedUsage() => _rectPacker?.IsCreated == true ? _rectPacker.GetEstimatedUsage() : 0f;
         public void SetRepackState(bool state) => IsRepacking = state;
-        private IBinPacker CreateNewPackerInstance(int atlasSize) => new GuillotierePacker(atlasSize / 4, atlasSize / 4, Allocator.Persistent);
+
+        private IBinPacker CreateNewPackerInstance()
+        {
+            if (_packingConfig.backend == PackerBackend.Guillotiere)
+            {
+                var options = new GuillotierePacker.AllocatorOptions
+                {
+                    alignment = new int2(_packingConfig.allocationAlignmentX, _packingConfig.allocationAlignmentY),
+                    small_size_threshold = _packingConfig.smallSizeThreshold,
+                    large_size_threshold = _packingConfig.largeSizeThreshold
+                };
+                return new GuillotierePacker(_atlasBlockCount, _atlasBlockCount, Allocator.Persistent, options);
+            }
+            else
+            {
+                return new RectPacker(_packingConfig.gridSize, Allocator.Persistent, _packingConfig.bucketThresholds);
+            }
+        }
 
         // =========================================================================
         // [模块]: 两阶段提交事务 (Two-Phase Commit)
@@ -135,7 +165,7 @@ namespace CK.DynamicAtlas.Runtime
         public RepackPlan PrepareRepackPlan(List<RepackItemInfo> elements)
         {
             AbortRepack();
-            _pendingRepackPacker = CreateNewPackerInstance(_atlasSize);
+            _pendingRepackPacker = CreateNewPackerInstance();
             var plan = new RepackPlan(elements.Count);
 
             elements.Sort((a, b) => (b.AllocW * b.AllocH).CompareTo(a.AllocW * a.AllocH));

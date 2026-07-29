@@ -1,0 +1,26 @@
+{
+    "name": "DynamicAtlas.Tests.Runtime",
+    "rootNamespace": "CK.DynamicAtlas.Tests",
+    "references": [
+        "GUID:64fcaf7309e334c4084fcf4ad80127b8",
+        "GUID:7476c6bb5ae46f64689ee334bb81e9c9",
+        "GUID:e0cd26848372d4e5c891c569017e11f1",
+        "GUID:d8b63aba1907145bea998dd612889d6b",
+        "GUID:2665a8d13d1b3f18800f46e256720795",
+        "GUID:27619889b8ba8c24980f49ee34dbb44a",
+        "GUID:0acc5239413026641281f96242eb6f52"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

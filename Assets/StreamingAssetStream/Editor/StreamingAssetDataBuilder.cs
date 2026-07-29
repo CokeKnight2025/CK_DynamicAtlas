@@ -3,12 +3,13 @@ using System.IO;
 using UnityEditor;
 using UnityEngine;
 
-
-/// <summary>
-/// SASData 统一构建管线。所有流加载数据的生成必须从此接口“过一手”。
-/// </summary>
-public static class SASDataBuilder
+namespace CK.StreamingAssetStream.Editor
 {
+    /// <summary>
+    /// SASData 统一构建管线。所有流加载数据的生成必须从此接口“过一手”。
+    /// </summary>
+    public static class SASDataBuilder
+    {
     // 强制把所有流数据固定在一个统一的隔离文件夹中，方便管理和清理
     
 
@@ -81,10 +82,11 @@ public static class SASDataBuilder
         }
     }
 
-    private static string GetAssetPath(string fullPath)
-    {
-        int assetIndex = fullPath.IndexOf("Assets", System.StringComparison.OrdinalIgnoreCase);
-        return assetIndex >= 0 ? fullPath.Substring(assetIndex) : fullPath;
+        private static string GetAssetPath(string fullPath)
+        {
+            int assetIndex = fullPath.IndexOf("Assets", System.StringComparison.OrdinalIgnoreCase);
+            return assetIndex >= 0 ? fullPath.Substring(assetIndex) : fullPath;
+        }
     }
 }
 #endif

@@ -25,8 +25,8 @@ namespace CK.DynamicAtlas.Editor
         {
             var cfg = DynamicAtlasConfig.Default;
 
-            string sourceDir = cfg.atlasSourceDirectory;
-            string outputSubDir = cfg.compressionOutputDirectory;
+            string sourceDir = cfg.editorCompression.atlasSourceDirectory;
+            string outputSubDir = cfg.editorCompression.compressionOutputDirectory;
             string outputDir = Path.Combine(Application.streamingAssetsPath, outputSubDir);
 
             if (!Directory.Exists(outputDir)) Directory.CreateDirectory(outputDir);
@@ -46,7 +46,7 @@ namespace CK.DynamicAtlas.Editor
             {
                 if (HasTextures(subDir))
                 {
-                    ProcessSubFolder(subDir, outputDir, cfg.compressionMaxTextureSize);
+                    ProcessSubFolder(subDir, outputDir, cfg.editorCompression.compressionMaxTextureSize);
                     atlasNames.Add(subDir.Name);
                 }
             }
@@ -109,7 +109,7 @@ namespace CK.DynamicAtlas.Editor
 
                     if (paddedData != null && paddedData.Length > 0)
                     {
-                        if (cfg.useLZ4Compression)
+                        if (cfg.editorCompression.useLZ4Compression)
                         {
                             // 使用 K4os.Compression.LZ4 压缩 paddedData
                             int maxTargetSize = K4os.Compression.LZ4.LZ4Codec.MaximumOutputSize(paddedData.Length);
