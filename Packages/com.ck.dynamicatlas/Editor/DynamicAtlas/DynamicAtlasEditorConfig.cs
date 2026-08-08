@@ -18,6 +18,9 @@ namespace CK.DynamicAtlas.Editor
     {
         private const string DefaultAssetPath = "Assets/Editor/DynamicAtlasEditorConfig.asset";
 
+        /// <summary>用于自动定位 Sample 图集根目录的 marker 文件名（位于 Atlas 目录内）。</summary>
+        public const string AtlasFolderMarker = "Put_Your_Imgs_Here.txt";
+
         private static DynamicAtlasEditorConfig _default;
 
         /// <summary>Active editor config (asset if present, else defaults).</summary>
@@ -35,6 +38,18 @@ namespace CK.DynamicAtlas.Editor
 
         /// <summary>Re-load the config asset (call after creating/editing the asset).</summary>
         public static void Reload() => _default = null;
+
+        // ==========================================
+        // Build Preprocess
+        // ==========================================
+        [Header("Build Preprocess")]
+        [Tooltip("打包前是否自动重新压缩图集数据。默认关闭——不启用动态图集的工程不受干扰；" +
+                 "使用动态图集的工程打包时需开启。")]
+        public bool enableBuildPreprocess = false;
+
+        [Tooltip("源图根目录覆盖。留空 = 自动定位（优先 DynamicAtlasConfig.atlasSourceDirectory，" +
+                 "不存在则回退到已导入 Sample 的 Atlas 目录）；填写后强制使用该路径。")]
+        public string atlasSourceDirectoryOverride = "";
 
         // ==========================================
         // Compression

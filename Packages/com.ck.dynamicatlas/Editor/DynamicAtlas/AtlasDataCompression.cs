@@ -21,18 +21,51 @@ namespace CK.DynamicAtlas.Editor
         // --- 强制指定无 BOM 的 UTF-8 编码 ---
         private static readonly Encoding UTF8NoBOM = new UTF8Encoding(false);
 
+        /// <summary>
+        /// 解析源图根目录：优先 Editor 配置覆盖，其次 DynamicAtlasConfig，最后回退自动定位 Sample 图集。
+        /// 返回 null 表示找不到任何有效源目录。
+        /// </summary>
+        private static string ResolveSourceDir()
+        {
+            var ecfg = DynamicAtlasEditorConfig.Default;
+            if (!string.IsNullOrEmpty(ecfg.atlasSourceDirectoryOverride))
+                return ecfg.atlasSourceDirectoryOverride;
+
+            string configured = DynamicAtlasConfig.Default.atlasSourceDirectory;
+            if (!string.IsNullOrEmpty(configured) && Directory.Exists(configured))
+                return configured;
+
+            // 回退：自动定位已导入 Sample 的 Atlas 目录（按约定的 marker 文件识别）
+            string marker = DynamicAtlasEditorConfig.AtlasFolderMarker;
+            string[] guids = AssetDatabase.FindAssets(System.IO.Path.GetFileNameWithoutExtension(marker));
+            foreach (var guid in guids)
+            {
+                string markerPath = AssetDatabase.GUIDToAssetPath(guid);
+                if (markerPath.EndsWith("/" + marker, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    string atlasRoot = System.IO.Path.GetDirectoryName(markerPath).Replace("\\", "/");
+                    if (Directory.Exists(atlasRoot))
+                    {
+                        Debug.Log($"[AtlasDataCompression] 自动定位到 Sample 图集目录: {atlasRoot}");
+                        return atlasRoot;
+                    }
+                }
+            }
+            return configured; // 让上层统一报“找不到”
+        }
+
         [MenuItem("Tools/CK/DynamicAtlas/Compress Atlas Data (Fast GPU)")]
         public static void Execute()
         {
             var cfg = DynamicAtlasConfig.Default;
 
-            string sourceDir = cfg.atlasSourceDirectory;
+            string sourceDir = ResolveSourceDir();
             string outputSubDir = cfg.compressionOutputDirectory;
             string outputDir = Path.Combine(Application.streamingAssetsPath, outputSubDir);
 
             if (!Directory.Exists(outputDir)) Directory.CreateDirectory(outputDir);
 
-            if (!Directory.Exists(sourceDir))
+            if (string.IsNullOrEmpty(sourceDir) || !Directory.Exists(sourceDir))
             {
                 Debug.LogError(LocalizationText.Instance.GetFormat(LogKeys.TargetFolderNotFound, sourceDir));
                 return;

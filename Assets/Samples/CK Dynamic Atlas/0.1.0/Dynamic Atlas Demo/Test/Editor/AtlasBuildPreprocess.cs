@@ -23,6 +23,11 @@ public class AtlasPreBuildProcess : IPreprocessBuildWithReport, IPostprocessBuil
     /// </summary>
     public void OnPreprocessBuild(BuildReport report)
     {
+        // 构建预处理默认关闭：不使用动态图集的工程打包时完全无感。
+        // 需要时请在 DynamicAtlasEditorConfig 中开启 enableBuildPreprocess。
+        if (!CK.DynamicAtlas.Editor.DynamicAtlasEditorConfig.Default.enableBuildPreprocess)
+            return;
+
         Debug.Log("[AtlasPreBuildProcess] 1. 开始自动生成压缩图集数据及总表...");
 
         // 强制重新生成所有数据（包括 AtlasManifest.txt 和 Atlas/*.sasdata）
@@ -30,7 +35,9 @@ public class AtlasPreBuildProcess : IPreprocessBuildWithReport, IPostprocessBuil
 
         if (!Directory.Exists(AtlasPath))
         {
-            Debug.LogWarning("[AtlasPreBuildProcess] 未发现 Atlas 目录，跳过后续处理。");
+            // 源缺失时不中断打包，仅警告，避免打出"悄悄为空"的包
+            Debug.LogWarning("[AtlasPreBuildProcess] 未发现 Atlas 数据目录（源图缺失或压缩未执行），已跳过图集数据注入。" +
+                             "如需打包动态图集，请确认源图路径并开启构建预处理。");
             return;
         }
 

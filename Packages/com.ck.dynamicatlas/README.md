@@ -53,12 +53,24 @@ public class Demo : MonoBehaviour
 }
 ```
 
+## 打包（Player 构建）
+
+图集数据需在打包前注入 `StreamingAssets`。本包通过 `AtlasPreBuildProcess` 在构建时自动处理，但**默认关闭**，以免干扰不使用动态图集的工程：
+
+1. 创建 `DynamicAtlasEditorConfig`（`Assets/Create/CK/DynamicAtlas/Editor Config`，建议放 `Assets/Editor/`）。
+2. 勾选 **`enableBuildPreprocess`**。
+3. 正常打包即可——构建时会自动压缩图集并注入。
+
+**源图路径**：默认自动定位（优先 `DynamicAtlasConfig.atlasSourceDirectory`，不存在则回退到已导入 Sample 的 `Atlas` 目录）。也可用 `DynamicAtlasEditorConfig.atlasSourceDirectoryOverride` 显式指定。源目录缺失时构建不会中断，只会警告并跳过图集注入。
+
+> 不开启 `enableBuildPreprocess` 时，构建完全不触碰图集数据，等同于本包不存在。
+
 ## 配置
 
 | 配置 | 类型 | 作用域 | 说明 |
 |------|------|--------|------|
 | `DynamicAtlasConfig` | ScriptableObject | 运行时 | 图集尺寸、水位、批处理、常驻阈值、IO 缓冲、平台纹理格式等 |
-| `DynamicAtlasEditorConfig` | ScriptableObject | 编辑器 | 压缩 Padding、总表文件名、Demo 导入/打包参数 |
+| `DynamicAtlasEditorConfig` | ScriptableObject | 编辑器 | 构建预处理开关、源图路径覆盖、压缩 Padding、总表文件名、Demo 导入/打包参数 |
 | `DynamicAtlasDemoConfig` | ScriptableObject | Demo | SampleScene 测试参数（池大小、随机种子、加载数量等） |
 
 所有配置默认值即原始硬编码值，不创建资源时行为与旧版一致。
