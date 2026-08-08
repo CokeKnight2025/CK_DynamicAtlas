@@ -2,7 +2,9 @@
     "name": "CK.DynamicAtlas.Editor",
     "rootNamespace": "CK.DynamicAtlas.Editor",
     "references": [
-        "GUID:64fcaf7309e334c4084fcf4ad80127b8"
+        "GUID:64fcaf7309e334c4084fcf4ad80127b8",
+        "GUID:f5db85c81ed04313a6b0ff2b53c7967d",
+        "GUID:b6bcb7d67411a24479aa4798160f8d46"
     ],
     "includePlatforms": [
         "Editor"

@@ -118,6 +118,7 @@ public class AtlasManagerTest : MonoBehaviour
 
     private void Start()
     {
+        Instance = this;
         _atlasManager = GetComponent<AtlasManager>();
         if (_atlasManager == null)
         {
@@ -415,6 +416,56 @@ public class AtlasManagerTest : MonoBehaviour
         Debug.Log($"\n--- [Test 9] 异步重排边界工况测试：重排期间的突发干扰 | Mode: {CurrentMode} ---");
         if (CurrentMode != AtlasTestMode.Dynamic) return;
         StartCoroutine(AsyncRepackEdgeCaseRoutine());
+    }
+
+    // ==========================================
+    // 程序化入口（供 REST/MCP 自动化与人工菜单共用；UI 按钮仍走原方法）
+    // ==========================================
+
+    /// <summary>当前场景中的 Demo 实例（Start 时登记）。</summary>
+    public static AtlasManagerTest Instance { get; private set; }
+
+    /// <summary>可按名字触发的 Demo 测试名（大小写不敏感，不含 "Test" 前缀也可）。</summary>
+    public static readonly string[] AvailableTests =
+    {
+        "SpaceLocality", "LifecycleFragmentation", "BaselinePrewarm",
+        "Random80Global", "Extreme4PerAtlas", "ScrollMagnified50",
+        "AsyncRepack", "AsyncRepackEdgeCase"
+    };
+
+    /// <summary>
+    /// 按名字触发一个 Demo 测试。返回是否成功找到并触发。
+    /// 需在 Play 模式且场景中存在 AtlasManagerTest。
+    /// </summary>
+    public static bool RunTest(string testName)
+    {
+        var inst = Instance != null ? Instance : FindObjectOfType<AtlasManagerTest>();
+        if (inst == null)
+        {
+            Debug.LogError("[AtlasManagerTest] 场景中未找到 AtlasManagerTest 实例（需在 Demo 场景并处于 Play 模式）。");
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(testName))
+        {
+            Debug.LogError("[AtlasManagerTest] 测试名不能为空。可用: " + string.Join(", ", AvailableTests));
+            return false;
+        }
+
+        string normalized = testName.Trim();
+        if (!normalized.StartsWith("Test", System.StringComparison.OrdinalIgnoreCase))
+            normalized = "Test" + normalized;
+
+        var method = typeof(AtlasManagerTest).GetMethod(normalized,
+            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+        if (method == null || method.GetParameters().Length != 0)
+        {
+            Debug.LogError($"[AtlasManagerTest] 未找到测试: {testName}。可用: {string.Join(", ", AvailableTests)}");
+            return false;
+        }
+
+        Debug.Log($"[AtlasManagerTest] 程序化触发测试: {normalized}");
+        method.Invoke(inst, null);
+        return true;
     }
 
     private IEnumerator AsyncRepackEdgeCaseRoutine()

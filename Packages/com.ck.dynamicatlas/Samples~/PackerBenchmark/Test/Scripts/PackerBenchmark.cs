@@ -74,6 +74,7 @@ public class PackerBenchmark : MonoBehaviour
 
     private void OnEnable()
     {
+        Instance = this;
         bgTexture = new Texture2D(1, 1);
         bgTexture.SetPixel(0, 0, new Color(0.05f, 0.05f, 0.05f, 0.95f));
         bgTexture.Apply();
@@ -144,6 +145,31 @@ public class PackerBenchmark : MonoBehaviour
         if (totalMs > 0 && totalMs < 1.0)
             return $"{(totalMs * 1000.0):F2} μs";
         return $"{totalMs:F2} ms";
+    }
+
+    /// <summary>
+    /// 程序化入口：触发全套基准测试（供 REST/MCP 自动化与菜单调用；OnGUI 按钮仍走原逻辑）。
+    /// 当前场景中的 PackerBenchmark 实例（OnEnable 时登记）。
+    /// </summary>
+    public static PackerBenchmark Instance { get; private set; }
+
+    /// <summary>触发全套基准测试。返回是否成功启动（正在运行或实例缺失时返回 false）。</summary>
+    public static bool StartAllBenchmarks()
+    {
+        var inst = Instance != null ? Instance : FindObjectOfType<PackerBenchmark>();
+        if (inst == null)
+        {
+            Debug.LogError("[PackerBenchmark] 场景中未找到 PackerBenchmark 实例（需在 Benchmark 场景并处于 Play 模式）。");
+            return false;
+        }
+        if (inst.isTesting)
+        {
+            Debug.LogWarning("[PackerBenchmark] 基准测试正在运行中。");
+            return false;
+        }
+        Debug.Log("[PackerBenchmark] 程序化触发全套基准测试。");
+        inst.StartCoroutine(inst.RunAllBenchmarks());
+        return true;
     }
 
     private IEnumerator RunAllBenchmarks()
