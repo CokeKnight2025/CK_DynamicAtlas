@@ -18,6 +18,13 @@ public enum AtlasTestMode
 
 public class AtlasManagerTest : MonoBehaviour
 {
+    [Header("Demo Config")]
+    [Tooltip("可选：Demo 参数配置。留空则使用代码默认值（与原硬编码一致）。")]
+    public DynamicAtlasDemoConfig demoConfig;
+
+    private DynamicAtlasDemoConfig Cfg => _cfg != null ? _cfg : (_cfg = demoConfig != null ? demoConfig : ScriptableObject.CreateInstance<DynamicAtlasDemoConfig>());
+    private DynamicAtlasDemoConfig _cfg;
+
     // ==========================================
     // 抽象策略层 (Strategy Pattern)
     // ==========================================
@@ -142,6 +149,7 @@ public class AtlasManagerTest : MonoBehaviour
         EnsureCanvas();
         Transform container = CreateContainer();
 
+        IMAGE_POOL_SIZE = Cfg.imagePoolSize;
         for (int i = 0; i < IMAGE_POOL_SIZE; i++)
         {
             GameObject go = new GameObject($"Image_{i}");
@@ -152,7 +160,7 @@ public class AtlasManagerTest : MonoBehaviour
             go = new GameObject($"ImageName_{i}");
             go.transform.SetParent(container, false);
             Text txt = go.AddComponent<Text>();
-            txt.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            txt.font = Resources.GetBuiltinResource<Font>(Cfg.defaultFontName);
             txt.fontSize = 14;
             txt.alignment = TextAnchor.UpperCenter;
             txt.color = Color.black;
@@ -219,7 +227,7 @@ public class AtlasManagerTest : MonoBehaviour
     {
         StopScrollingTest();
         Debug.Log($"\n--- [Test 1] 空间局部性测试：重度系统界面打开 | Mode: {CurrentMode} ---");
-        var selectedSprites = _allSprites.Where(s => s.atlas == _allAtlases[0] || s.atlas == _allAtlases[1]).OrderBy(_ => rng.Next()).Take(80).ToList();
+        var selectedSprites = _allSprites.Where(s => s.atlas == _allAtlases[0] || s.atlas == _allAtlases[1]).OrderBy(_ => rng.Next()).Take(Cfg.spaceLocalityCount).ToList();
         RunBatch(selectedSprites, 0, "SpaceLocalityTest");
     }
 
@@ -232,9 +240,9 @@ public class AtlasManagerTest : MonoBehaviour
 
     private IEnumerator LifecycleRoutine()
     {
-        var spritesA = _allSprites.Where(s => s.atlas == _allAtlases[rng.Next(_allAtlases.Count)]).OrderBy(_ => rng.Next()).Take(50).ToList();
+        var spritesA = _allSprites.Where(s => s.atlas == _allAtlases[rng.Next(_allAtlases.Count)]).OrderBy(_ => rng.Next()).Take(Cfg.lifecycleCount).ToList();
         RunBatch(spritesA, 0, "Lifecycle_StepA_Load");
-        yield return new WaitForSeconds(2.0f);
+        yield return new WaitForSeconds(Cfg.lifecycleInterval);
 
         var spritesB = _allSprites.Where(s => s.atlas == _allAtlases[rng.Next(_allAtlases.Count)]).OrderBy(_ => rng.Next()).Take(50).ToList();
         RunBatch(spritesB, 0, "Lifecycle_StepC_Replace");
@@ -284,7 +292,7 @@ public class AtlasManagerTest : MonoBehaviour
                 _isScrollingTestRunning = false;
                 break;
             }
-            yield return new WaitForSeconds(0.2f);
+            yield return new WaitForSeconds(Cfg.scrollInterval);
         }
         Debug.Log($"\n--- [Test 2] 滚动测试结束 | 共 {count * 5} 张图片 ---");
     }
@@ -301,7 +309,7 @@ public class AtlasManagerTest : MonoBehaviour
     {
         StopScrollingTest();
         Debug.Log($"\n--- [新增] 极限工况：每个图集随机获取4张图片 | Mode: {CurrentMode} ---");
-        var batch = _allSprites.GroupBy(s => s.atlas).SelectMany(g => g.OrderBy(_ => rng.Next()).Take(4)).OrderBy(_ => rng.Next()).ToList();
+        var batch = _allSprites.GroupBy(s => s.atlas).SelectMany(g => g.OrderBy(_ => rng.Next()).Take(Cfg.extremePerAtlasCount)).OrderBy(_ => rng.Next()).ToList();
         RunBatch(batch, 0, "Extreme4PerAtlas");
     }
 
@@ -309,7 +317,7 @@ public class AtlasManagerTest : MonoBehaviour
     {
         StopScrollingTest();
         Debug.Log($"\n--- [新增] 滚动放大版：一次性随机获取50张全局图片 | Mode: {CurrentMode} ---");
-        var batch = _allSprites.OrderBy(_ => rng.Next()).Take(50).ToList();
+        var batch = _allSprites.OrderBy(_ => rng.Next()).Take(Cfg.scrollMagnifiedCount).ToList();
         RunBatch(batch, 0, "ScrollMagnified50");
     }
 
@@ -608,7 +616,7 @@ public class AtlasManagerTest : MonoBehaviour
 
     private void SetRandom()
     {
-        rng = new System.Random(19921001);
+        rng = new System.Random(Cfg.randomSeed);
     }
 
     private Text CreateTextLabel(Transform parent, string text)
