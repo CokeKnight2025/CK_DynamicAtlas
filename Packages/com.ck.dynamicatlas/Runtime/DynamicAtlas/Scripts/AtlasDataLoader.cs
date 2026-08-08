@@ -1,4 +1,3 @@
-using CK.DynamicAtlas.Runtime.Streaming;
 using CK.Helper;
 using CK.SAS;
 using System;

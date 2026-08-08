@@ -97,16 +97,6 @@ namespace CK.DynamicAtlas.Runtime
         public int[] packerBuckets = { 8, 16, 24, 32, 48, 64, 96, 128, 256, 512, 1024 };
 
         // ==========================================
-        // Texture Pool
-        // ==========================================
-        [Header("Texture Pool")]
-        [Tooltip("池化容器尺寸数组（必须是 2 的幂次方）")]
-        public int[] poolSizes = { 64, 128, 256, 512 };
-
-        [Tooltip("每个尺寸预分配数量，与 poolSizes 一一对应")]
-        public int[] poolCounts = { 30, 20, 10, 5 };
-
-        // ==========================================
         // Streaming / Path
         // ==========================================
         [Header("Streaming")]

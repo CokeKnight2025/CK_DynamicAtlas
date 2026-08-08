@@ -115,8 +115,6 @@ namespace CK.DynamicAtlas.Runtime
             list.Add((LogKeys.SpriteNotInAtlas, "Sprite {0} not found in atlas {1}", "图集 {1} 中找不到精灵 {0}"));
             list.Add((LogKeys.LoaderCallbackError, "Error in AtlasDataLoader callback: {0}", "AtlasDataLoader 回调出错: {0}"));
             list.Add((LogKeys.AtlasFilesNotFound, "Atlas files not found: {0}", "找不到图集文件: {0}"));
-            list.Add((LogKeys.PoolExhausted, "[FixedTexturePool] Pool exhausted for size {0}, creating temp texture.", "[FixedTexturePool] 尺寸 {0} 的池子已耗尽，创建临时纹理。"));
-            list.Add((LogKeys.PoolSizeTooLarge, "[FixedTexturePool] Requested size {0} is too large for the pool!", "[FixedTexturePool] 请求的尺寸 {0} 超出池子上限！"));
             list.Add((LogKeys.IOError, "IO Error: {0}", "IO 错误: {0}"));
 
             // AtlasDataCompression (Editor)
@@ -164,8 +162,6 @@ namespace CK.DynamicAtlas.Runtime
         public const string SpriteNotInAtlas = "Log_SpriteNotInAtlas";
         public const string LoaderCallbackError = "Log_LoaderCallbackError";
         public const string AtlasFilesNotFound = "Log_AtlasFilesNotFound";
-        public const string PoolExhausted = "Log_PoolExhausted";
-        public const string PoolSizeTooLarge = "Log_PoolSizeTooLarge";
         public const string IOError = "Log_IOError";
 
         // AtlasDataCompression (Editor)

@@ -22,6 +22,12 @@ Initial open-source UPM release.
 - Removed an unconditional `using UnityEditor;` from the runtime `StreamingAssetStream` assembly that could break player builds.
 - Renamed `TriditionalAtlasManager.cs` to `TraditionalAtlasManager.cs` (typo).
 
+### Removed
+- Removed the unused `FixedTexturePool` class and its dead config fields `poolSizes` / `poolCounts`
+  (and the related `PoolExhausted` / `PoolSizeTooLarge` log keys). The runtime uses the internal
+  per-size container pools in `AtlasDataLoader`, so these were never referenced.
+
 ### Notes
 - Core packing / streaming / repacking algorithms are unchanged.
-- `FixedTexturePool` and the `packerGridSize` / `packerBuckets` / `poolSizes` / `poolCounts` config fields are currently unused (reserved for future use).
+- The `packerGridSize` / `packerBuckets` config fields are reserved for a future `RectPacker`-based path
+  (the runtime currently uses `GuillotierePacker`).
