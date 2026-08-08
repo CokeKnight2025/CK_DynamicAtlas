@@ -1,0 +1,883 @@
+using CK.DynamicAtlas.Runtime;
+using CK.Helper;
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace CK.DynamicAtlas.Demo
+{
+public enum AtlasTestMode
+{
+    Dynamic,     // 使用动态图集 AtlasManager
+    Traditional  // 使用原生对比的 TraditionalAtlasManager
+}
+
+public class AtlasManagerTest : MonoBehaviour
+{
+    [Header("Demo Config")]
+    [Tooltip("可选：Demo 参数配置。留空则使用代码默认值（与原硬编码一致）。")]
+    public DynamicAtlasDemoConfig demoConfig;
+
+    private DynamicAtlasDemoConfig Cfg => _cfg != null ? _cfg : (_cfg = demoConfig != null ? demoConfig : ScriptableObject.CreateInstance<DynamicAtlasDemoConfig>());
+    private DynamicAtlasDemoConfig _cfg;
+
+    // ==========================================
+    // 抽象策略层 (Strategy Pattern)
+    // ==========================================
+    private interface IAtlasStrategy
+    {
+        void LoadSprite(string atlasName, string spriteName, Image image, Action onComplete);
+        void ReleaseSprite(string atlasName, string spriteName, Image image);
+        void FreeAll();
+        void RepackImmediate();
+    }
+
+    private class DynamicStrategy : IAtlasStrategy
+    {
+        private readonly AtlasManager _manager;
+        private readonly SpriteHandler _handler;
+
+        public DynamicStrategy(AtlasManager manager, SpriteHandler handler)
+        {
+            _manager = manager;
+            _handler = handler;
+        }
+
+        public void LoadSprite(string atlasName, string spriteName, Image image, Action onComplete)
+            => _handler.LoadSprite(atlasName, spriteName, image, onComplete);
+
+        public void ReleaseSprite(string atlasName, string spriteName, Image image)
+            => _handler.ReleaseSprite(atlasName, spriteName, image);
+
+        public void FreeAll()
+        {
+            _handler.FreeAll();
+            _manager.FreeAll();
+        }
+
+        public void RepackImmediate() => _manager.RepackImmediate();
+    }
+
+    private class TraditionalStrategy : IAtlasStrategy
+    {
+        public void LoadSprite(string atlasName, string spriteName, Image image, Action onComplete)
+            => TraditionalAtlasManager.Instance.LoadSprite(atlasName, spriteName, image, onComplete);
+
+        public void ReleaseSprite(string atlasName, string spriteName, Image image)
+        {
+            if (image != null) image.sprite = null;
+        }
+
+        public void FreeAll() => TraditionalAtlasManager.Instance.FreeAll();
+
+        public void RepackImmediate()
+            => Debug.Log("[AtlasTest] 传统图集模式不支持/不需要强制重排操作。");
+    }
+
+    // ==========================================
+    // 模式控制开关与策略路由
+    // ==========================================
+    [Header("Testing Mode")]
+    public AtlasTestMode CurrentMode = AtlasTestMode.Dynamic;
+
+    private AtlasManager _atlasManager;
+    private IAtlasStrategy _dynamicStrategy;
+    private IAtlasStrategy _traditionalStrategy;
+
+    private IAtlasStrategy ActiveStrategy => CurrentMode == AtlasTestMode.Dynamic ? _dynamicStrategy : _traditionalStrategy;
+
+    // ==========================================
+    // 基础属性
+    // ==========================================
+    private int IMAGE_POOL_SIZE = 220;
+    private Canvas _canvas;
+    private List<(string atlas, string sprite)> _allSprites = new List<(string, string)>();
+    private List<string> _allAtlases = new List<string>();
+    private List<Image> _imagePool = new List<Image>();
+    private List<Text> _imageNamePool = new List<Text>();
+
+    private HashSet<string> _simulatedCache = new HashSet<string>();
+    private readonly object _statsLock = new object();
+    private System.Random rng;
+
+    private bool _isScrollingTestRunning = false;
+    private Text _modeDisplayText;
+    private Text _watermarkDisplayText;
+    private RectTransform _watermarkBarRect;
+    private RectTransform _estimatedUsageFillRect;
+    private RectTransform _actualUsageFillRect;
+    private RectTransform _highWatermarkLineRect;
+    private RectTransform _lowWatermarkLineRect;
+
+    private float originHighWatermark;
+    private float originLowWatermark;
+
+    private void Start()
+    {
+        _atlasManager = GetComponent<AtlasManager>();
+        if (_atlasManager == null)
+        {
+            _atlasManager = gameObject.AddComponent<AtlasManager>();
+        }
+
+        _atlasManager.Init(DynamicAtlasConfig.Default);
+
+        var spriteHandler = new SpriteHandler(_atlasManager);
+
+        _dynamicStrategy = new DynamicStrategy(_atlasManager, spriteHandler);
+        _traditionalStrategy = new TraditionalStrategy();
+
+        Initialize();
+        CreateDebugUI();
+        RefreshWatermarkUI();
+    }
+
+    private void Update()
+    {
+        RefreshWatermarkUI();
+    }
+
+    private void Initialize()
+    {
+        SetRandom();
+        LoadAllAtlasData();
+
+        EnsureCanvas();
+        Transform container = CreateContainer();
+
+        IMAGE_POOL_SIZE = Cfg.imagePoolSize;
+        for (int i = 0; i < IMAGE_POOL_SIZE; i++)
+        {
+            GameObject go = new GameObject($"Image_{i}");
+            go.transform.SetParent(container, false);
+            Image img = go.AddComponent<Image>();
+            _imagePool.Add(img);
+
+            go = new GameObject($"ImageName_{i}");
+            go.transform.SetParent(container, false);
+            Text txt = go.AddComponent<Text>();
+            txt.font = Resources.GetBuiltinResource<Font>(Cfg.defaultFontName);
+            txt.fontSize = 14;
+            txt.alignment = TextAnchor.UpperCenter;
+            txt.color = Color.black;
+            _imageNamePool.Add(txt);
+        }
+
+        originHighWatermark = _atlasManager.HighWatermark;
+        originLowWatermark = _atlasManager.LowWatermark;
+    }
+
+    private void LoadAllAtlasData()
+    {
+        _allSprites.Clear();
+        _allAtlases.Clear();
+        string manifestFileName = "AtlasManifest.txt";
+
+        try
+        {
+            string[] atlasNames = StreamingAssetFile.ReadAllLines(manifestFileName);
+            if (atlasNames == null || atlasNames.Length == 0) return;
+
+            _allAtlases.AddRange(atlasNames);
+
+            foreach (string atlasName in atlasNames)
+            {
+                if (string.IsNullOrWhiteSpace(atlasName)) continue;
+                string configFilePath = $"Atlas/{atlasName}.txt";
+
+                try
+                {
+                    string[] lines = StreamingAssetFile.ReadAllLines(configFilePath);
+                    if (lines == null) continue;
+
+                    foreach (string line in lines)
+                    {
+                        if (string.IsNullOrWhiteSpace(line)) continue;
+                        string[] parts = line.Split(',');
+                        if (parts.Length > 0 && !string.IsNullOrEmpty(parts[0]))
+                        {
+                            _allSprites.Add((atlasName, parts[0]));
+                        }
+                    }
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning($"Error parsing atlas config {configFilePath}: {e}");
+                }
+            }
+            IMAGE_POOL_SIZE = _allAtlases.Count * 4;
+        }
+        catch (Exception e)
+        {
+            Debug.LogError($"Failed to load AtlasManifest: {e}");
+        }
+
+        Debug.Log($"[Atlas] 运行时索引构建完成，共载入 {_allSprites.Count} 个 Sprite。");
+    }
+
+    // ==========================================
+    // 核心测试用例
+    // ==========================================
+
+    public void TestSpaceLocality()
+    {
+        StopScrollingTest();
+        Debug.Log($"\n--- [Test 1] 空间局部性测试：重度系统界面打开 | Mode: {CurrentMode} ---");
+        var selectedSprites = _allSprites.Where(s => s.atlas == _allAtlases[0] || s.atlas == _allAtlases[1]).OrderBy(_ => rng.Next()).Take(Cfg.spaceLocalityCount).ToList();
+        RunBatch(selectedSprites, 0, "SpaceLocalityTest");
+    }
+
+    public void TestLifecycleFragmentation()
+    {
+        StopScrollingTest();
+        Debug.Log($"\n--- [Test 3] 碎片与生命周期测试：界面切换复用 | Mode: {CurrentMode} ---");
+        StartCoroutine(LifecycleRoutine());
+    }
+
+    private IEnumerator LifecycleRoutine()
+    {
+        var spritesA = _allSprites.Where(s => s.atlas == _allAtlases[rng.Next(_allAtlases.Count)]).OrderBy(_ => rng.Next()).Take(Cfg.lifecycleCount).ToList();
+        RunBatch(spritesA, 0, "Lifecycle_StepA_Load");
+        yield return new WaitForSeconds(Cfg.lifecycleInterval);
+
+        var spritesB = _allSprites.Where(s => s.atlas == _allAtlases[rng.Next(_allAtlases.Count)]).OrderBy(_ => rng.Next()).Take(50).ToList();
+        RunBatch(spritesB, 0, "Lifecycle_StepC_Replace");
+    }
+
+    public void TestBaselinePrewarm()
+    {
+        StopScrollingTest();
+        Debug.Log($"\n--- [Test 4] Baseline 测试：冷启动常驻预热 | Mode: {CurrentMode} ---");
+        var baselineSprites = _allSprites.Where(s => s.atlas == _allAtlases[0] || s.atlas == _allAtlases[1] || s.atlas == _allAtlases[2]).Take(IMAGE_POOL_SIZE).ToList();
+        _simulatedCache.Clear();
+        RunBatch(baselineSprites, 0, "BaselinePrewarm");
+    }
+
+    public void ToggleScrollingTest()
+    {
+        if (_isScrollingTestRunning)
+        {
+            StopScrollingTest();
+        }
+        else
+        {
+            _isScrollingTestRunning = true;
+            Debug.Log($"\n--- [Test 2] 时间局部性测试：长列表平滑滚动 | Mode: {CurrentMode} ---");
+            StartCoroutine(ScrollingRoutine());
+        }
+    }
+
+    private void StopScrollingTest()
+    {
+        _isScrollingTestRunning = false;
+        StopAllCoroutines();
+    }
+
+    private IEnumerator ScrollingRoutine()
+    {
+        int poolIndex = 0;
+        int count = 0;
+        while (_isScrollingTestRunning)
+        {
+            var batch = _allSprites.OrderBy(_ => rng.Next()).Take(5).ToList();
+            RunBatch(batch, poolIndex, "Scrolling_Tick");
+            poolIndex = (poolIndex + 5) % IMAGE_POOL_SIZE;
+            count++;
+            if (count == 100)
+            {
+                _isScrollingTestRunning = false;
+                break;
+            }
+            yield return new WaitForSeconds(Cfg.scrollInterval);
+        }
+        Debug.Log($"\n--- [Test 2] 滚动测试结束 | 共 {count * 5} 张图片 ---");
+    }
+
+    public void TestRandom80Global()
+    {
+        StopScrollingTest();
+        Debug.Log($"\n--- [新增] 全局随机获取80张图片 | Mode: {CurrentMode} ---");
+        var batch = _allSprites.OrderBy(_ => rng.Next()).Take(Mathf.Min(80, _allSprites.Count)).ToList();
+        RunBatch(batch, 0, "Random80Global");
+    }
+
+    public void TestExtreme4PerAtlas()
+    {
+        StopScrollingTest();
+        Debug.Log($"\n--- [新增] 极限工况：每个图集随机获取4张图片 | Mode: {CurrentMode} ---");
+        var batch = _allSprites.GroupBy(s => s.atlas).SelectMany(g => g.OrderBy(_ => rng.Next()).Take(Cfg.extremePerAtlasCount)).OrderBy(_ => rng.Next()).ToList();
+        RunBatch(batch, 0, "Extreme4PerAtlas");
+    }
+
+    public void TestScrollMagnified50()
+    {
+        StopScrollingTest();
+        Debug.Log($"\n--- [新增] 滚动放大版：一次性随机获取50张全局图片 | Mode: {CurrentMode} ---");
+        var batch = _allSprites.OrderBy(_ => rng.Next()).Take(Cfg.scrollMagnifiedCount).ToList();
+        RunBatch(batch, 0, "ScrollMagnified50");
+    }
+
+    // ==========================================
+    // 双缓冲异步重排测试用例 (Async Repack & Edge Cases)
+    // ==========================================
+
+    public void TestAsyncRepack()
+    {
+        StopScrollingTest();
+        Debug.Log($"\n--- [Test 8] 双缓冲异步重排测试：高低水位线机制 | Mode: {CurrentMode} ---");
+        if (CurrentMode != AtlasTestMode.Dynamic)
+        {
+            Debug.LogWarning("Traditional 模式不支持动态重排测试！");
+            return;
+        }
+        StartCoroutine(AsyncRepackRoutine());
+    }
+
+    private IEnumerator AsyncRepackRoutine()
+    {
+        // 调低绝对水位线，防止 150 张小图面积达不到 5% 的情况
+        _atlasManager.HighWatermark = 0.02f;
+        _atlasManager.LowWatermark = 0.005f;
+
+        Debug.Log($"[AsyncRepack] 临时水位线配置 -> High: {_atlasManager.HighWatermark:P1}, Low: {_atlasManager.LowWatermark:P1}");
+
+        Debug.Log("[AsyncRepack] Phase 1: 开始加载图片，尝试突破高水位线...");
+        int loadCount = Mathf.Min(150, _allSprites.Count);
+        var batchToLoad = _allSprites.OrderBy(_ => rng.Next()).Take(loadCount).ToList();
+
+        var keepBatch = batchToLoad.Take(30).ToList();
+        var removeBatch = batchToLoad.Skip(30).ToList();
+
+        RunBatch(batchToLoad, 0, "AsyncRepack_Phase1");
+
+        // 动态等待 IO 完成且高水位被成功触发
+        float timeout = 0f;
+        while (!_atlasManager.HasHitHighWatermark && timeout < 5f)
+        {
+            yield return null;
+            timeout += Time.deltaTime;
+        }
+        yield return new WaitForSeconds(0.5f); // 额外等待装配稳定
+
+        if (!_atlasManager.HasHitHighWatermark)
+        {
+            Debug.LogError("[AsyncRepack] 严重警告：加载 150 张图后仍未达到 2% 高水位，测试无法进行！");
+            yield break;
+        }
+
+        Debug.Log($"[AsyncRepack] Phase 2: 集中卸载 {removeBatch.Count} 张图片，准备触发异步重排...");
+        for (int i = 0; i < removeBatch.Count; i++)
+        {
+            var item = removeBatch[i];
+            int imgIndex = (30 + i) % IMAGE_POOL_SIZE;
+            var img = _imagePool[imgIndex];
+
+            ActiveStrategy.ReleaseSprite(item.atlas, item.sprite, img);
+            img.sprite = null;
+            _imageNamePool[imgIndex].text = "Released";
+            _simulatedCache.Remove($"{item.atlas}_{item.sprite}");
+        }
+
+        // 动态等待重排状态触发，给底层 Monitor 充分的调度时间
+        Debug.Log("[AsyncRepack] Phase 3: 等待系统执行后台拷贝与 Swap... (观察前30张图是否闪烁)");
+        timeout = 0f;
+        while (!_atlasManager.IsRepacking && timeout < 3f)
+        {
+            yield return null;
+            timeout += Time.deltaTime;
+        }
+
+        if (_atlasManager.IsRepacking)
+        {
+            Debug.Log("[AsyncRepack] 成功触发重排，正在执行分帧提交...");
+            yield return new WaitWhile(() => _atlasManager.IsRepacking);
+            Debug.Log("[AsyncRepack] 分帧重排执行完毕！");
+        }
+        else
+        {
+            Debug.LogWarning("[AsyncRepack] 警告：未能触发重排，大概率被残余的 IO 阻塞。");
+        }
+
+        // 还原配置
+        yield return new WaitForSeconds(1.0f);
+        _atlasManager.HighWatermark = originHighWatermark;
+        _atlasManager.LowWatermark = originLowWatermark;
+        Debug.Log("[AsyncRepack] 测试完成，水位线配置已还原。");
+    }
+
+    public void TestAsyncRepackEdgeCase()
+    {
+        StopScrollingTest();
+        Debug.Log($"\n--- [Test 9] 异步重排边界工况测试：重排期间的突发干扰 | Mode: {CurrentMode} ---");
+        if (CurrentMode != AtlasTestMode.Dynamic) return;
+        StartCoroutine(AsyncRepackEdgeCaseRoutine());
+    }
+
+    private IEnumerator AsyncRepackEdgeCaseRoutine()
+    {
+        _atlasManager.HighWatermark = 0.02f;
+        _atlasManager.LowWatermark = 0.005f;
+
+        Debug.Log("[EdgeCase] Phase 1: 加载 100 张图片...");
+        int loadCount = Mathf.Min(100, _allSprites.Count);
+        var batchToLoad = _allSprites.OrderBy(_ => rng.Next()).Take(loadCount).ToList();
+        RunBatch(batchToLoad, 0, "EdgeCase_Load_1");
+
+        // 动态等待高水位突破
+        yield return new WaitUntil(() => _atlasManager.HasHitHighWatermark);
+        yield return new WaitForSeconds(0.5f);
+
+        Debug.Log("[EdgeCase] Phase 2: 瞬间卸载 80 张图片触发重排，并在同一帧立刻下达新的 50 张加载指令！");
+        for (int i = 20; i < loadCount; i++)
+        {
+            var item = batchToLoad[i];
+            ActiveStrategy.ReleaseSprite(item.atlas, item.sprite, _imagePool[i]);
+            _imagePool[i].sprite = null;
+            _simulatedCache.Remove($"{item.atlas}_{item.sprite}");
+        }
+
+        // 此时跌破低水位，由于立刻要求加载新图，制造拥堵
+        var edgeBatch = _allSprites.OrderBy(_ => rng.Next()).Skip(150).Take(50).ToList();
+        RunBatch(edgeBatch, 20, "EdgeCase_Load_2_DuringRepack");
+
+        Debug.Log("[EdgeCase] Phase 3: 观察 AtlasManager 是否成功将新请求挂起，并在重排完毕后安全恢复加载...");
+
+        // 监听重排阶段
+        float timeout = 0f;
+        while (!_atlasManager.IsRepacking && timeout < 3f) { yield return null; timeout += Time.deltaTime; }
+
+        if (_atlasManager.IsRepacking)
+        {
+            Debug.Log("[EdgeCase] 侦测到重排开始！这 50 张图的加载应被系统严格挂起...");
+            yield return new WaitWhile(() => _atlasManager.IsRepacking);
+            Debug.Log("[EdgeCase] 重排结束！系统应该即将恢复被挂起的 50 张图加载。");
+        }
+
+        yield return new WaitForSeconds(2.0f); // 预留时间观察挂起的任务是否被正常恢复装配
+
+        _atlasManager.HighWatermark = originHighWatermark;
+        _atlasManager.LowWatermark = originLowWatermark;
+        Debug.Log("[EdgeCase] 边界测试结束。");
+    }
+
+    // ==========================================
+    // 核心探针框架
+    // ==========================================
+
+    private void RunBatch(List<(string atlas, string sprite)> selectedSprites, int poolStartIndex, string testName)
+    {
+        if (selectedSprites.Count == 0) return;
+
+        int targetCount = selectedSprites.Count;
+        int loadedCount = 0;
+        int newSpriteCount = 0;
+        int cachedSpriteCount = 0;
+        float totalNewAreaPixels = 0f;
+
+        System.Diagnostics.Stopwatch stopwatch = new System.Diagnostics.Stopwatch();
+        stopwatch.Start();
+
+        for (int i = 0; i < targetCount; i++)
+        {
+            var item = selectedSprites[i];
+            int imgIndex = (poolStartIndex + i) % IMAGE_POOL_SIZE;
+            var img = _imagePool[imgIndex];
+            var txt = _imageNamePool[imgIndex];
+
+            txt.text = $"{item.atlas}/{item.sprite}";
+            string spriteKey = $"{item.atlas}_{item.sprite}";
+            bool isNew = !_simulatedCache.Contains(spriteKey);
+
+            if (isNew)
+            {
+                _simulatedCache.Add(spriteKey);
+                newSpriteCount++;
+            }
+            else
+            {
+                cachedSpriteCount++;
+            }
+
+            bool isNewForCallback = isNew;
+
+            Action onComplete = () =>
+            {
+                if (isNewForCallback && img != null && img.sprite != null)
+                {
+                    float area = img.sprite.rect.width * img.sprite.rect.height;
+                    lock (_statsLock)
+                    {
+                        totalNewAreaPixels += area;
+                    }
+                }
+
+                int currentLoaded = System.Threading.Interlocked.Increment(ref loadedCount);
+                if (currentLoaded >= targetCount)
+                {
+                    stopwatch.Stop();
+                    float areaMP = totalNewAreaPixels / 1000000f;
+                    Debug.Log($"[{testName}] Batch Info: {targetCount} req. Time: {stopwatch.ElapsedMilliseconds} ms. Hits: {cachedSpriteCount}, Misses: {newSpriteCount}. NEW Area: {areaMP:F2} MP.");
+                }
+            };
+
+            ActiveStrategy.LoadSprite(item.atlas, item.sprite, img, onComplete);
+        }
+    }
+
+    // ==========================================
+    // 抽象层调用
+    // ==========================================
+
+    private void RepackageAll()
+    {
+        ActiveStrategy.RepackImmediate();
+    }
+
+    private void ClearAll()
+    {
+        StopScrollingTest();
+        _simulatedCache.Clear();
+
+        ActiveStrategy.FreeAll();
+
+        for (int i = 0; i < _imagePool.Count; i++)
+        {
+            if (_imagePool[i] != null) _imagePool[i].sprite = null;
+        }
+        for (int i = 0; i < _imageNamePool.Count; i++)
+        {
+            if (_imageNamePool[i] != null) _imageNamePool[i].text = "";
+        }
+    }
+
+    // ==========================================
+    // UI 生成与底层设施
+    // ==========================================
+
+    private void CreateDebugUI()
+    {
+        EnsureCanvas();
+
+        GameObject panelGo = new GameObject("DebugTestPanel");
+        panelGo.transform.SetParent(_canvas.transform, false);
+        RectTransform panelRt = panelGo.AddComponent<RectTransform>();
+        panelRt.anchorMin = new Vector2(0, 0);
+        panelRt.anchorMax = new Vector2(0, 1);
+        panelRt.pivot = new Vector2(0, 0.5f);
+        panelRt.offsetMin = new Vector2(0, 0);
+        panelRt.offsetMax = new Vector2(340, 0);
+
+        Image panelBg = panelGo.AddComponent<Image>();
+        panelBg.color = new Color(0, 0, 0, 0.8f);
+
+        VerticalLayoutGroup vlg = panelGo.AddComponent<VerticalLayoutGroup>();
+        vlg.padding = new RectOffset(20, 20, 40, 20);
+        vlg.spacing = 8;
+        vlg.childControlHeight = false;
+        vlg.childForceExpandHeight = false;
+
+        _modeDisplayText = CreateTextLabel(panelGo.transform, GetModeString());
+        CreateWatermarkDisplay(panelGo.transform);
+        CreateButton(panelGo.transform, "0. 切换测试模式", ToggleMode);
+        CreateButton(panelGo.transform, "1. 空间局部性(重度UI)", TestSpaceLocality);
+        CreateButton(panelGo.transform, "2. 时间局部性(长滚动)", ToggleScrollingTest);
+        CreateButton(panelGo.transform, "3. 碎片生命周期(切界面)", TestLifecycleFragmentation);
+        CreateButton(panelGo.transform, "4. Baseline(纯净加载)", TestBaselinePrewarm);
+
+        CreateButton(panelGo.transform, "5. 随机全局80张图", TestRandom80Global);
+        CreateButton(panelGo.transform, "6. 极限工况(每图集4张)", TestExtreme4PerAtlas);
+        CreateButton(panelGo.transform, "7. 滚动放大(并发50张)", TestScrollMagnified50);
+
+        CreateButton(panelGo.transform, "8. [验证] 异步双缓冲重排", TestAsyncRepack);
+        CreateButton(panelGo.transform, "9. [验证] 异步重排边界中断", TestAsyncRepackEdgeCase);
+
+        CreateButton(panelGo.transform, "10. 清除所有", ClearAll);
+        CreateButton(panelGo.transform, "11. 强制重排", RepackageAll);
+    }
+
+    private string GetModeString()
+    {
+        return CurrentMode == AtlasTestMode.Dynamic ? "模式: Dynamic" : "模式: Traditional";
+    }
+
+    private void ToggleMode()
+    {
+        CurrentMode = CurrentMode == AtlasTestMode.Dynamic ? AtlasTestMode.Traditional : AtlasTestMode.Dynamic;
+        if (_modeDisplayText != null) _modeDisplayText.text = GetModeString();
+
+        Debug.Log($"\n[AtlasTest] ---------------- 已切换至 {CurrentMode} 模式 ----------------");
+        SetRandom();
+        ClearAll();
+    }
+
+    private void SetRandom()
+    {
+        rng = new System.Random(Cfg.randomSeed);
+    }
+
+    private Text CreateTextLabel(Transform parent, string text)
+    {
+        GameObject txtGo = new GameObject("ModeText");
+        txtGo.transform.SetParent(parent, false);
+        RectTransform txtRt = txtGo.AddComponent<RectTransform>();
+        txtRt.sizeDelta = new Vector2(300, 35);
+
+        Text txtComponent = txtGo.AddComponent<Text>();
+        txtComponent.text = text;
+        txtComponent.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        txtComponent.fontSize = 20;
+        txtComponent.alignment = TextAnchor.MiddleCenter;
+        txtComponent.color = Color.yellow;
+        return txtComponent;
+    }
+
+    private void CreateWatermarkDisplay(Transform parent)
+    {
+        GameObject rootGo = new GameObject("WatermarkDisplay");
+        rootGo.transform.SetParent(parent, false);
+
+        RectTransform rootRt = rootGo.AddComponent<RectTransform>();
+        rootRt.sizeDelta = new Vector2(300, 128);
+
+        LayoutElement layout = rootGo.AddComponent<LayoutElement>();
+        layout.preferredWidth = 300;
+        layout.preferredHeight = 128;
+
+        Image rootBg = rootGo.AddComponent<Image>();
+        rootBg.color = new Color(1f, 1f, 1f, 0.08f);
+
+        GameObject titleGo = new GameObject("Title");
+        titleGo.transform.SetParent(rootGo.transform, false);
+        RectTransform titleRt = titleGo.AddComponent<RectTransform>();
+        titleRt.anchorMin = new Vector2(0, 1);
+        titleRt.anchorMax = new Vector2(1, 1);
+        titleRt.offsetMin = new Vector2(10, -34);
+        titleRt.offsetMax = new Vector2(-10, -8);
+
+        Text titleText = titleGo.AddComponent<Text>();
+        titleText.text = "动态图集水位监控";
+        titleText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        titleText.fontSize = 16;
+        titleText.alignment = TextAnchor.MiddleLeft;
+        titleText.color = Color.cyan;
+
+        GameObject detailGo = new GameObject("Detail");
+        detailGo.transform.SetParent(rootGo.transform, false);
+        RectTransform detailRt = detailGo.AddComponent<RectTransform>();
+        detailRt.anchorMin = new Vector2(0, 1);
+        detailRt.anchorMax = new Vector2(1, 1);
+        detailRt.offsetMin = new Vector2(10, -88);
+        detailRt.offsetMax = new Vector2(-10, -36);
+
+        _watermarkDisplayText = detailGo.AddComponent<Text>();
+        _watermarkDisplayText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        _watermarkDisplayText.fontSize = 13;
+        _watermarkDisplayText.alignment = TextAnchor.UpperLeft;
+        _watermarkDisplayText.horizontalOverflow = HorizontalWrapMode.Wrap;
+        _watermarkDisplayText.verticalOverflow = VerticalWrapMode.Overflow;
+        _watermarkDisplayText.color = Color.white;
+
+        GameObject barGo = new GameObject("UsageBar");
+        barGo.transform.SetParent(rootGo.transform, false);
+        _watermarkBarRect = barGo.AddComponent<RectTransform>();
+        _watermarkBarRect.anchorMin = new Vector2(0.5f, 0);
+        _watermarkBarRect.anchorMax = new Vector2(0.5f, 0);
+        _watermarkBarRect.pivot = new Vector2(0.5f, 0);
+        _watermarkBarRect.sizeDelta = new Vector2(260, 24);
+        _watermarkBarRect.anchoredPosition = new Vector2(0, 12);
+
+        Image barBg = barGo.AddComponent<Image>();
+        barBg.color = new Color(0.12f, 0.12f, 0.12f, 1f);
+
+        GameObject actualGo = new GameObject("ActualFill");
+        actualGo.transform.SetParent(barGo.transform, false);
+        _actualUsageFillRect = actualGo.AddComponent<RectTransform>();
+        _actualUsageFillRect.anchorMin = new Vector2(0, 0);
+        _actualUsageFillRect.anchorMax = new Vector2(0, 1);
+        _actualUsageFillRect.pivot = new Vector2(0, 0.5f);
+        _actualUsageFillRect.sizeDelta = new Vector2(0, 0);
+        _actualUsageFillRect.anchoredPosition = Vector2.zero;
+
+        Image actualFill = actualGo.AddComponent<Image>();
+        actualFill.color = new Color(0.2f, 0.95f, 0.45f, 0.95f);
+
+        GameObject estimatedGo = new GameObject("EstimatedFill");
+        estimatedGo.transform.SetParent(barGo.transform, false);
+        _estimatedUsageFillRect = estimatedGo.AddComponent<RectTransform>();
+        _estimatedUsageFillRect.anchorMin = new Vector2(0, 0);
+        _estimatedUsageFillRect.anchorMax = new Vector2(0, 1);
+        _estimatedUsageFillRect.pivot = new Vector2(0, 0.5f);
+        _estimatedUsageFillRect.sizeDelta = new Vector2(0, 0);
+        _estimatedUsageFillRect.anchoredPosition = Vector2.zero;
+
+        Image estimatedFill = estimatedGo.AddComponent<Image>();
+        estimatedFill.color = new Color(0.15f, 0.7f, 1f, 0.45f);
+
+        GameObject lowLineGo = new GameObject("LowWatermarkLine");
+        lowLineGo.transform.SetParent(barGo.transform, false);
+        _lowWatermarkLineRect = lowLineGo.AddComponent<RectTransform>();
+        _lowWatermarkLineRect.anchorMin = new Vector2(0, 0);
+        _lowWatermarkLineRect.anchorMax = new Vector2(0, 1);
+        _lowWatermarkLineRect.pivot = new Vector2(0.5f, 0.5f);
+        _lowWatermarkLineRect.sizeDelta = new Vector2(2, 0);
+
+        Image lowLine = lowLineGo.AddComponent<Image>();
+        lowLine.color = new Color(1f, 0.9f, 0.2f, 1f);
+
+        GameObject highLineGo = new GameObject("HighWatermarkLine");
+        highLineGo.transform.SetParent(barGo.transform, false);
+        _highWatermarkLineRect = highLineGo.AddComponent<RectTransform>();
+        _highWatermarkLineRect.anchorMin = new Vector2(0, 0);
+        _highWatermarkLineRect.anchorMax = new Vector2(0, 1);
+        _highWatermarkLineRect.pivot = new Vector2(0.5f, 0.5f);
+        _highWatermarkLineRect.sizeDelta = new Vector2(2, 0);
+
+        Image highLine = highLineGo.AddComponent<Image>();
+        highLine.color = new Color(1f, 0.35f, 0.35f, 1f);
+    }
+
+    private void RefreshWatermarkUI()
+    {
+        if (_watermarkDisplayText == null || _watermarkBarRect == null) return;
+
+        float high = 0f, low = 0f, estimated = 0f, actual = 0f;
+        bool hasHighHit = false, hasLowHit = false, isRepacking = false;
+
+        if (_atlasManager != null)
+        {
+            high = Mathf.Clamp01(_atlasManager.HighWatermark);
+            low = Mathf.Clamp01(_atlasManager.LowWatermark);
+            estimated = Mathf.Clamp01(_atlasManager.GetEstimatedUsagePercentage());
+            actual = Mathf.Clamp01(_atlasManager.GetActualUsagePercentage());
+            hasHighHit = _atlasManager.HasHitHighWatermark;
+            hasLowHit = _atlasManager.HasHitLowWatermark;
+            isRepacking = _atlasManager.IsRepacking;
+        }
+
+        _watermarkDisplayText.text =
+            $"模式: {CurrentMode}  状态: {(isRepacking ? "重排中" : "空闲")}\n" +
+            $"当前占用 估算:{estimated:P1}  实际:{actual:P1}\n" +
+            $"上水位:{high:P0} {(hasHighHit ? "已触发" : "未触发")}  下水位:{low:P0} {(hasLowHit ? "已触发" : "未触发")}\n" +
+            "绿=实际占用  蓝=估算占用";
+
+        float barWidth = _watermarkBarRect.rect.width;
+        if (barWidth <= 0f) barWidth = _watermarkBarRect.sizeDelta.x;
+
+        SetWatermarkBarWidth(_actualUsageFillRect, barWidth, actual);
+        SetWatermarkBarWidth(_estimatedUsageFillRect, barWidth, estimated);
+        SetWatermarkLinePosition(_lowWatermarkLineRect, barWidth, low);
+        SetWatermarkLinePosition(_highWatermarkLineRect, barWidth, high);
+    }
+
+    private void SetWatermarkBarWidth(RectTransform rect, float barWidth, float ratio)
+    {
+        if (rect != null) rect.sizeDelta = new Vector2(barWidth * Mathf.Clamp01(ratio), 0f);
+    }
+
+    private void SetWatermarkLinePosition(RectTransform rect, float barWidth, float ratio)
+    {
+        if (rect != null) rect.anchoredPosition = new Vector2(barWidth * Mathf.Clamp01(ratio), 0f);
+    }
+
+    private void CreateButton(Transform parent, string text, UnityEngine.Events.UnityAction action)
+    {
+        GameObject btnGo = new GameObject("TestButton");
+        btnGo.transform.SetParent(parent, false);
+        RectTransform btnRt = btnGo.AddComponent<RectTransform>();
+        btnRt.sizeDelta = new Vector2(300, 48);
+
+        Image btnImg = btnGo.AddComponent<Image>();
+        btnImg.color = new Color(0.2f, 0.6f, 1f, 1f);
+
+        Button btn = btnGo.AddComponent<Button>();
+        btn.onClick.AddListener(action);
+
+        GameObject txtGo = new GameObject("Text");
+        txtGo.transform.SetParent(btnGo.transform, false);
+        RectTransform txtRt = txtGo.AddComponent<RectTransform>();
+        txtRt.anchorMin = Vector2.zero;
+        txtRt.anchorMax = Vector2.one;
+        txtRt.offsetMin = new Vector2(5, 5);
+        txtRt.offsetMax = new Vector2(-5, -5);
+
+        Text txtComponent = txtGo.AddComponent<Text>();
+        txtComponent.text = text;
+        txtComponent.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        txtComponent.alignment = TextAnchor.MiddleCenter;
+        txtComponent.color = Color.white;
+        txtComponent.resizeTextForBestFit = true;
+        txtComponent.resizeTextMinSize = 14;
+        txtComponent.resizeTextMaxSize = 22;
+    }
+
+    private void EnsureCanvas()
+    {
+        if (_canvas == null)
+        {
+            GameObject canvasGo = new GameObject("TestCanvas");
+            _canvas = canvasGo.AddComponent<Canvas>();
+            _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+
+            CanvasScaler scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1080, 1920);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            canvasGo.AddComponent<GraphicRaycaster>();
+        }
+    }
+
+    private Transform CreateContainer()
+    {
+        EnsureCanvas();
+
+        GameObject scrollView = new GameObject("ScrollView");
+        scrollView.transform.SetParent(_canvas.transform, false);
+        RectTransform scrollRt = scrollView.AddComponent<RectTransform>();
+
+        scrollRt.anchorMin = new Vector2(0, 0);
+        scrollRt.anchorMax = new Vector2(1, 1);
+        scrollRt.offsetMin = new Vector2(360, 0);
+        scrollRt.offsetMax = new Vector2(0, 0);
+
+        Image scrollBg = scrollView.AddComponent<Image>();
+        scrollBg.color = new Color(1, 1, 1, 0.01f);
+        scrollView.AddComponent<RectMask2D>();
+
+        ScrollRect scrollRect = scrollView.AddComponent<ScrollRect>();
+        scrollRect.horizontal = false;
+        scrollRect.vertical = true;
+        scrollRect.scrollSensitivity = 25f;
+
+        GameObject content = new GameObject("ImageContent");
+        content.transform.SetParent(scrollView.transform, false);
+        RectTransform contentRt = content.AddComponent<RectTransform>();
+
+        contentRt.anchorMin = new Vector2(0, 1);
+        contentRt.anchorMax = new Vector2(1, 1);
+        contentRt.pivot = new Vector2(0.5f, 1);
+        contentRt.offsetMin = new Vector2(0, 0);
+        contentRt.offsetMax = new Vector2(0, 0);
+        contentRt.sizeDelta = new Vector2(0, 0);
+
+        GridLayoutGroup grid = content.AddComponent<GridLayoutGroup>();
+        grid.cellSize = new Vector2(80, 80);
+        grid.spacing = new Vector2(10, 10);
+        grid.constraint = GridLayoutGroup.Constraint.Flexible;
+        grid.padding = new RectOffset(10, 10, 10, 10);
+
+        ContentSizeFitter fitter = content.AddComponent<ContentSizeFitter>();
+        fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        scrollRect.content = contentRt;
+        scrollRect.viewport = scrollRt;
+
+        return content.transform;
+    }
+}
+}

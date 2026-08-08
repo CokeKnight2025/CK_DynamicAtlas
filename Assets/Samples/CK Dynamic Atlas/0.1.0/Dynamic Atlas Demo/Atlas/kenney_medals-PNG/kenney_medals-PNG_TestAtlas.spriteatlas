@@ -1,0 +1,152 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!687078895 &4343727234628468602
+SpriteAtlas:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: kenney_medals-PNG_TestAtlas
+  m_EditorData:
+    serializedVersion: 2
+    textureSettings:
+      serializedVersion: 2
+      anisoLevel: 0
+      compressionQuality: 0
+      maxTextureSize: 0
+      textureCompression: 0
+      filterMode: 1
+      generateMipMaps: 0
+      readable: 0
+      crunchedCompression: 0
+      sRGB: 1
+    platformSettings: []
+    packingSettings:
+      serializedVersion: 2
+      padding: 4
+      blockOffset: 1
+      allowAlphaSplitting: 0
+      enableRotation: 0
+      enableTightPacking: 0
+      enableAlphaDilation: 0
+    secondaryTextureSettings: {}
+    variantMultiplier: 1
+    packables:
+    - {fileID: 21300000, guid: 1c0cdaef4cb36ce4097cfd10f7ca46c2, type: 3}
+    - {fileID: 21300000, guid: 8f8164afff9227842bce7135fd4c35fa, type: 3}
+    - {fileID: 21300000, guid: 60e8b223b644124438b9d6a4cc46fee6, type: 3}
+    - {fileID: 21300000, guid: ea110a05cff5ac947affbc2361c50d18, type: 3}
+    - {fileID: 21300000, guid: 4eb9530736a75934fb478af4179b589e, type: 3}
+    - {fileID: 21300000, guid: fd62fc0cdd127fb44a9eb43bdce3fd5f, type: 3}
+    - {fileID: 21300000, guid: c6557b73f49bdc64abfd455689c15ee0, type: 3}
+    - {fileID: 21300000, guid: 57ca5cff107ccc14a8a666067600f99c, type: 3}
+    - {fileID: 21300000, guid: 4405a0095f2902e41abe1bfdc1311028, type: 3}
+    - {fileID: 21300000, guid: c881e38dc7c8fa0459313ad6a38b7609, type: 3}
+    - {fileID: 21300000, guid: 687f7cfed1fd78b4c9fc2de1f2dafadb, type: 3}
+    - {fileID: 21300000, guid: 1c5daa65f59e5e140ba9b259f44cb9bd, type: 3}
+    - {fileID: 21300000, guid: 02658d0cfdf8b5042ab05a4bc214491b, type: 3}
+    - {fileID: 21300000, guid: 22a41f2ef0fe87b4899d62a5d2192efd, type: 3}
+    - {fileID: 21300000, guid: b63aac27895105e49a9d646de89b331b, type: 3}
+    - {fileID: 21300000, guid: 41c79db9deb65234a98f0591178e1cf3, type: 3}
+    - {fileID: 21300000, guid: d8df2a07ca848864ca5ba01d40e855a9, type: 3}
+    - {fileID: 21300000, guid: 8e12bc68934b7cd49a542a21336bc60b, type: 3}
+    - {fileID: 21300000, guid: c84591b1b00137c46af3ce63520ed5cf, type: 3}
+    - {fileID: 21300000, guid: 88d6cb7b5a6a31e48a1fc8fe5b787887, type: 3}
+    - {fileID: 21300000, guid: a88a697c0d9e4e349bd91ba0185a83e0, type: 3}
+    - {fileID: 21300000, guid: 34fed64aeaf7ebd4e82c9644e12abdb1, type: 3}
+    - {fileID: 21300000, guid: 7f83df4855fb20441bedee90b529197e, type: 3}
+    - {fileID: 21300000, guid: 53ea6cca17c12b54881b380cfe827a7c, type: 3}
+    - {fileID: 21300000, guid: 7a331a287b6bc6247bb5e052c0802357, type: 3}
+    - {fileID: 21300000, guid: 32fed2b4c05b70341818fe1b7c0f0e77, type: 3}
+    - {fileID: 21300000, guid: 11c67243c671f2b4ba0c8b66a521c729, type: 3}
+    bindAsDefault: 1
+    isAtlasV2: 0
+    cachedData: {fileID: 0}
+    packedSpriteRenderDataKeys:
+    - c84591b1b00137c46af3ce63520ed5cf: 21300000
+    - 60e8b223b644124438b9d6a4cc46fee6: 21300000
+    - 11c67243c671f2b4ba0c8b66a521c729: 21300000
+    - c6557b73f49bdc64abfd455689c15ee0: 21300000
+    - 32fed2b4c05b70341818fe1b7c0f0e77: 21300000
+    - ea110a05cff5ac947affbc2361c50d18: 21300000
+    - 1c5daa65f59e5e140ba9b259f44cb9bd: 21300000
+    - 4eb9530736a75934fb478af4179b589e: 21300000
+    - d8df2a07ca848864ca5ba01d40e855a9: 21300000
+    - b63aac27895105e49a9d646de89b331b: 21300000
+    - 7a331a287b6bc6247bb5e052c0802357: 21300000
+    - 7f83df4855fb20441bedee90b529197e: 21300000
+    - 8e12bc68934b7cd49a542a21336bc60b: 21300000
+    - 4405a0095f2902e41abe1bfdc1311028: 21300000
+    - 41c79db9deb65234a98f0591178e1cf3: 21300000
+    - 34fed64aeaf7ebd4e82c9644e12abdb1: 21300000
+    - 53ea6cca17c12b54881b380cfe827a7c: 21300000
+    - 88d6cb7b5a6a31e48a1fc8fe5b787887: 21300000
+    - fd62fc0cdd127fb44a9eb43bdce3fd5f: 21300000
+    - 02658d0cfdf8b5042ab05a4bc214491b: 21300000
+    - a88a697c0d9e4e349bd91ba0185a83e0: 21300000
+    - c881e38dc7c8fa0459313ad6a38b7609: 21300000
+    - 22a41f2ef0fe87b4899d62a5d2192efd: 21300000
+    - 687f7cfed1fd78b4c9fc2de1f2dafadb: 21300000
+    - 8f8164afff9227842bce7135fd4c35fa: 21300000
+    - 1c0cdaef4cb36ce4097cfd10f7ca46c2: 21300000
+    - 57ca5cff107ccc14a8a666067600f99c: 21300000
+  m_MasterAtlas: {fileID: 0}
+  m_PackedSprites:
+  - {fileID: 21300000, guid: c84591b1b00137c46af3ce63520ed5cf, type: 3}
+  - {fileID: 21300000, guid: 60e8b223b644124438b9d6a4cc46fee6, type: 3}
+  - {fileID: 21300000, guid: 11c67243c671f2b4ba0c8b66a521c729, type: 3}
+  - {fileID: 21300000, guid: c6557b73f49bdc64abfd455689c15ee0, type: 3}
+  - {fileID: 21300000, guid: 32fed2b4c05b70341818fe1b7c0f0e77, type: 3}
+  - {fileID: 21300000, guid: ea110a05cff5ac947affbc2361c50d18, type: 3}
+  - {fileID: 21300000, guid: 1c5daa65f59e5e140ba9b259f44cb9bd, type: 3}
+  - {fileID: 21300000, guid: 4eb9530736a75934fb478af4179b589e, type: 3}
+  - {fileID: 21300000, guid: d8df2a07ca848864ca5ba01d40e855a9, type: 3}
+  - {fileID: 21300000, guid: b63aac27895105e49a9d646de89b331b, type: 3}
+  - {fileID: 21300000, guid: 7a331a287b6bc6247bb5e052c0802357, type: 3}
+  - {fileID: 21300000, guid: 7f83df4855fb20441bedee90b529197e, type: 3}
+  - {fileID: 21300000, guid: 8e12bc68934b7cd49a542a21336bc60b, type: 3}
+  - {fileID: 21300000, guid: 4405a0095f2902e41abe1bfdc1311028, type: 3}
+  - {fileID: 21300000, guid: 41c79db9deb65234a98f0591178e1cf3, type: 3}
+  - {fileID: 21300000, guid: 34fed64aeaf7ebd4e82c9644e12abdb1, type: 3}
+  - {fileID: 21300000, guid: 53ea6cca17c12b54881b380cfe827a7c, type: 3}
+  - {fileID: 21300000, guid: 88d6cb7b5a6a31e48a1fc8fe5b787887, type: 3}
+  - {fileID: 21300000, guid: fd62fc0cdd127fb44a9eb43bdce3fd5f, type: 3}
+  - {fileID: 21300000, guid: 02658d0cfdf8b5042ab05a4bc214491b, type: 3}
+  - {fileID: 21300000, guid: a88a697c0d9e4e349bd91ba0185a83e0, type: 3}
+  - {fileID: 21300000, guid: c881e38dc7c8fa0459313ad6a38b7609, type: 3}
+  - {fileID: 21300000, guid: 22a41f2ef0fe87b4899d62a5d2192efd, type: 3}
+  - {fileID: 21300000, guid: 687f7cfed1fd78b4c9fc2de1f2dafadb, type: 3}
+  - {fileID: 21300000, guid: 8f8164afff9227842bce7135fd4c35fa, type: 3}
+  - {fileID: 21300000, guid: 1c0cdaef4cb36ce4097cfd10f7ca46c2, type: 3}
+  - {fileID: 21300000, guid: 57ca5cff107ccc14a8a666067600f99c, type: 3}
+  m_PackedSpriteNamesToIndex:
+  - shaded_medal1
+  - flat_medal3
+  - shaded_medal9
+  - flat_medal7
+  - shaded_medal8
+  - flat_medal4
+  - flatshadow_medal3
+  - flat_medal5
+  - flatshadow_medal8
+  - flatshadow_medal6
+  - shaded_medal7
+  - shaded_medal5
+  - flatshadow_medal9
+  - flat_medal9
+  - flatshadow_medal7
+  - shaded_medal4
+  - shaded_medal6
+  - shaded_medal2
+  - flat_medal6
+  - flatshadow_medal4
+  - shaded_medal3
+  - flatshadow_medal1
+  - flatshadow_medal5
+  - flatshadow_medal2
+  - flat_medal2
+  - flat_medal1
+  - flat_medal8
+  m_RenderDataMap: {}
+  m_Tag: kenney_medals-PNG_TestAtlas
+  m_IsVariant: 0
