@@ -5,9 +5,8 @@ namespace CK.DynamicAtlas.Demo.Editor
 {
 public class CustomTextureImporter : AssetPostprocessor
 {
-    // 配置目标文件夹路径（请务必修改为你项目中的实际路径）
-    // 注意：路径必须以 "Assets/" 开头，且使用正斜杠 "/"
-    private const string TargetFolder = "Assets/Atlas";
+    // 目标文件夹从 Editor 配置读取（默认 "Assets/Atlas"，须以 "Assets/" 开头、用正斜杠）
+    private static string TargetFolder => CK.DynamicAtlas.Editor.DynamicAtlasEditorConfig.Default.textureImporterTargetFolder;
 
     void OnPreprocessTexture()
     {

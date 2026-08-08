@@ -161,7 +161,7 @@ internal class SpriteAssetCache : IDynamicAtlasHandler
         var key = (atlasName, spriteName);
         if (_cache.TryGetValue(key, out var entry))
         {
-            var sprite = Sprite.Create(atlasTexture, pixelRect, new Vector2(0.5f, 0.5f), 100.0f, 0, SpriteMeshType.FullRect);
+            var sprite = Sprite.Create(atlasTexture, pixelRect, new Vector2(0.5f, 0.5f), DynamicAtlasConfig.Default.defaultPixelsPerUnit, 0, SpriteMeshType.FullRect);
             sprite.name = spriteName;
             entry.Sprite = sprite;
 

@@ -63,6 +63,12 @@ namespace CK.DynamicAtlas.Runtime
             _atlasSize = cfg.atlasSize; _blockPadding = cfg.padding / 4; _textureFormat = cfg.GetPlatformTextureFormat();
             _maxBatchCount = cfg.maxBatchCount; _maxBatchSize = cfg.maxBatchSize; _watermarkMonitorInterval = cfg.watermarkCheckInterval;
 
+            // 从配置统合加载队列与水位参数（原 Inspector 写死值，默认值与之一致）
+            MaxConcurrentLoadTasks = cfg.maxConcurrentLoadTasks;
+            HighWatermark = cfg.highWatermark;
+            LowWatermark = cfg.lowWatermark;
+            AsyncRepackProcessPerFrame = cfg.asyncRepackPerFrame;
+
             if (runtimeAtlas == null)
             {
                 runtimeAtlas = new Texture2D(_atlasSize, _atlasSize, _textureFormat, false) { name = $"GlobalRuntimeAtlas_{GetInstanceID()}" };

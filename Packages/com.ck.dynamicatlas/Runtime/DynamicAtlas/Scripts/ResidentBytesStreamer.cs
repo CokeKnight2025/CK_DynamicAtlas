@@ -53,8 +53,8 @@ namespace CK.DynamicAtlas.Runtime
 
         public void Init(DynamicAtlasConfig cfg)
         {
-            // 将配置的秒数，转换为 Stopwatch 的高精度频率刻度
-            _releaseTicks = (long)(autoReleaseSeconds * System.Diagnostics.Stopwatch.Frequency);
+            // 优先使用配置统合的自动释放秒数（默认值与原写字段一致）
+            autoReleaseSeconds = cfg.residentAutoReleaseSeconds;
         }
 
         private void Update()
@@ -184,7 +184,7 @@ namespace CK.DynamicAtlas.Runtime
                 // 第二阶段：尺寸计算与内存分配 (完全在后台线程)
                 int maxSide = Mathf.Max(req.Width, req.Height);
                 int containerSize = Mathf.NextPowerOfTwo(maxSide);
-                if (containerSize < 64) containerSize = 64;
+                if (containerSize < DynamicAtlasConfig.Default.minContainerSize) containerSize = DynamicAtlasConfig.Default.minContainerSize;
 
                 int blocksAcross = containerSize / BLOCK_SIZE;
                 int blocksDown = containerSize / BLOCK_SIZE;

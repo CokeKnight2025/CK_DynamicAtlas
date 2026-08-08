@@ -9,7 +9,7 @@ namespace CK.DynamicAtlas.Demo.Editor
 {
 public class TraditionalAtlasTool
 {
-    private const string OutputABPath = "Assets/StreamingAssets/AssetBundles/Test";
+    private static string OutputABPath => CK.DynamicAtlas.Editor.DynamicAtlasEditorConfig.Default.testAssetBundleOutputPath;
 
     /// <summary>
     /// 功能1：以所选文件夹的子文件夹为单位搜集深层图片，同时把根目录的散图也打进单独图集
@@ -135,7 +135,7 @@ public class TraditionalAtlasTool
                 {
                     importer.textureType = TextureImporterType.Sprite;
                     importer.spriteImportMode = SpriteImportMode.Single;
-                    importer.maxTextureSize = 4096;
+                    importer.maxTextureSize = CK.DynamicAtlas.Editor.DynamicAtlasEditorConfig.Default.testAtlasMaxTextureSize;
                     needReimport = true;
                 }
 
@@ -163,21 +163,22 @@ public class TraditionalAtlasTool
         if (atlas == null)
         {
             atlas = new SpriteAtlas();
+            var ecfg = CK.DynamicAtlas.Editor.DynamicAtlasEditorConfig.Default;
             SpriteAtlasPackingSettings packingSettings = new SpriteAtlasPackingSettings()
             {
-                blockOffset = 1,
-                enableRotation = false,
-                enableTightPacking = false,
-                padding = 4
+                blockOffset = ecfg.testAtlasBlockOffset,
+                enableRotation = ecfg.testAtlasEnableRotation,
+                enableTightPacking = ecfg.testAtlasEnableTightPacking,
+                padding = ecfg.testAtlasPadding
             };
             atlas.SetPackingSettings(packingSettings);
 
             SpriteAtlasTextureSettings textureSettings = new SpriteAtlasTextureSettings()
             {
-                readable = false,
-                generateMipMaps = false,
-                sRGB = true,
-                filterMode = FilterMode.Bilinear
+                readable = ecfg.testAtlasReadable,
+                generateMipMaps = ecfg.testAtlasGenerateMipMaps,
+                sRGB = ecfg.testAtlasSRGB,
+                filterMode = ecfg.testAtlasFilterMode
             };
             atlas.SetTextureSettings(textureSettings);
 

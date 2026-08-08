@@ -15,7 +15,8 @@ namespace CK.DynamicAtlas.Editor
     /// </summary>
     public static class AtlasDataCompression
     {
-        private const int Padding = 4; // must be a multiple of 4
+        // Padding 从 Editor 配置读取（默认值 4，必须为 4 的倍数）
+        private static int Padding => DynamicAtlasEditorConfig.Default.compressionPadding;
 
         // --- 强制指定无 BOM 的 UTF-8 编码 ---
         private static readonly Encoding UTF8NoBOM = new UTF8Encoding(false);
@@ -51,7 +52,7 @@ namespace CK.DynamicAtlas.Editor
                 }
             }
 
-            string manifestPath = Path.Combine(Application.streamingAssetsPath, "AtlasManifest.txt");
+            string manifestPath = Path.Combine(Application.streamingAssetsPath, DynamicAtlasEditorConfig.Default.manifestFileName);
 
             // UTF-8 without BOM
             File.WriteAllLines(manifestPath, atlasNames, UTF8NoBOM);

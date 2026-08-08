@@ -30,7 +30,8 @@ namespace CK.DynamicAtlas.Runtime
         private ResidentBytesStreamer _residentStreamer;
         private Dictionary<string, AtlasManifest> _manifestCache = new Dictionary<string, AtlasManifest>();
 
-        private const long RESIDENT_THRESHOLD_BYTES = 5 * 1024 * 1024;
+        // 常驻内存阈值改为从 DynamicAtlasConfig 读取（保留默认值 5MB）
+        private static long ResidentThresholdBytes => DynamicAtlasConfig.Default.residentThresholdBytes;
 
         private Dictionary<int, Stack<Texture2D>> _containerPools = new Dictionary<int, Stack<Texture2D>>();
         private HashSet<Texture2D> _poolOwnership = new HashSet<Texture2D>();
@@ -152,7 +153,7 @@ namespace CK.DynamicAtlas.Runtime
                 var manifest = GetOrLoadManifest(atlasName);
                 if (manifest == null) continue;
 
-                bool isResident = manifest.TotalSizeBytes <= RESIDENT_THRESHOLD_BYTES;
+                bool isResident = manifest.TotalSizeBytes <= ResidentThresholdBytes;
 
                 foreach (var ctx in group)
                 {

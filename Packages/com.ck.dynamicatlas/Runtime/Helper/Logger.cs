@@ -8,6 +8,20 @@ namespace CK.Helper
 {
 public class Logger : MonoBehaviour
 {
+    [Header("Output")]
+    [Tooltip("日志输出目录（位于 persistentDataPath 下）")]
+    public string logOutputDirectory = "DeviceLogs";
+    [Tooltip("日志文件名前缀（后接时间戳）")]
+    public string logFileNamePrefix = "Log_";
+    [Tooltip("日志文件后缀")]
+    public string logFileExtension = ".txt";
+
+    [Header("Threading")]
+    [Tooltip("写线程空闲休眠毫秒数")]
+    public int writeThreadSleepMs = 50;
+    [Tooltip("销毁时等待写线程结束的毫秒数")]
+    public int shutdownTimeoutMs = 500;
+
     private string logFilePath;
     private StreamWriter streamWriter;
     private Queue<string> logQueue = new Queue<string>();
@@ -33,7 +47,7 @@ public class Logger : MonoBehaviour
     private void InitLogFile()
     {
         // 使用 persistentDataPath，这是iOS和Android真机上唯一稳定可写的目录
-        string directory = Path.Combine(Application.persistentDataPath, "DeviceLogs");
+        string directory = Path.Combine(Application.persistentDataPath, logOutputDirectory);
         if (!Directory.Exists(directory))
         {
             Directory.CreateDirectory(directory);
@@ -41,8 +55,8 @@ public class Logger : MonoBehaviour
 
         // 格式化时间，精确到分钟
         string timeStr = DateTime.Now.ToString("yyyyMMdd_HHmm");
-        string fileNameBase = $"Log_{timeStr}";
-        string extension = ".txt";
+        string fileNameBase = $"{logFileNamePrefix}{timeStr}";
+        string extension = logFileExtension;
 
         logFilePath = Path.Combine(directory, fileNameBase + extension);
 
@@ -100,7 +114,7 @@ public class Logger : MonoBehaviour
             else
             {
                 // 队列为空时让线程休息一下，避免CPU空转发热
-                Thread.Sleep(50);
+                Thread.Sleep(writeThreadSleepMs);
             }
         }
     }
@@ -113,7 +127,7 @@ public class Logger : MonoBehaviour
         // 等待写入线程安全结束
         if (writeThread != null && writeThread.IsAlive)
         {
-            writeThread.Join(500);
+            writeThread.Join(shutdownTimeoutMs);
         }
 
         // 强制把队列里剩下的最后一点日志写完

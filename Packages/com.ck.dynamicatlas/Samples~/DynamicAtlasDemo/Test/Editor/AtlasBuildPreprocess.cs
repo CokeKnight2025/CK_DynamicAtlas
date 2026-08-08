@@ -15,8 +15,8 @@ public class AtlasPreBuildProcess : IPreprocessBuildWithReport, IPostprocessBuil
     // 确保在打包极早期执行
     public int callbackOrder => -10;
 
-    private string AtlasPath => Path.Combine(Application.streamingAssetsPath, "Atlas");
-    private string ManifestPath => Path.Combine(Application.streamingAssetsPath, "AtlasManifest.txt");
+    private string AtlasPath => Path.Combine(Application.streamingAssetsPath, CK.DynamicAtlas.Runtime.DynamicAtlasConfig.Default.atlasBaseDirectory);
+    private string ManifestPath => Path.Combine(Application.streamingAssetsPath, CK.DynamicAtlas.Editor.DynamicAtlasEditorConfig.Default.manifestFileName);
 
     /// <summary>
     /// 打包前执行：生成最新图集 -> 导出总表 -> 处理/清理 SASData

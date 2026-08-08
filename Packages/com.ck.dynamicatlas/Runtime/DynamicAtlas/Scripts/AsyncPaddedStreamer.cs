@@ -89,7 +89,7 @@ namespace CK.DynamicAtlas.Runtime
             var cfg = DynamicAtlasConfig.Default;
             Dictionary<string, StreamingAssetStream> streams = new Dictionary<string, StreamingAssetStream>();
 
-            byte[] readBuffer = new byte[512 * 512];
+            byte[] readBuffer = new byte[cfg.ioReadBufferSize];
             byte[] decompressBuffer = null;
 
             while (_isRunning)
@@ -101,7 +101,7 @@ namespace CK.DynamicAtlas.Runtime
                     {
                         int maxSide = Mathf.Max(req.Width, req.Height);
                         int containerSize = Mathf.NextPowerOfTwo(maxSide);
-                        if (containerSize < 64) containerSize = 64;
+                        if (containerSize < cfg.minContainerSize) containerSize = cfg.minContainerSize;
 
                         int blocksAcross = containerSize / BLOCK_SIZE;
                         int blocksDown = containerSize / BLOCK_SIZE;

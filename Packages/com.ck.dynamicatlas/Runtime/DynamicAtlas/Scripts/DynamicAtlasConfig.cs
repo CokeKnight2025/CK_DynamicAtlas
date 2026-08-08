@@ -64,6 +64,29 @@ namespace CK.DynamicAtlas.Runtime
         public float watermarkCheckInterval = 1.0f;
 
         // ==========================================
+        // Load Queue
+        // ==========================================
+        [Header("Load Queue")]
+        [Tooltip("加载队列单帧并发任务上限")]
+        public int maxConcurrentLoadTasks = 50;
+
+        // ==========================================
+        // Streaming / Resident
+        // ==========================================
+        [Header("Streaming / Resident")]
+        [Tooltip("常驻内存阈值（字节）：总大小 ≤ 该值的图集走常驻内存流，否则走异步流式读取")]
+        public long residentThresholdBytes = 5 * 1024 * 1024;
+
+        [Tooltip("常驻图集在无访问后自动释放的秒数")]
+        public float residentAutoReleaseSeconds = 30f;
+
+        [Tooltip("异步流式读取的 IO 读缓冲区初始大小（字节）")]
+        public int ioReadBufferSize = 512 * 512;
+
+        [Tooltip("单个 Sprite 分配的最小容器边长（像素，2 的幂）")]
+        public int minContainerSize = 64;
+
+        // ==========================================
         // RectPacker
         // ==========================================
         [Header("RectPacker")]
@@ -106,6 +129,9 @@ namespace CK.DynamicAtlas.Runtime
         [Header("Debug")]
         [Tooltip("是否在 Editor 中创建调试用 Canvas 可视化 Runtime Atlas")]
         public bool enableDebugCanvas = true;
+
+        [Tooltip("调试 Canvas 的世界坐标位置（远离场景避免干扰）")]
+        public Vector3 debugCanvasPosition = new Vector3(5000, 5000, 0);
 
         // ==========================================
         // Editor / Compression (build-time preprocessing)

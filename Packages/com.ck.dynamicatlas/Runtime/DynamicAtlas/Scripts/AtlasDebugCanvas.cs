@@ -21,7 +21,7 @@ namespace CK.DynamicAtlas.Runtime
             //_canvasGO.hideFlags = HideFlags.DontSave;
             var canvas = _canvasGO.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
-            canvas.transform.localPosition = new Vector3(5000, 5000, 0);
+            canvas.transform.localPosition = DynamicAtlasConfig.Default.debugCanvasPosition;
 
             var rawImageGO = new GameObject("RuntimeAtlasImage");
             //rawImageGO.hideFlags = HideFlags.DontSave;
