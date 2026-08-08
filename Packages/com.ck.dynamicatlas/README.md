@@ -1,0 +1,96 @@
+# CK Dynamic Atlas
+
+运行时动态图集系统（Unity 2022.3+）。在加载时将 Sprite 动态打包进共享的运行时图集纹理，支持水位驱动的异步重排、LZ4 压缩流式数据、常驻内存小图集，以及与传统 `SpriteAtlas` 流程的对比演示。
+
+## 功能
+
+- **动态运行时图集**：按需把 Sprite 打包进共享 `Texture2D`，减少 Draw Call 与内存碎片。
+- **双模式 IO**：
+  - 大图集走 `AsyncPaddedStreamer`（异步流式读取 + LZ4 解压）；
+  - 小图集（≤ `residentThresholdBytes`）走 `ResidentBytesStreamer`（常驻内存，空闲自动释放）。
+- **水位驱动异步重排**：高/低水位触发后台重排，保持图集利用率。
+- **高性能装箱算法**：`GuillotierePacker`（SIMD 化、缓存行对齐）与 `RectPacker`，基于 Burst/Collections/Mathematics。
+- **跨平台流式读取**：`StreamingAssetStream` 在 Android 走 JNI 原生 `AssetManager`，其他平台回退 `FileStream`。
+- **可配置**：运行时参数集中在 `DynamicAtlasConfig`，Editor 构建参数集中在 `DynamicAtlasEditorConfig`，Demo 参数集中在 `DynamicAtlasDemoConfig`。
+
+## 安装
+
+### 通过 Git URL（推荐）
+
+Unity Package Manager → `+` → `Add package from git URL…`，填入：
+
+```
+https://github.com/<your-org>/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas
+```
+
+### 本地 / Embedded
+
+将 `Packages/com.ck.dynamicatlas` 放入你工程的 `Packages/` 下，或在 `manifest.json` 中加：
+
+```json
+"com.ck.dynamicatlas": "file:com.ck.dynamicatlas"
+```
+
+## 快速上手
+
+1. **导入 Demo**：Package Manager 选中本包 → `Samples` → 导入 `Dynamic Atlas Demo`。
+2. **生成图集数据**：菜单 `Tools/CK/DynamicAtlas/Compress Atlas Data (Fast GPU)`，将源图（默认 `Assets/Atlas`）压缩为 `StreamingAssets` 下的 `.sasdata` + `.txt` 与总表。
+3. **运行**：打开 Demo 场景，进入 Play，对比动态图集与传统图集表现。
+
+最小代码：
+
+```csharp
+using CK.DynamicAtlas.Runtime;
+
+public class Demo : MonoBehaviour
+{
+    void Start()
+    {
+        var manager = gameObject.AddComponent<AtlasManager>();
+        manager.Init(DynamicAtlasConfig.Default);
+        manager.EnsureRegionLoaded("atlasName", "spriteName", ok => { /* ... */ });
+    }
+}
+```
+
+## 配置
+
+| 配置 | 类型 | 作用域 | 说明 |
+|------|------|--------|------|
+| `DynamicAtlasConfig` | ScriptableObject | 运行时 | 图集尺寸、水位、批处理、常驻阈值、IO 缓冲、平台纹理格式等 |
+| `DynamicAtlasEditorConfig` | ScriptableObject | 编辑器 | 压缩 Padding、总表文件名、Demo 导入/打包参数 |
+| `DynamicAtlasDemoConfig` | ScriptableObject | Demo | SampleScene 测试参数（池大小、随机种子、加载数量等） |
+
+所有配置默认值即原始硬编码值，不创建资源时行为与旧版一致。
+
+- 运行时：`Assets/Create/CK/DynamicAtlas/Config`，放到任意 `Resources/` 下命名为 `DynamicAtlasConfig.asset` 即被自动加载；或用 `DynamicAtlasConfig.OverrideDefault(cfg)` 注入。
+- 编辑器：`Assets/Create/CK/DynamicAtlas/Editor Config`，建议放在 `Assets/Editor/DynamicAtlasEditorConfig.asset`。
+- Demo：`Assets/Create/CK/DynamicAtlas/Demo Config`，拖到 `AtlasManagerTest.demoConfig`。
+
+## 目录结构
+
+```
+Packages/com.ck.dynamicatlas/
+├── Runtime/
+│   ├── DynamicAtlas/          # 核心运行时（CK.DynamicAtlas.Runtime）
+│   ├── RuntimePacker/         # 装箱算法（CK.RuntimePacker）
+│   ├── Helper/                # 日志 / StreamingAssets 工具（CK.Helper）
+│   ├── StreamingAssetStream/  # 跨平台流（CK.SAS）+ Android 原生插件
+│   └── Plugins/LZ4/           # K4os.Compression.LZ4.dll
+├── Editor/
+│   ├── DynamicAtlas/          # 压缩管线（CK.DynamicAtlas.Editor）
+│   └── StreamingAssetStream/  # SAS 数据构建（CK.SAS.Editor）
+└── Samples~/
+    ├── DynamicAtlasDemo/      # 动态 vs 传统图集对比 Demo + Kenney 素材
+    └── PackerBenchmark/       # 装箱算法性能基准
+```
+
+## 平台支持
+
+- Standalone / Android / iOS（Unity 2022.3+，URP 无关，核心仅依赖 ugui 与标准模块）。
+- Android 需 `com.unity.modules.androidjni`（已在 `package.json` 声明）。
+
+## 许可证
+
+本包以 **木兰宽松许可证 第2版（MulanPSL-2.0）** 发布，见 [LICENSE.md](LICENSE.md)。
+第三方组件声明见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)（含 guillotiere、K4os.Compression.LZ4，以及 Demo 用的 Kenney CC0 素材）。
