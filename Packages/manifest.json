@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "com.ck.dynamicatlas": "file:com.ck.dynamicatlas",
     "com.besty.unity-skills": "https://github.com/Besty0728/Unity-Skills.git?path=/SkillsForUnity",
     "com.coplaydev.unity-mcp": "https://github.com/CoplayDev/unity-mcp.git?path=/MCPForUnity#main",
     "com.unity.2d.sprite": "1.0.0",

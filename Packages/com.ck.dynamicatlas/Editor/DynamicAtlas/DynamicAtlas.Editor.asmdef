@@ -1,0 +1,20 @@
+{
+    "name": "CK.DynamicAtlas.Editor",
+    "rootNamespace": "CK.DynamicAtlas.Editor",
+    "references": [
+        "GUID:64fcaf7309e334c4084fcf4ad80127b8"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "K4os.Compression.LZ4.dll"
+    ],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

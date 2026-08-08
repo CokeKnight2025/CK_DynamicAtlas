@@ -1,0 +1,44 @@
+{
+  "name": "com.ck.dynamicatlas",
+  "version": "0.1.0",
+  "displayName": "CK Dynamic Atlas",
+  "description": "Runtime dynamic texture atlas system for Unity. Packs sprites into a shared runtime texture atlas at load time, with watermark-driven async repacking, LZ4-compressed streaming data, and a traditional SpriteAtlas comparison demo. Built for Unity 2022.3+.",
+  "unity": "2022.3",
+  "unityRelease": "0f1",
+  "license": "MIT",
+  "keywords": [
+    "atlas",
+    "texture",
+    "sprite",
+    "packing",
+    "dynamic",
+    "runtime",
+    "2d",
+    "optimization"
+  ],
+  "author": {
+    "name": "CK"
+  },
+  "dependencies": {
+    "com.unity.burst": "1.8.18",
+    "com.unity.collections": "2.6.6",
+    "com.unity.mathematics": "1.2.6",
+    "com.unity.ugui": "1.0.0",
+    "com.unity.modules.androidjni": "1.0.0",
+    "com.unity.modules.imageconversion": "1.0.0",
+    "com.unity.modules.ui": "1.0.0",
+    "com.unity.modules.unitywebrequest": "1.0.0"
+  },
+  "samples": [
+    {
+      "displayName": "Dynamic Atlas Demo",
+      "description": "Demo scene comparing the runtime dynamic atlas against a traditional SpriteAtlas workflow. Includes Kenney CC0 test sprites and pre-built streaming data.",
+      "path": "Samples~/DynamicAtlasDemo"
+    },
+    {
+      "displayName": "Packer Benchmark",
+      "description": "Performance benchmark scene for the rectangle bin-packing algorithms (Guillotine / Rect packer).",
+      "path": "Samples~/PackerBenchmark"
+    }
+  ]
+}
