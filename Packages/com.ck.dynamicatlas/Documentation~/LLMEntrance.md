@@ -37,9 +37,19 @@ POST /skill/dynamicatlas_verify_install   {}
 
 所有入口都是 **REST skill**（UnitySkills）。调用前默认已在 Play 模式；不在则先 `editor_play`。
 
+**环境搭建（setup，Editor 侧）**
+
 | Skill | 用途 | 关键参数 |
 |---|---|---|
 | `dynamicatlas_verify_install` | 就绪自检（只读） | 无 |
+| `dynamicatlas_sample_import` | 导入 Sample 到 Assets（幂等） | `sample` = `demo`/`benchmark` |
+| `dynamicatlas_generate_atlas_data` | 生成图集流式数据到 StreamingAssets | 无 |
+| `dynamicatlas_open_sample_scene` | 打开 Sample 场景（带脏场景守卫） | `sample`、`confirm` |
+
+**运行触发（run，需 Play）**
+
+| Skill | 用途 | 关键参数 |
+|---|---|---|
 | `dynamicatlas_demo_run_test` | 触发单个 Demo 测试 | `testName` |
 | `dynamicatlas_demo_run_all` | 冒烟跑全部 Demo 测试 | 无 |
 | `dynamicatlas_benchmark_run` | 触发装箱基准三件套 | 无 |
@@ -54,6 +64,40 @@ POST /skill/dynamicatlas_verify_install   {}
 - 场景：`scene_load`
 
 ---
+
+## 3.5 自然语言命令手册（LLM Command Playbook）
+
+玩家用一句话就能让 AI 搭好并运行 Demo/Benchmark。LLM 应按下列映射执行。
+
+### 命令 A：“帮我搭建 CK_DynamicAtlas 的 Demo 测试环境”
+
+```
+1. dynamicatlas_verify_install                    # 看缺什么
+2. dynamicatlas_sample_import {sample:"demo"}     # 未导入则导入（幂等）
+3. dynamicatlas_generate_atlas_data {}            # 生成/刷新图集数据（幂等）
+4. dynamicatlas_open_sample_scene {sample:"demo"} # 打开 SampleScene
+5. editor_play                                    # 运行
+6. console_get_logs {type:"Log"}                  # 应见 “运行时索引构建完成，共载入 N 个 Sprite”
+7. camera_screenshot                              # 视觉确认 UI/图片渲染
+```
+
+### 命令 B：“帮我跑 CK_DynamicAtlas 的 Benchmark”
+
+```
+1. dynamicatlas_sample_import {sample:"benchmark"}
+2. dynamicatlas_open_sample_scene {sample:"benchmark"}   # 打开 Benchmark.unity
+3. editor_play
+4. dynamicatlas_benchmark_run {}                           # 触发三件套
+5. console_get_logs {type:"Log"}                           # 读 利用率/重叠校验 日志
+```
+> Benchmark 正确性可自动读；**性能数字**须人工全速跑（见 §6）。
+
+### 场景切换守卫（重要）
+`dynamicatlas_open_sample_scene` 的行为：
+- **当前场景有未保存修改** 且 `confirm=false` → **停止**，返回 `needsConfirmation=true` 与 `currentScene`/`targetScene`。此时 LLM **必须**先问用户：“当前场景 X 有未保存修改，是否放弃并前往 Sample 场景？” 用户同意后用 `confirm=true` 重调。
+- 当前场景**干净**（或 `confirm=true`）→ 直接打开目标场景。
+
+> 不要在用户未确认时强行带 `confirm=true`。
 
 ## 4. 标准调用序列
 

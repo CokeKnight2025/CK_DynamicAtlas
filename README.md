@@ -64,6 +64,10 @@ POST /skill/dynamicatlas_demo_run_test    {testName}  # 触发 Demo 测试
 POST /skill/dynamicatlas_benchmark_run    {}          # 触发装箱基准
 ```
 
+**自然语言命令**（接入后对 AI 直接说）：
+- “帮我搭建 CK_DynamicAtlas 的 Demo 测试环境” → 自动导入 Sample、生成图集数据、（经确认后）打开场景并运行
+- “帮我跑 CK_DynamicAtlas 的 Benchmark” → 自动打开 Benchmark 场景并触发三件套
+
 > 自动化聚焦**正确性/冒烟**；**性能数字**需人工全速 Game View 运行。
 > 完整接入指南：[LLM Entrance](Packages/com.ck.dynamicatlas/Documentation~/LLMEntrance.md)
 
