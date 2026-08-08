@@ -1,4 +1,4 @@
-﻿using CK.StreamingAssetStream;
+﻿using CK.AssetStreaming;
 using System;
 using System.Buffers;
 using System.Collections.Concurrent;

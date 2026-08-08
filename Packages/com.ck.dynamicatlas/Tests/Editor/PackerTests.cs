@@ -4,6 +4,7 @@ using NUnit.Framework;
 using Unity.Collections;
 using Unity.Mathematics;
 using CK.RuntimePacker;
+using CK.DynamicAtlas.Runtime;
 
 namespace CK.DynamicAtlas.Tests
 {
@@ -121,7 +122,7 @@ namespace CK.DynamicAtlas.Tests
             {
                 if (positions[i].x >= 0)
                 {
-                    var rect = (positions[i].x, positions[i].y, sizes[i].x, sizes[i].y);
+                    var rect = (x: positions[i].x, y: positions[i].y, w: sizes[i].x, h: sizes[i].y);
                     foreach (var existing in allocated)
                     {
                         bool overlap = rect.x < existing.x + existing.w && existing.x < rect.x + rect.w

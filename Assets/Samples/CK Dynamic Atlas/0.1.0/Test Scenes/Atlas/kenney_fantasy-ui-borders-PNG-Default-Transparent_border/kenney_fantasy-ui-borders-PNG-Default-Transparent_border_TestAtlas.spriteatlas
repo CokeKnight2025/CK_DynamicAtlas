@@ -1,0 +1,172 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!687078895 &4343727234628468602
+SpriteAtlas:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: kenney_fantasy-ui-borders-PNG-Default-Transparent_border_TestAtlas
+  m_EditorData:
+    serializedVersion: 2
+    textureSettings:
+      serializedVersion: 2
+      anisoLevel: 0
+      compressionQuality: 0
+      maxTextureSize: 0
+      textureCompression: 0
+      filterMode: 1
+      generateMipMaps: 0
+      readable: 0
+      crunchedCompression: 0
+      sRGB: 1
+    platformSettings: []
+    packingSettings:
+      serializedVersion: 2
+      padding: 4
+      blockOffset: 1
+      allowAlphaSplitting: 0
+      enableRotation: 0
+      enableTightPacking: 0
+      enableAlphaDilation: 0
+    secondaryTextureSettings: {}
+    variantMultiplier: 1
+    packables:
+    - {fileID: 21300000, guid: 122052672e829b7468f2929f1da7544f, type: 3}
+    - {fileID: 21300000, guid: 4ba789d2d712f174eba0fe04874e9bc2, type: 3}
+    - {fileID: 21300000, guid: 742ecb9c3f199cc4ead2ebedb5569785, type: 3}
+    - {fileID: 21300000, guid: fcdd2044b68c5c94881493fd730769d8, type: 3}
+    - {fileID: 21300000, guid: c30b1ecfa9618734aa69be49be050ce2, type: 3}
+    - {fileID: 21300000, guid: 22fb562d666736541a8f5955e33dc3d4, type: 3}
+    - {fileID: 21300000, guid: 21ac59ef6f6af6b4e8f00d76a492cec0, type: 3}
+    - {fileID: 21300000, guid: ece2d20497ef90f469d695cbf600ff74, type: 3}
+    - {fileID: 21300000, guid: 51cb3e419180cd44da68ae2e85c58328, type: 3}
+    - {fileID: 21300000, guid: 68bf53c0d8fe97249a44cb3a71e0b2a1, type: 3}
+    - {fileID: 21300000, guid: 07eb8dce66c3d8c468f46618e9212c6e, type: 3}
+    - {fileID: 21300000, guid: 49a5aa83756ec4f4e8c9756324b75d2c, type: 3}
+    - {fileID: 21300000, guid: 18fe3feb8f138fe4fb5ad2e8cb024f26, type: 3}
+    - {fileID: 21300000, guid: 4fdc384c9b846fe449677fb0e60dcd3f, type: 3}
+    - {fileID: 21300000, guid: e1bd23343a2722d4ca63c1c1964277a9, type: 3}
+    - {fileID: 21300000, guid: bc0ffbaaa1223374980988b8dfc258b4, type: 3}
+    - {fileID: 21300000, guid: 3e219c149970c9e4d8a56556b585975b, type: 3}
+    - {fileID: 21300000, guid: 4dd68daf5e37c5d419f73478644377dc, type: 3}
+    - {fileID: 21300000, guid: 5b84afc106a8dd448bd19ed1dfb5a334, type: 3}
+    - {fileID: 21300000, guid: f57d9781e4ca9dc44904f25680334289, type: 3}
+    - {fileID: 21300000, guid: 724edae3b72836c4cad3c3dfd6e032aa, type: 3}
+    - {fileID: 21300000, guid: 201dd1b063faebb4bb33297d2b5a9a8e, type: 3}
+    - {fileID: 21300000, guid: fbb4223fae87f59479c704881f0672b3, type: 3}
+    - {fileID: 21300000, guid: 65a32f48de0d6a44ebf229ff21889555, type: 3}
+    - {fileID: 21300000, guid: 6612c517f48f5174bb1fb0c7c538ab59, type: 3}
+    - {fileID: 21300000, guid: a3f627247799bc0468b187db310668ea, type: 3}
+    - {fileID: 21300000, guid: 9d28075e7457dec4eae0b5f77a352e00, type: 3}
+    - {fileID: 21300000, guid: 9153888f46de1294a9bb620a16a24a80, type: 3}
+    - {fileID: 21300000, guid: 91095f9ebcc303342b67b428f00e4a6e, type: 3}
+    - {fileID: 21300000, guid: b4637459cc13e0846b4a699c804ca4e8, type: 3}
+    - {fileID: 21300000, guid: ee879f8d7d2f65c4dad0ffb749654206, type: 3}
+    - {fileID: 21300000, guid: e1203ea9788461d4785917f110bfd565, type: 3}
+    bindAsDefault: 1
+    isAtlasV2: 0
+    cachedData: {fileID: 0}
+    packedSpriteRenderDataKeys:
+    - 201dd1b063faebb4bb33297d2b5a9a8e: 21300000
+    - 68bf53c0d8fe97249a44cb3a71e0b2a1: 21300000
+    - 51cb3e419180cd44da68ae2e85c58328: 21300000
+    - f57d9781e4ca9dc44904f25680334289: 21300000
+    - 5b84afc106a8dd448bd19ed1dfb5a334: 21300000
+    - 4ba789d2d712f174eba0fe04874e9bc2: 21300000
+    - 49a5aa83756ec4f4e8c9756324b75d2c: 21300000
+    - 724edae3b72836c4cad3c3dfd6e032aa: 21300000
+    - ece2d20497ef90f469d695cbf600ff74: 21300000
+    - 3e219c149970c9e4d8a56556b585975b: 21300000
+    - a3f627247799bc0468b187db310668ea: 21300000
+    - e1bd23343a2722d4ca63c1c1964277a9: 21300000
+    - fcdd2044b68c5c94881493fd730769d8: 21300000
+    - 6612c517f48f5174bb1fb0c7c538ab59: 21300000
+    - 122052672e829b7468f2929f1da7544f: 21300000
+    - 65a32f48de0d6a44ebf229ff21889555: 21300000
+    - b4637459cc13e0846b4a699c804ca4e8: 21300000
+    - e1203ea9788461d4785917f110bfd565: 21300000
+    - bc0ffbaaa1223374980988b8dfc258b4: 21300000
+    - 18fe3feb8f138fe4fb5ad2e8cb024f26: 21300000
+    - 4fdc384c9b846fe449677fb0e60dcd3f: 21300000
+    - 742ecb9c3f199cc4ead2ebedb5569785: 21300000
+    - 22fb562d666736541a8f5955e33dc3d4: 21300000
+    - ee879f8d7d2f65c4dad0ffb749654206: 21300000
+    - 9d28075e7457dec4eae0b5f77a352e00: 21300000
+    - 91095f9ebcc303342b67b428f00e4a6e: 21300000
+    - 07eb8dce66c3d8c468f46618e9212c6e: 21300000
+    - fbb4223fae87f59479c704881f0672b3: 21300000
+    - 9153888f46de1294a9bb620a16a24a80: 21300000
+    - 4dd68daf5e37c5d419f73478644377dc: 21300000
+    - c30b1ecfa9618734aa69be49be050ce2: 21300000
+    - 21ac59ef6f6af6b4e8f00d76a492cec0: 21300000
+  m_MasterAtlas: {fileID: 0}
+  m_PackedSprites:
+  - {fileID: 21300000, guid: 201dd1b063faebb4bb33297d2b5a9a8e, type: 3}
+  - {fileID: 21300000, guid: 68bf53c0d8fe97249a44cb3a71e0b2a1, type: 3}
+  - {fileID: 21300000, guid: 51cb3e419180cd44da68ae2e85c58328, type: 3}
+  - {fileID: 21300000, guid: f57d9781e4ca9dc44904f25680334289, type: 3}
+  - {fileID: 21300000, guid: 5b84afc106a8dd448bd19ed1dfb5a334, type: 3}
+  - {fileID: 21300000, guid: 4ba789d2d712f174eba0fe04874e9bc2, type: 3}
+  - {fileID: 21300000, guid: 49a5aa83756ec4f4e8c9756324b75d2c, type: 3}
+  - {fileID: 21300000, guid: 724edae3b72836c4cad3c3dfd6e032aa, type: 3}
+  - {fileID: 21300000, guid: ece2d20497ef90f469d695cbf600ff74, type: 3}
+  - {fileID: 21300000, guid: 3e219c149970c9e4d8a56556b585975b, type: 3}
+  - {fileID: 21300000, guid: a3f627247799bc0468b187db310668ea, type: 3}
+  - {fileID: 21300000, guid: e1bd23343a2722d4ca63c1c1964277a9, type: 3}
+  - {fileID: 21300000, guid: fcdd2044b68c5c94881493fd730769d8, type: 3}
+  - {fileID: 21300000, guid: 6612c517f48f5174bb1fb0c7c538ab59, type: 3}
+  - {fileID: 21300000, guid: 122052672e829b7468f2929f1da7544f, type: 3}
+  - {fileID: 21300000, guid: 65a32f48de0d6a44ebf229ff21889555, type: 3}
+  - {fileID: 21300000, guid: b4637459cc13e0846b4a699c804ca4e8, type: 3}
+  - {fileID: 21300000, guid: e1203ea9788461d4785917f110bfd565, type: 3}
+  - {fileID: 21300000, guid: bc0ffbaaa1223374980988b8dfc258b4, type: 3}
+  - {fileID: 21300000, guid: 18fe3feb8f138fe4fb5ad2e8cb024f26, type: 3}
+  - {fileID: 21300000, guid: 4fdc384c9b846fe449677fb0e60dcd3f, type: 3}
+  - {fileID: 21300000, guid: 742ecb9c3f199cc4ead2ebedb5569785, type: 3}
+  - {fileID: 21300000, guid: 22fb562d666736541a8f5955e33dc3d4, type: 3}
+  - {fileID: 21300000, guid: ee879f8d7d2f65c4dad0ffb749654206, type: 3}
+  - {fileID: 21300000, guid: 9d28075e7457dec4eae0b5f77a352e00, type: 3}
+  - {fileID: 21300000, guid: 91095f9ebcc303342b67b428f00e4a6e, type: 3}
+  - {fileID: 21300000, guid: 07eb8dce66c3d8c468f46618e9212c6e, type: 3}
+  - {fileID: 21300000, guid: fbb4223fae87f59479c704881f0672b3, type: 3}
+  - {fileID: 21300000, guid: 9153888f46de1294a9bb620a16a24a80, type: 3}
+  - {fileID: 21300000, guid: 4dd68daf5e37c5d419f73478644377dc, type: 3}
+  - {fileID: 21300000, guid: c30b1ecfa9618734aa69be49be050ce2, type: 3}
+  - {fileID: 21300000, guid: 21ac59ef6f6af6b4e8f00d76a492cec0, type: 3}
+  m_PackedSpriteNamesToIndex:
+  - panel-transparent-border-021
+  - panel-transparent-border-009
+  - panel-transparent-border-008
+  - panel-transparent-border-019
+  - panel-transparent-border-018
+  - panel-transparent-border-001
+  - panel-transparent-border-011
+  - panel-transparent-border-020
+  - panel-transparent-border-007
+  - panel-transparent-border-016
+  - panel-transparent-border-025
+  - panel-transparent-border-014
+  - panel-transparent-border-003
+  - panel-transparent-border-024
+  - panel-transparent-border-000
+  - panel-transparent-border-023
+  - panel-transparent-border-029
+  - panel-transparent-border-031
+  - panel-transparent-border-015
+  - panel-transparent-border-012
+  - panel-transparent-border-013
+  - panel-transparent-border-002
+  - panel-transparent-border-005
+  - panel-transparent-border-030
+  - panel-transparent-border-026
+  - panel-transparent-border-028
+  - panel-transparent-border-010
+  - panel-transparent-border-022
+  - panel-transparent-border-027
+  - panel-transparent-border-017
+  - panel-transparent-border-004
+  - panel-transparent-border-006
+  m_RenderDataMap: {}
+  m_Tag: kenney_fantasy-ui-borders-PNG-Default-Transparent_border_TestAtlas
+  m_IsVariant: 0

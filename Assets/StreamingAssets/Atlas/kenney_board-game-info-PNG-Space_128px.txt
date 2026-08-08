@@ -11,8 +11,8 @@ blank_panel_4,128,128,1324
 cards_4,128,128,2738
 cards_text_4,128,128,3468
 choking_hazard_4,128,128,2427
-choking_hazard_age_4,128,128,3501
-choking_hazard_age_text_4,128,128,4950
+choking_hazard_age_4,128,128,3502
+choking_hazard_age_text_4,128,128,4951
 choking_hazard_text_4,128,128,3854
 duration_10_4,128,128,3864
 duration_120_4,128,128,3979
@@ -67,7 +67,7 @@ players_2_7_4,128,128,3943
 players_2_8_4,128,128,3929
 players_2_9_4,128,128,3923
 players_3_10_4,128,128,3958
-players_3_11,128,128,3651
+players_3_11,128,128,3672
 players_3_4_4,128,128,3923
 players_3_5_4,128,128,3905
 players_3_6_4,128,128,3895

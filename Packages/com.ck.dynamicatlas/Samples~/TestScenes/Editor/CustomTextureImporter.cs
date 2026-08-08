@@ -6,6 +6,7 @@ public class CustomTextureImporter : AssetPostprocessor
 {
     // 目标文件夹从 DynamicAtlasConfig.editorCompression.atlasSourceDirectory 读取，
     // 不再硬编码。路径必须以 "Assets/" 开头，且使用正斜杠 "/"
+    // 默认指向已导入的 UPM Samples 图集目录：Assets/Samples/CK Dynamic Atlas/<version>/Test Scenes/Atlas
     private static string TargetFolder => DynamicAtlasConfig.Default.editorCompression.atlasSourceDirectory;
 
     void OnPreprocessTexture()

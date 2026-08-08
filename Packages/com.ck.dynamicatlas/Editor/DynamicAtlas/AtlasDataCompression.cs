@@ -17,6 +17,9 @@ namespace CK.DynamicAtlas.Editor
     {
         private const int Padding = 4; // must be a multiple of 4
 
+        // SessionState key: 记住上次选择的图集源文件夹
+        private const string LastSourceDirKey = "CK.DynamicAtlas.LastAtlasSourceDir";
+
         // --- 强制指定无 BOM 的 UTF-8 编码 ---
         private static readonly Encoding UTF8NoBOM = new UTF8Encoding(false);
 
@@ -25,17 +28,33 @@ namespace CK.DynamicAtlas.Editor
         {
             var cfg = DynamicAtlasConfig.Default;
 
-            string sourceDir = cfg.editorCompression.atlasSourceDirectory;
-            string outputSubDir = cfg.editorCompression.compressionOutputDirectory;
-            string outputDir = Path.Combine(Application.streamingAssetsPath, outputSubDir);
+            // 弹出文件夹选择框，默认定位到上次选择的目录（或配置的默认目录）
+            string defaultDir = SessionState.GetString(LastSourceDirKey, cfg.editorCompression.atlasSourceDirectory);
+            string sourceDir = EditorUtility.OpenFolderPanel("Select Atlas Source Folder", defaultDir, string.Empty);
 
-            if (!Directory.Exists(outputDir)) Directory.CreateDirectory(outputDir);
+            // 用户取消选择
+            if (string.IsNullOrEmpty(sourceDir))
+                return;
+
+            // AssetDatabase 只能索引 Assets 下的资源，选了项目外目录直接报错中止
+            if (string.IsNullOrEmpty(GetRelativeAssetPath(sourceDir)))
+            {
+                Debug.LogError($"[DynamicAtlas] Selected folder must be inside the project's Assets folder: {sourceDir}");
+                return;
+            }
+
+            SessionState.SetString(LastSourceDirKey, sourceDir);
 
             if (!Directory.Exists(sourceDir))
             {
                 Debug.LogError(LocalizationText.Instance.GetFormat(LogKeys.TargetFolderNotFound, sourceDir));
                 return;
             }
+
+            string outputSubDir = cfg.editorCompression.compressionOutputDirectory;
+            string outputDir = Path.Combine(Application.streamingAssetsPath, outputSubDir);
+
+            if (!Directory.Exists(outputDir)) Directory.CreateDirectory(outputDir);
 
             DirectoryInfo rootDir = new DirectoryInfo(sourceDir);
             DirectoryInfo[] subDirs = rootDir.GetDirectories();
@@ -243,7 +262,9 @@ namespace CK.DynamicAtlas.Editor
             fullPath = fullPath.Replace("\\", "/");
             int index = fullPath.IndexOf("Assets/");
             if (index != -1) return fullPath.Substring(index);
-            return "Assets";
+
+            // 项目外路径（不在 Assets 下）无法被 AssetDatabase 索引，返回空串让调用方跳过
+            return string.Empty;
         }
     }
 }

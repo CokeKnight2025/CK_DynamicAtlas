@@ -1,4 +1,3 @@
-using CK.DynamicAtlas.Runtime.Streaming;
 using System;
 using System.Collections;
 using System.Collections.Generic;

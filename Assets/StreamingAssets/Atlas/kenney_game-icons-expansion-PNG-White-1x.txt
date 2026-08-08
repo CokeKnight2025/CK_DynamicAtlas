@@ -70,7 +70,7 @@ keySmall_2,50,50,469
 keySmall_3d_2,50,50,733
 mouse_10,50,50,830
 mouseLeft_2,50,50,766
-mouseMiddle_2,50,50,929
+mouseMiddle_2,50,50,930
 mouseRight_2,50,50,774
 pointer_2,50,50,806
 toolBrush_2,50,50,828

@@ -1,6 +1,6 @@
-icon_arrow_1,96,96,1419
-icon_arrow_curved_1,96,96,3270
-icon_arrow_rotate_1,96,96,3459
+icon_arrow_1,96,96,1418
+icon_arrow_curved_1,96,96,3272
+icon_arrow_rotate_1,96,96,3458
 icon_burst_1,96,96,1846
 icon_button_a_1,96,96,1768
 icon_button_b_1,96,96,946
@@ -9,7 +9,7 @@ icon_button_r_1,96,96,1242
 icon_button_x_1,96,96,2197
 icon_button_y_1,96,96,1526
 icon_checkmark_11,96,96,1854
-icon_cog_1,96,96,4484
+icon_cog_1,96,96,4472
 icon_cross_11,96,96,1620
 icon_crosshair_1,96,96,3462
 icon_fire_1,96,96,2337
@@ -19,7 +19,7 @@ icon_key_1,96,96,3102
 icon_lock_1,96,96,2620
 icon_menu_1,96,96,357
 icon_microphone_1,96,96,2281
-icon_money_1,96,96,2390
+icon_money_1,96,96,2393
 icon_music_1,96,96,1764
 icon_music_disabled_1,96,96,1941
 icon_pause_1,96,96,411
@@ -28,15 +28,15 @@ icon_pedal_brake_1,96,96,929
 icon_play_1,96,96,1693
 icon_save_1,96,96,546
 icon_search_1,96,96,2401
-icon_shield_1,96,96,4505
+icon_shield_1,96,96,4507
 icon_size_larger_1,96,96,1698
 icon_size_smaller_1,96,96,1556
 icon_skull_1,96,96,2274
 icon_sound_1,96,96,2320
 icon_sound_disabled_1,96,96,2141
 icon_star_1,96,96,2057
-icon_steering_wheel_1,96,96,2757
-icon_sword_1,96,96,2865
+icon_steering_wheel_1,96,96,2756
+icon_sword_1,96,96,2868
 icon_talk_1,96,96,1403
 icon_target_1,96,96,3282
 icon_wrench_1,96,96,2239

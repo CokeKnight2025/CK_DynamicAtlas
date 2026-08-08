@@ -2,7 +2,9 @@
     "name": "DynamicAtlas.Editor",
     "rootNamespace": "",
     "references": [
-        "DynamicAtlas.Runtime"
+        "DynamicAtlas.Runtime",
+        "SAS.Editor",
+        "SAS.Runtime"
     ],
     "includePlatforms": [
         "Editor"

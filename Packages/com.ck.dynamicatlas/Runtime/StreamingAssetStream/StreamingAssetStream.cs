@@ -5,7 +5,7 @@ using UnityEngine;
 using System.Runtime.InteropServices;
 #endif
 
-namespace CK.StreamingAssetStream
+namespace CK.AssetStreaming
 {
     public class StreamingAssetStream : Stream
     {

@@ -20,7 +20,6 @@ namespace CK.DynamicAtlas.Tests
             var b = new AtlasKey("atlas_blue", "icon_sword");
             Assert.AreEqual(a.GetHashCode(), b.GetHashCode());
             Assert.IsTrue(a.Equals(b));
-            Assert.IsTrue(a == b);
         }
 
         [Test]

@@ -1,6 +1,6 @@
 button_rectangle_depth_line_3,384,128,942
 button_rectangle_line_3,384,128,2090
-button_round_depth_line_3,128,128,6838
+button_round_depth_line_3,128,128,6832
 button_round_line_3,128,128,5844
 button_square_depth_line_3,128,128,806
 button_square_line_3,128,128,1945
@@ -16,7 +16,7 @@ icon_play_dark_1,60,68,943
 icon_play_light_1,60,68,1227
 icon_play_outline_1,68,76,1710
 icon_repeat_dark_1,82,72,1727
-icon_repeat_light_1,82,72,1957
+icon_repeat_light_1,82,72,1958
 icon_repeat_outline_1,90,80,3002
 input_outline_rectangle_1,384,128,1749
 input_outline_square_1,128,128,1618

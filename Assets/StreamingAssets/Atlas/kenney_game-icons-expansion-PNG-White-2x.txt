@@ -3,13 +3,13 @@ cloud_3,100,100,1466
 cloudUpload_3,100,100,1444
 coin_3,100,100,2395
 controllerTilt_3,100,100,1073
-controllerTilt_left_3,100,100,2827
-controllerTilt_right_3,100,100,2732
+controllerTilt_left_3,100,100,2815
+controllerTilt_right_3,100,100,2724
 cpu_3,100,100,409
 cursor_3,100,100,1435
 deviceTilt_3,100,100,746
-deviceTilt_left_3,100,100,2868
-deviceTilt_right_3,100,100,2798
+deviceTilt_left_3,100,100,2872
+deviceTilt_right_3,100,100,2799
 diamond_3,100,100,1246
 download_3,100,100,1173
 DPAD_3,100,100,438

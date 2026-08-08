@@ -20,7 +20,7 @@ barBlue_verticalMid,18,18,101
 barBlue_verticalTop,18,9,267
 barGreen_horizontalLeft,9,18,265
 barGreen_horizontalMid,18,18,149
-barGreen_horizontalRight,9,18,277
+barGreen_horizontalRight,9,18,280
 barGreen_verticalBottom,18,9,250
 barGreen_verticalMid,18,18,104
 barGreen_verticalTop,18,9,269
@@ -38,8 +38,8 @@ barYellow_verticalMid,18,18,95
 barYellow_verticalTop,18,9,270
 buttonLong_beige,190,49,819
 buttonLong_beige_pressed,190,45,752
-buttonLong_blue,190,49,767
-buttonLong_blue_pressed,190,45,700
+buttonLong_blue,190,49,764
+buttonLong_blue_pressed,190,45,697
 buttonLong_brown,190,49,842
 buttonLong_brown_pressed,190,45,735
 buttonLong_grey,190,49,761
@@ -47,7 +47,7 @@ buttonLong_grey_pressed,190,45,702
 buttonRound_beige,35,38,1090
 buttonRound_blue,35,38,1089
 buttonRound_brown,35,38,1079
-buttonRound_grey,35,38,1057
+buttonRound_grey,35,38,1058
 buttonSquare_beige,45,49,671
 buttonSquare_beige_pressed,45,45,607
 buttonSquare_blue,45,49,627

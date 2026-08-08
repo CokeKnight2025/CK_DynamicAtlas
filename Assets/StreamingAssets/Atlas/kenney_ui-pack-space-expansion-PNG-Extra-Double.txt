@@ -46,7 +46,7 @@ crosshair_a_1,60,60,1702
 crosshair_b_1,56,56,1665
 crosshair_c_1,60,60,814
 crosshair_d_1,56,56,543
-cursor_a_1,42,42,988
+cursor_a_1,42,42,982
 cursor_b_1,48,48,954
 cursor_c_1,38,38,847
 cursor_d_1,40,40,870
@@ -63,7 +63,7 @@ panel_glass_notches_1,128,128,1659
 panel_glass_notches_top_1,128,128,1213
 panel_glass_screws_1,128,128,1045
 panel_glass_tab_1,128,128,1243
-panel_glass_tab_blade_1,128,128,2106
+panel_glass_tab_blade_1,128,128,2111
 panel_rectangle_1,384,128,1315
 panel_rectangle_screws_1,384,128,965
 panel_square_1,128,128,1179

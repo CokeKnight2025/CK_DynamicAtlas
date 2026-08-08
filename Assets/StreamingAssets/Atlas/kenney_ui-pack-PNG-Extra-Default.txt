@@ -1,6 +1,6 @@
 button_rectangle_depth_line_2,192,64,478
 button_rectangle_line_2,192,64,427
-button_round_depth_line_2,64,64,2415
+button_round_depth_line_2,64,64,2408
 button_round_line_2,64,64,2029
 button_square_depth_line_2,64,64,442
 button_square_line_2,64,64,393

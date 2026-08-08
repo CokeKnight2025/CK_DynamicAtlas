@@ -46,10 +46,10 @@ button_square_header_large_rectangle_3,384,128,1158
 button_square_header_large_rectangle_screws_3,384,128,1336
 button_square_header_large_square_3,128,128,1021
 button_square_header_large_square_screws_3,128,128,1199
-button_square_header_notch_rectangle_3,384,128,1363
-button_square_header_notch_rectangle_screws_3,384,128,1483
-button_square_header_notch_square_3,128,128,1226
-button_square_header_notch_square_screws_3,128,128,1346
+button_square_header_notch_rectangle_3,384,128,1360
+button_square_header_notch_rectangle_screws_3,384,128,1480
+button_square_header_notch_square_3,128,128,1223
+button_square_header_notch_square_screws_3,128,128,1343
 button_square_header_small_rectangle_3,384,128,1158
 button_square_header_small_rectangle_screws_3,384,128,1336
 button_square_header_small_square_3,128,128,1022

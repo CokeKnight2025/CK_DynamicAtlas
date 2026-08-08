@@ -1,5 +1,5 @@
-using CK.StreamingAssetStream;
-using CK.StreamingAssetStream.Editor;
+using CK.AssetStreaming;
+using CK.AssetStreaming.Editor;
 using System.Collections.Generic;
 using System.IO;
 using UnityEditor;

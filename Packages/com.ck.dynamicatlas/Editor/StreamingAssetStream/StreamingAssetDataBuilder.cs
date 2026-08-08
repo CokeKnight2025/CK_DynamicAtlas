@@ -3,7 +3,7 @@ using System.IO;
 using UnityEditor;
 using UnityEngine;
 
-namespace CK.StreamingAssetStream.Editor
+namespace CK.AssetStreaming.Editor
 {
     /// <summary>
     /// SASData 统一构建管线。所有流加载数据的生成必须从此接口“过一手”。

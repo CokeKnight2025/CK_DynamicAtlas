@@ -131,7 +131,8 @@ namespace CK.DynamicAtlas.Runtime
 
             editorCompression = new AtlasEditorCompressionConfig
             {
-                atlasSourceDirectory = "Assets/Atlas",
+                // 默认指向已通过 Package Manager 导入的 UPM Samples 图集目录
+                atlasSourceDirectory = "Assets/Samples/CK Dynamic Atlas/0.1.0/Test Scenes/Atlas",
                 compressionOutputDirectory = "Atlas",
                 compressionMaxTextureSize = 512,
                 useLZ4Compression = true
