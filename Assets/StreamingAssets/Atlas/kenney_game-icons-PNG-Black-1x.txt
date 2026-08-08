@@ -40,7 +40,7 @@ film,50,50,453
 forward,50,50,378
 gamepad,50,50,353
 gamepad1,50,50,763
-gamepad2,50,50,810
+gamepad2,50,50,808
 gamepad3,50,50,797
 gamepad4,50,50,798
 gear,50,50,901
@@ -98,7 +98,7 @@ upLeft,50,50,353
 upRight,50,50,433
 video,50,50,472
 warning,50,50,617
-wrench,50,50,671
+wrench,50,50,669
 zoom_4,50,50,732
 zoomDefault,50,50,764
 zoomIn,50,50,774

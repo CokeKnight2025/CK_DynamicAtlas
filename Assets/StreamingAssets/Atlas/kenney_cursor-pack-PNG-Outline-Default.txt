@@ -167,7 +167,7 @@ tool_shovel_2,32,32,691
 tool_sword_a_2,32,32,573
 tool_sword_b_2,32,32,678
 tool_torch_2,32,32,674
-tool_wand_2,32,32,677
+tool_wand_2,32,32,674
 tool_watering_can_2,32,32,822
 tool_wrench_2,32,32,659
 tracking_horizontal_2,32,32,421

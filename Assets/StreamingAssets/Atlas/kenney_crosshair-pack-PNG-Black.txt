@@ -59,12 +59,12 @@ crosshair058,64,64,1017
 crosshair059,64,64,736
 crosshair060,64,64,1480
 crosshair061,64,64,2157
-crosshair062,64,64,2762
+crosshair062,64,64,2772
 crosshair063,64,64,2150
 crosshair064,64,64,2558
-crosshair065,64,64,2356
+crosshair065,64,64,2353
 crosshair066,64,64,2041
-crosshair067,64,64,1973
+crosshair067,64,64,1971
 crosshair068,64,64,2496
 crosshair069,64,64,1784
 crosshair070,64,64,432
@@ -75,7 +75,7 @@ crosshair074,64,64,1410
 crosshair075,64,64,2155
 crosshair076,64,64,2654
 crosshair077,64,64,2194
-crosshair078,64,64,2881
+crosshair078,64,64,2886
 crosshair079,64,64,2166
 crosshair080,64,64,2276
 crosshair081,64,64,2471
@@ -91,7 +91,7 @@ crosshair090,64,64,2183
 crosshair091,64,64,2218
 crosshair092,64,64,2547
 crosshair093,64,64,2639
-crosshair094,64,64,2374
+crosshair094,64,64,2372
 crosshair095,64,64,2219
 crosshair096,64,64,2022
 crosshair097,64,64,1171
@@ -102,8 +102,8 @@ crosshair101,64,64,1548
 crosshair102,64,64,1302
 crosshair103,64,64,2191
 crosshair104,64,64,2152
-crosshair105,64,64,2803
-crosshair106,64,64,2450
+crosshair105,64,64,2809
+crosshair106,64,64,2444
 crosshair107,64,64,2507
 crosshair108,64,64,2546
 crosshair109,64,64,2533
@@ -128,9 +128,9 @@ crosshair127,64,64,523
 crosshair128,64,64,613
 crosshair129,64,64,583
 crosshair130,64,64,548
-crosshair131,64,64,2019
-crosshair132,64,64,2104
-crosshair133,64,64,2495
+crosshair131,64,64,2020
+crosshair132,64,64,2102
+crosshair133,64,64,2498
 crosshair134,64,64,2599
 crosshair135,64,64,2255
 crosshair136,64,64,2167
@@ -174,7 +174,7 @@ crosshair173,64,64,1329
 crosshair174,64,64,1458
 crosshair175,64,64,1458
 crosshair176,64,64,1282
-crosshair177,64,64,1337
+crosshair177,64,64,1338
 crosshair178,64,64,1363
 crosshair179,64,64,867
 crosshair180,64,64,1489

@@ -19,10 +19,10 @@ dpad_small_6,96,96,1225
 joystick_circle_nub_a_6,64,64,1428
 joystick_circle_nub_b_6,64,64,1300
 joystick_circle_nub_c_6,64,64,1231
-joystick_circle_pad_a_6,128,128,3467
-joystick_circle_pad_b_6,128,128,3484
-joystick_circle_pad_c_6,128,128,3892
-joystick_circle_pad_d_6,128,128,3061
+joystick_circle_pad_a_6,128,128,3464
+joystick_circle_pad_b_6,128,128,3482
+joystick_circle_pad_c_6,128,128,3890
+joystick_circle_pad_d_6,128,128,3059
 joystick_hexagon_nub_a_6,64,64,1549
 joystick_hexagon_nub_b_6,64,64,1426
 joystick_hexagon_nub_c_6,64,64,1351

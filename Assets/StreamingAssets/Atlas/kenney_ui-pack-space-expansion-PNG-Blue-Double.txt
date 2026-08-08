@@ -1,8 +1,8 @@
-bar_round_gloss_large_1,192,48,1502
-bar_round_gloss_large_l_1,24,48,906
+bar_round_gloss_large_1,192,48,1508
+bar_round_gloss_large_l_1,24,48,910
 bar_round_gloss_large_m_1,48,48,207
-bar_round_gloss_large_r_1,24,48,887
-bar_round_gloss_large_square_1,48,48,1389
+bar_round_gloss_large_r_1,24,48,896
+bar_round_gloss_large_square_1,48,48,1395
 bar_round_gloss_small_1,192,32,937
 bar_round_gloss_small_l_1,16,32,539
 bar_round_gloss_small_m_1,32,32,155
@@ -46,10 +46,10 @@ button_square_header_large_rectangle_1,384,128,1143
 button_square_header_large_rectangle_screws_1,384,128,1321
 button_square_header_large_square_1,128,128,1006
 button_square_header_large_square_screws_1,128,128,1184
-button_square_header_notch_rectangle_1,384,128,1357
-button_square_header_notch_rectangle_screws_1,384,128,1487
-button_square_header_notch_square_1,128,128,1220
-button_square_header_notch_square_screws_1,128,128,1350
+button_square_header_notch_rectangle_1,384,128,1352
+button_square_header_notch_rectangle_screws_1,384,128,1482
+button_square_header_notch_square_1,128,128,1215
+button_square_header_notch_square_screws_1,128,128,1345
 button_square_header_small_rectangle_1,384,128,1143
 button_square_header_small_rectangle_screws_1,384,128,1321
 button_square_header_small_square_1,128,128,1007

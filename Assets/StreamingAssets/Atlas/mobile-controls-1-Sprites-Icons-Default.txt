@@ -16,7 +16,7 @@ icon_fire,48,48,968
 icon_hand,48,48,864
 icon_jump,48,48,1103
 icon_key,48,48,1356
-icon_lock,48,48,1049
+icon_lock,48,48,1048
 icon_menu,48,48,223
 icon_microphone,48,48,1153
 icon_money,48,48,1196
@@ -28,7 +28,7 @@ icon_pedal_brake,48,48,604
 icon_play,48,48,733
 icon_save,48,48,561
 icon_search,48,48,1038
-icon_shield,48,48,1616
+icon_shield,48,48,1620
 icon_size_larger,48,48,519
 icon_size_smaller,48,48,530
 icon_skull,48,48,1059
@@ -36,7 +36,7 @@ icon_sound,48,48,1058
 icon_sound_disabled,48,48,1133
 icon_star,48,48,944
 icon_steering_wheel,48,48,1249
-icon_sword,48,48,1290
+icon_sword,48,48,1293
 icon_talk,48,48,468
 icon_target,48,48,1582
 icon_wrench,48,48,1065

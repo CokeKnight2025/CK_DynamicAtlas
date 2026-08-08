@@ -79,6 +79,9 @@ crashlytics-build.properties
 # TestRunner generated files
 InitTestScene*.unity*
 
+# UPM imported samples (users re-import via Package Manager; canonical copy lives in Packages/com.ck.dynamicatlas/Samples~)
+/[Aa]ssets/Samples/
+
 # Addressables default ignores, before user customizations
 /ServerData
 /[Aa]ssets/StreamingAssets/aa*

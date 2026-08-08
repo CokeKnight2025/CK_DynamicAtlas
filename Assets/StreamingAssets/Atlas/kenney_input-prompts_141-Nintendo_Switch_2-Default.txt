@@ -31,7 +31,7 @@ switch_button_zl_outline,64,64,1064
 switch_button_zr,64,64,1035
 switch_button_zr_outline,64,64,1190
 switch_buttons,64,64,718
-switch_buttons_all,64,64,1265
+switch_buttons_all,64,64,1260
 switch_buttons_down,64,64,1360
 switch_buttons_down_outline,64,64,914
 switch_buttons_horizontal,64,64,1545
@@ -48,7 +48,7 @@ switch_buttons_vertical_outline,64,64,783
 switch_down,64,64,1249
 switch_down_outline,64,64,1504
 switch_dpad,64,64,924
-switch_dpad_all,64,64,1537
+switch_dpad_all,64,64,1541
 switch_dpad_down,64,64,1457
 switch_dpad_down_outline,64,64,867
 switch_dpad_horizontal,64,64,1552
@@ -58,7 +58,7 @@ switch_dpad_left_outline,64,64,848
 switch_dpad_none,64,64,839
 switch_dpad_right,64,64,1437
 switch_dpad_right_outline,64,64,865
-switch_dpad_up,64,64,1265
+switch_dpad_up,64,64,1263
 switch_dpad_up_outline,64,64,876
 switch_dpad_vertical,64,64,1674
 switch_dpad_vertical_outline,64,64,860
@@ -89,13 +89,13 @@ switch_left_outline,64,64,1485
 switch_right,64,64,1275
 switch_right_outline,64,64,1493
 switch_stick_l,64,64,1624
-switch_stick_l_down,64,64,1804
+switch_stick_l_down,64,64,1800
 switch_stick_l_horizontal,64,64,1597
 switch_stick_l_left,64,64,1646
 switch_stick_l_press,64,64,1705
 switch_stick_l_right,64,64,1637
 switch_stick_l_up,64,64,1716
-switch_stick_l_vertical,64,64,1893
+switch_stick_l_vertical,64,64,1888
 switch_stick_r,64,64,1701
 switch_stick_r_down,64,64,1845
 switch_stick_r_horizontal,64,64,1667
@@ -103,7 +103,7 @@ switch_stick_r_left,64,64,1701
 switch_stick_r_press,64,64,1770
 switch_stick_r_right,64,64,1697
 switch_stick_r_up,64,64,1784
-switch_stick_r_vertical,64,64,1926
+switch_stick_r_vertical,64,64,1925
 switch_stick_side_l,64,64,807
 switch_stick_side_r,64,64,891
 switch_stick_top_l,64,64,1751

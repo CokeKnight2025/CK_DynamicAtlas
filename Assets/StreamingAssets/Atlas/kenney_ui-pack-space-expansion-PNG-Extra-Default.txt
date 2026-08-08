@@ -1,7 +1,7 @@
-bar_shadow_round_large,96,24,365
-bar_shadow_round_large_l,12,24,209
+bar_shadow_round_large,96,24,368
+bar_shadow_round_large_l,12,24,211
 bar_shadow_round_large_m,24,24,54
-bar_shadow_round_large_r,12,24,207
+bar_shadow_round_large_r,12,24,209
 bar_shadow_round_large_square,24,24,325
 bar_shadow_round_outline_large,96,24,568
 bar_shadow_round_outline_large_l,12,24,302
