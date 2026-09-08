@@ -37,21 +37,55 @@ https://github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dyna
 2. **生成图集数据**：菜单 `Tools/CK/DynamicAtlas/Compress Atlas Data (Fast GPU)`，将源图（默认 `Assets/Atlas`）压缩为 `StreamingAssets` 下的 `.sasdata` + `.txt` 与总表。
 3. **运行**：打开 Demo 场景，进入 Play，对比动态图集与传统图集表现。
 
-最小代码：
+最小代码（完整闭环：加载 → 拿到可显示 Sprite → 重排响应 → 释放销毁）：
 
 ```csharp
-using CK.DynamicAtlas.Runtime;
+using UnityEngine;
+using CK.DynamicAtlas.Runtime;   // AtlasManager / DynamicAtlasConfig / IDynamicAtlasHandler
 
-public class Demo : MonoBehaviour
+public class Demo : MonoBehaviour, IDynamicAtlasHandler
 {
+    private AtlasManager _manager;
+    private SpriteRenderer _renderer;
+
     void Start()
     {
-        var manager = gameObject.AddComponent<AtlasManager>();
-        manager.Init(DynamicAtlasConfig.Default);
-        manager.EnsureRegionLoaded("atlasName", "spriteName", ok => { /* ... */ });
+        _manager = gameObject.AddComponent<AtlasManager>();
+        _manager.Init(DynamicAtlasConfig.Default);
+        _manager.Handler = this;
+
+        _renderer = new GameObject("SpriteView").AddComponent<SpriteRenderer>();
+
+        // 加载成功回调是 bool；真正的 Sprite 在 OnDataLoaded 里给你
+        _manager.EnsureRegionLoaded("ui", "icon_home", ok =>
+            Debug.Log($"加载{(ok ? "成功" : "失败")}"));
+    }
+
+    // 区域已装入图集：用图集纹理 + 像素矩形创建可显示 Sprite
+    public void OnDataLoaded(string atlasName, string spriteName, Texture2D atlasTexture, Rect pixelRect)
+    {
+        _renderer.sprite = Sprite.Create(atlasTexture, pixelRect,
+            new Vector2(0.5f, 0.5f), DynamicAtlasConfig.Default.defaultPixelsPerUnit);
+    }
+
+    // 异步重排后图集纹理/位置变了：重建 Sprite 指向新位置
+    public void OnDataRepacked(string atlasName, string spriteName, Texture2D newAtlasTexture, Rect newPixelRect)
+    {
+        _renderer.sprite = Sprite.Create(newAtlasTexture, newPixelRect,
+            new Vector2(0.5f, 0.5f), DynamicAtlasConfig.Default.defaultPixelsPerUnit);
+    }
+
+    public void OnDataReleased(string atlasName, string spriteName) { }
+
+    void OnDestroy()
+    {
+        if (_renderer != null && _renderer.sprite != null) Destroy(_renderer.sprite);
+        _manager?.UnloadRegion("ui", "icon_home");   // 引用计数归零后区域被回收
     }
 }
 ```
+
+**源图约定**：原始 PNG 放分组子目录 `Assets/Atlas/<atlasName>/`（本例 `Assets/Atlas/ui/icon_home.png`），导入格式选块压缩（Standalone BC7 / 移动 ASTC_4x4）；菜单压缩生成 `StreamingAssets` 下的 `.sasdata`+`.txt`。`atlasName`=子目录名，`spriteName`=PNG 文件名（不含扩展名）。加载成功回调是 `bool`，可显示 Sprite 在 `OnDataLoaded` 的图集纹理+像素矩形中创建。
 
 ## 打包（Player 构建）
 

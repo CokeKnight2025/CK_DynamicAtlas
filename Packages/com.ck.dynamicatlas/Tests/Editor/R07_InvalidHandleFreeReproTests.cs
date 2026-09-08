@@ -27,7 +27,6 @@ namespace CK.DynamicAtlas.Tests.Editor
         private const int H = 256;
 
         [Test]
-        [Ignore("known-issue R-07")]
         public void R07_Free_StaleGenerationHandle_IsRejected()
         {
             // Case B：分配 → 释放（世代+1）→ 再用旧句柄 Free 一次
@@ -57,7 +56,6 @@ namespace CK.DynamicAtlas.Tests.Editor
         }
 
         [Test]
-        [Ignore("known-issue R-07")]
         public void R07_Free_OutOfRangeIndex_DoesNotCorruptState()
         {
             // Case A：构造一个 index 远超 nodes 当前 Length 的句柄
@@ -82,7 +80,6 @@ namespace CK.DynamicAtlas.Tests.Editor
         }
 
         [Test]
-        [Ignore("known-issue R-07")]
         public void R07_Free_ContrastWith_RectPacker_WhichRejectsStaleHandle()
         {
             // 对照组：RectPacker 对同样的过期句柄操作是安全的（应通过）。

@@ -66,6 +66,24 @@ namespace CK.DynamicAtlas.Editor
             LastError = null;
             var cfg = DynamicAtlasConfig.Default;
 
+            // R-08 修复：构建前校验——运行时配置合法 + Editor compressionPadding 与运行时 padding 一致。
+            // 不一致会让 .sasdata 的 padding 布局与运行时读取期望错位，像素被错误裁剪。
+            try
+            {
+                DynamicAtlasConfig.Validate(cfg, "AtlasDataCompression.Execute");
+            }
+            catch (System.Exception e)
+            {
+                return Fail($"运行时配置校验失败：{e.Message}");
+            }
+
+            int editorPadding = DynamicAtlasEditorConfig.Default.compressionPadding;
+            if (editorPadding != cfg.padding)
+            {
+                return Fail($"Padding 不一致：Editor compressionPadding={editorPadding}，" +
+                    $"运行时 padding={cfg.padding}。两者必须一致（均为 4 的倍数），否则读取错位。");
+            }
+
             string sourceDir = ResolveSourceDir();
             string outputSubDir = cfg.compressionOutputDirectory;
             string outputDir = Path.Combine(Application.streamingAssetsPath, outputSubDir);
@@ -182,8 +200,11 @@ namespace CK.DynamicAtlas.Editor
             }
 
             long offset = 0;
+            int entryCount = 0;
             for (int i = 0; i < lines.Length; i++)
             {
+                if (lines[i].StartsWith("#")) continue; // 跳过 R-04 清单头（元数据行）
+
                 string[] parts = lines[i].Split(',');
                 if (parts.Length < 3 ||
                     !int.TryParse(parts[1], out int width) || width <= 0 ||
@@ -192,6 +213,7 @@ namespace CK.DynamicAtlas.Editor
                     error = $"核验失败：图集 {atlasName}.txt 第 {i + 1} 行格式非法: {lines[i]}";
                     return false;
                 }
+                entryCount++;
 
                 long length;
                 if (useLZ4)
@@ -218,6 +240,12 @@ namespace CK.DynamicAtlas.Editor
             if (offset != binInfo.Length)
             {
                 error = $"核验失败：图集 {atlasName}.sasdata 长度与条目总和不一致（条目合计={offset}, 文件={binInfo.Length}）。";
+                return false;
+            }
+
+            if (entryCount == 0)
+            {
+                error = $"核验失败：图集 {atlasName}.txt 没有任何有效条目（旧产物保持不变）。";
                 return false;
             }
 
@@ -346,6 +374,10 @@ namespace CK.DynamicAtlas.Editor
             using (FileStream fs = new FileStream(binPath, FileMode.Create))
             using (StreamWriter sw = new StreamWriter(txtPath, false, UTF8NoBOM))
             {
+                // R-04 收尾：清单头记录 schema 版本与构建参数，运行时校验一致性。
+                // 旧清单无此行时读取端按字段数自适应（保持向后兼容）。
+                sw.WriteLine($"#v2,1,{(int)cfg.GetPlatformTextureFormat()},{cfg.padding},{(cfg.useLZ4Compression ? 1 : 0)}");
+
                 foreach (string path in assetPaths)
                 {
                     Texture2D sourceTex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);

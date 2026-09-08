@@ -24,6 +24,13 @@ namespace CK.DynamicAtlas.Runtime
         int AllocW { get; }
         int AllocH { get; }
         void OnPackCompleted(bool success, int x, int y, uint id);
+
+        /// <summary>
+        /// R-05 修复：OnPackCompleted 之后由 AtlasPacker 回查——
+        /// 任务是否在回调中接管了该装箱结果（取消/失败的任务不接管）。
+        /// 返回 false 表示无人接管，AtlasPacker 必须当场 Free 该 allocId，否则泄漏。
+        /// </summary>
+        bool HasAcceptedPackResult(uint allocId);
     }
 
     /// <summary>
@@ -128,6 +135,13 @@ namespace CK.DynamicAtlas.Runtime
                 AllocX = x; AllocY = y; AllocId = id;
             }
             AssemblyCheckCallback?.Invoke(this);
+        }
+
+        // R-05 修复：只有「未取消/未失败且装箱成功」的任务才算接管了该分配；
+        // 取消任务走到这里返回 false，AtlasPacker 会当场释放迟到的装箱结果。
+        public bool HasAcceptedPackResult(uint allocId)
+        {
+            return !IsCancelled && !IsFailed && IsPackReady && PackSuccess && AllocId == allocId;
         }
     }
 

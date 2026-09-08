@@ -7,7 +7,7 @@
 [![Unity](https://img.shields.io/badge/Unity-2022.3%2B-black?logo=unity)](Packages/com.ck.dynamicatlas/package.json)
 [![License](https://img.shields.io/badge/License-MulanPSL--2.0-blue)](LICENSE)
 [![UPM](https://img.shields.io/badge/UPM-ready-green)](Packages/com.ck.dynamicatlas)
-[![MCP](https://img.shields.io/badge/MCP-ready-orange)](Packages/com.ck.dynamicatlas/Documentation~/LLMEntrance.md)
+[![UnitySkills](https://img.shields.io/badge/UnitySkills-REST-orange)](Packages/com.ck.dynamicatlas/Documentation~/LLMEntrance.md)
 
 [English](README.md) · 中文 · [包文档](Packages/com.ck.dynamicatlas/README.md) · [架构](Packages/com.ck.dynamicatlas/Documentation~/Architecture.md) · [API](Packages/com.ck.dynamicatlas/Documentation~/API.md)
 
@@ -23,7 +23,7 @@
 - ⚡ **高性能装箱** — SIMD 化 Guillotine / 位图 Rect 装箱（Burst + Collections + Mathematics）
 - 📱 **跨平台** — Android 走 JNI 原生 AssetManager，其余平台 FileStream
 - ⚙️ **全配置化** — 运行时 / 编辑器 / Demo 三层 ScriptableObject，默认值即原行为
-- 🤖 **AI 自动化就绪** — 内置 4 个 UnitySkills REST skill，MCP/LLM 可直接接入测试
+- 🤖 **AI 自动化就绪** — 内置 7 个 UnitySkills REST skill，LLM 可接入自检与驱动 Demo/Benchmark（MCP 薄封装未实现，当前仅 REST）
 
 ## 📦 安装（UPM）
 
@@ -37,26 +37,62 @@ https://github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dyna
 
 ## 🚀 快速上手
 
-```csharp
-using CK.DynamicAtlas.Runtime;
+最小可编译示例（加载 → 拿到可显示 Sprite → 重排响应 → 释放销毁的完整闭环）：
 
-public class Demo : MonoBehaviour
+```csharp
+using UnityEngine;
+using CK.DynamicAtlas.Runtime;   // AtlasManager / DynamicAtlasConfig / IDynamicAtlasHandler
+
+public class Demo : MonoBehaviour, IDynamicAtlasHandler
 {
+    private AtlasManager _manager;
+    private SpriteRenderer _renderer;
+
     void Start()
     {
-        var manager = gameObject.AddComponent<AtlasManager>();
-        manager.Init(DynamicAtlasConfig.Default);
-        manager.EnsureRegionLoaded("atlasName", "spriteName", ok => { /* ... */ });
+        _manager = gameObject.AddComponent<AtlasManager>();
+        _manager.Init(DynamicAtlasConfig.Default);
+        _manager.Handler = this;
+
+        _renderer = new GameObject("SpriteView").AddComponent<SpriteRenderer>();
+
+        // 加载成功回调是 bool；真正的 Sprite 在 OnDataLoaded 里给你
+        _manager.EnsureRegionLoaded("ui", "icon_home", ok =>
+            Debug.Log($"加载{(ok ? "成功" : "失败")}"));
+    }
+
+    // 区域已装入图集：用图集纹理 + 像素矩形创建可显示 Sprite
+    public void OnDataLoaded(string atlasName, string spriteName, Texture2D atlasTexture, Rect pixelRect)
+    {
+        _renderer.sprite = Sprite.Create(atlasTexture, pixelRect,
+            new Vector2(0.5f, 0.5f), DynamicAtlasConfig.Default.defaultPixelsPerUnit);
+    }
+
+    // 异步重排后图集纹理/位置变了：重建 Sprite 指向新位置
+    public void OnDataRepacked(string atlasName, string spriteName, Texture2D newAtlasTexture, Rect newPixelRect)
+    {
+        _renderer.sprite = Sprite.Create(newAtlasTexture, newPixelRect,
+            new Vector2(0.5f, 0.5f), DynamicAtlasConfig.Default.defaultPixelsPerUnit);
+    }
+
+    public void OnDataReleased(string atlasName, string spriteName) { }
+
+    void OnDestroy()
+    {
+        if (_renderer != null && _renderer.sprite != null) Destroy(_renderer.sprite);
+        _manager?.UnloadRegion("ui", "icon_home");   // 引用计数归零后区域被回收
     }
 }
 ```
+
+**源图约定**：把原始 PNG 放到分组子目录 `Assets/Atlas/<atlasName>/`（本例即 `Assets/Atlas/ui/icon_home.png`），导入格式设为块压缩（Standalone 选 BC7 / 移动选 ASTC_4x4，`isReadable` 可不勾，构建时经 `AtlasBuildPreprocess` 转码）；菜单 `Tools/CK/DynamicAtlas/Compress Atlas Data` 生成 `StreamingAssets` 下的 `.sasdata`+`.txt`。`atlasName` 就是子目录名，`spriteName` 就是 PNG 文件名（不含扩展名）。
 
 导入示例：Package Manager 选中本包 → **Samples** → 导入 `Dynamic Atlas Demo` / `Packer Benchmark`。
 完整步骤见 [包 README](Packages/com.ck.dynamicatlas/README.md)。
 
 ## 🤖 MCP / 自动化
 
-本包是 **Skill Ready** 与 **MCP Ready**。接入带 UnitySkills / mcp-for-unity 的工程后，AI 可自检并驱动 Demo/Benchmark：
+本包是 **Skill Ready**（UnitySkills REST，7 个 skill；MCP 薄封装未实现，当前仅 REST 形式可用）。接入带 UnitySkills 的工程后，AI 可自检并驱动 Demo/Benchmark：
 
 ```text
 POST /skill/dynamicatlas_verify_install   {}          # 就绪自检
@@ -81,7 +117,7 @@ POST /skill/dynamicatlas_benchmark_run    {}          # 触发装箱基准
 - **C# `unsafe` / 固定指针** — 零 GC 流式读取
 - **LZ4 块压缩** — 图集流式数据压缩
 - **Android JNI** — 原生 AssetManager 流式读取（`.so`，ARM64/ARMv7）
-- **UnitySkills REST / mcp-for-unity (MCP)** — AI 编辑器自动化
+- **UnitySkills REST** — AI 编辑器自动化（MCP 薄封装未实现，当前仅 REST）
 
 ### 开源引用（见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)）
 | 组件 | 许可 | 用途 |

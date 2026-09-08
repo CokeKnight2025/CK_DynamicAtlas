@@ -46,7 +46,7 @@ void OnDataReleased(string atlas, string sprite);
 | 类型 | 说明 |
 |---|---|
 | `CK.Helper.Logger : MonoBehaviour` | 设备日志。公共字段：`logOutputDirectory` / `logFileNamePrefix` / `logFileExtension` / `writeThreadSleepMs` / `shutdownTimeoutMs` |
-| `CK.Helper.StreamingAssetFile`（static） | `Exists` / `ReadAllText` / `ReadAllBytes` / `ReadAllLines`（全平台同步） |
+| `CK.Helper.StreamingAssetFile`（static） | `Exists` / `ReadAllText` / `ReadAllLines`（全平台同步）；`ReadAllBytes` **非全平台**——Editor 与 Standalone 同步返回 `byte[]`，**Android 上抛 `NotSupportedException`**（JNI 同步读字节数组性能原因，须改用 `CK.SAS.StreamingAssetStream` 异步读） |
 | `CK.SAS.StreamingAssetStream : Stream` | 跨平台只读流。常量：`Extension=".sasdata"`、`ManagedDirectoryName="SASManaged"`；`InitializeOnMainThread()`（启动时调一次） |
 
 ## 4. 配置（ScriptableObject）
@@ -61,11 +61,12 @@ void OnDataReleased(string atlas, string sprite);
 
 - `CK.DynamicAtlas.Editor.AtlasDataCompression.Execute()` — 菜单 `Tools/CK/DynamicAtlas/Compress Atlas Data (Fast GPU)`；源目录经 `ResolveSourceDir()` 自动定位。
 - `CK.SAS.Editor.SASDataBuilder` — `CreateSASData` / `CopyToSASData` / `CleanAllManagedData`。
-- 构建钩子：`CK.DynamicAtlas.Demo.Editor.AtlasPreBuildProcess`（受 `enableBuildPreprocess` 控制，默认关）。
+- 构建钩子：`CK.DynamicAtlas.Editor.AtlasBuildPreprocess`（核心 Editor 程序集，受 `enableBuildPreprocess` 控制，默认关；Phase C 已从 Demo 迁入核心，不再依赖导入 Sample）。
 
 ## 6. REST Skills（自动化）
 
-见 [LLMEntrance.md](LLMEntrance.md)：`dynamicatlas_verify_install` / `dynamicatlas_demo_run_test` / `dynamicatlas_demo_run_all` / `dynamicatlas_benchmark_run`。
+见 [LLMEntrance.md](LLMEntrance.md)。本包提供 **7 个** REST skill（经 UnitySkills/MCP 宿主暴露，可选集成，核心不依赖 AI 插件）：`dynamicatlas_verify_install` / `dynamicatlas_sample_import` / `dynamicatlas_generate_atlas_data` / `dynamicatlas_open_sample_scene` / `dynamicatlas_demo_run_test` / `dynamicatlas_demo_run_all` / `dynamicatlas_benchmark_run`。
+> 注：MCP 薄封装尚未实现，当前仅 REST 形式可用。
 
 ## 7. Demo 程序化入口
 

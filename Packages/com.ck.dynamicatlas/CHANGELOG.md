@@ -4,7 +4,51 @@ All notable changes to this package are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [Unreleased] — P1-A
+
+### Fixed
+- **R-03** 销毁/异常路径完整回收：`AtlasManager.OnDestroy` 此前只调 `FreeAll()`，未 Init 时
+  访问空 `_atlasPacker` 直接 NRE，且后台 IO、结果队列未派发 `NativeArray`、纹理池与运行时
+  图集无人收尾。现在 `OnDestroy` 置 `_isDestroyed` 停止新请求、`StopAllCoroutines`、
+  `FreeAll`（空安全）、`_dataLoader.DisposeContainers()`（新增，销毁纹理池全部容器）并销毁
+  `runtimeAtlas`；`FreeAll` 同步释放纹理池。`AsyncPaddedStreamer.OnDestroy` 丢弃并 Dispose
+  结果队列、放行批次回调；`ResidentBytesStreamer.OnDestroy` 清缓存并 drain 结果队列。
+  两 Streamer 销毁后 `Update` 兜底回收迟到 `NativeArray`，防 ThreadPool/IO 线程泄漏。
+- **R-05** 取消后装箱结果泄漏：`IPackRequest` 新增 `HasAcceptedPackResult(allocId)`；
+  `AtlasPacker` 在 `OnPackCompleted` 之后回查——取消/失败任务未接管该分配时当场
+  `Free(allocId)`，修复「排队后、装箱前取消 → 装箱仍发生 → allocId 无人释放」的泄漏。
+- **R-07** `GuillotierePacker.Free` 边界校验：`Deallocate` 入口补「index 范围 + 世代
+  （`GetGeneration`）+ `Kind==Alloc`」三重校验（对照 `RectPacker.Free`），无效/过期句柄
+  安全拒绝而非越界解引用或错误释放节点复用后的新分配。
+- **R-08** 配置校验：`DynamicAtlasConfig.Validate(cfg, context)` 新增——`atlasSize` 正且
+  2 的幂、`padding` 为 4 的倍数、低水位 ≤ 高水位、`maxBatchCount/maxBatchSize/minContainerSize/
+  ioReadBufferSize` 为正、`TextureFormat` 受支持（4×4 block / 16 bytes-per-block 契约的
+  DXT5/ETC2_RGBA8/BC7/ASTC_4x4）。`AtlasManager.Init` 入口校验，非法配置在进入
+  IO/装箱/GPU 拷贝之前抛 `ArgumentException`；`AtlasDataCompression.Execute` 构建前校验
+  运行时配置合法且 Editor `compressionPadding` 与运行时 `padding` 一致。`enableDebugCanvas`
+  此前声明未判断，现已接通开关。
+- **R-04 收尾** 清单元数据与读取校验：压缩写入的每个图集 `.txt` 增加清单头
+  `#v2,schemaVersion,textureFormat,padding,useLZ4`；`AtlasDataLoader` 解析头并校验
+  纹理格式/padding 与当前配置一致（不一致即 `LogError` 明确失败而非静默错图），
+  LZ4 条目缺长度字段按损坏跳过。旧清单无头时按字段数自适应，保持向后兼容。
+
+### Changed（文档/宿主收尾，D1/D2）
+- `ProjectSettings/EditorBuildSettings.asset` 清除失效的旧场景引用
+  （`Assets/Scenes/SampleScene.unity`、`Assets/RuntimePacker/Test/Benchmark.unity`）。
+- `Documentation~/API.md` 更正：Android `StreamingAssetFile.ReadAllBytes` 实为
+  `NotSupportedException`（非全平台同步）；构建钩子改为核心 `AtlasBuildPreprocess`；
+  REST skill 数与名称更正为实际 7 个；MCP 薄封装标注未实现。
+- 根/包 `README.md` 最小示例补全必要 `using`、源图分组子目录/格式约定、名称获取方式，
+  并给出 `IDynamicAtlasHandler` 的完整闭环实现（加载 → 可显示 Sprite → 重排响应 →
+  释放销毁）。示例代码经编译验证零错。
+
+### 测试
+- 摘 T3 的 R-04/R-05/R-07 `[Ignore]` 转正式用例并全部转绿；新增
+  `R03_DestroyCleanupTests`（3 用例）与 `R08_ConfigValidationTests`（9 用例）。
+  R-05 用例改写为走真实装箱队列路径（RequestPack → 取消 → 协程回查释放）。
+  **EditMode 全套 261/261 通过、0 失败、0 跳过。**
+
+## [0.1.0] — P0（详见 tag v0.2.0-p0）
 
 ### Added
 - Third-party & path audit (E1): `Documentation~/ThirdParty.md` records every shipped binary

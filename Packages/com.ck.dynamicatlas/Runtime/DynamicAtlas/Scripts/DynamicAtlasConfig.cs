@@ -158,5 +158,60 @@ namespace CK.DynamicAtlas.Runtime
         {
             _default = config;
         }
+
+        /// <summary>
+        /// R-08 配置校验：非法配置在进入底层（IO / 装箱 / GPU 拷贝）之前明确失败。
+        /// 校验规则（全部为 4×4 block / 16 bytes-per-block 实现契约的前置条件）：
+        ///   atlasSize 为正且为 2 的幂；padding 为 4 的倍数；低水位 ≤ 高水位；
+        ///   maxBatchCount/maxBatchSize/minContainerSize/ioReadBufferSize 为正；
+        ///   TextureFormat 属于受支持集合（block 压缩格式）。
+        /// 任一非法即抛 <see cref="System.ArgumentException"/>。
+        /// </summary>
+        /// <param name="cfg">待校验配置（null 时由调用方先回退 Default）。</param>
+        /// <param name="context">错误前缀（如 "AtlasManager.Init"），便于定位来源。</param>
+        public static void Validate(DynamicAtlasConfig cfg, string context)
+        {
+            if (cfg == null) throw new System.ArgumentNullException(nameof(cfg), $"{context}: config 为 null");
+
+            string prefix = string.IsNullOrEmpty(context) ? "DynamicAtlasConfig" : context;
+
+            if (cfg.atlasSize <= 0 || (cfg.atlasSize & (cfg.atlasSize - 1)) != 0)
+                throw new System.ArgumentException($"{prefix}: atlasSize 必须为正且为 2 的幂，当前={cfg.atlasSize}");
+
+            if (cfg.padding < 0 || (cfg.padding % 4) != 0)
+                throw new System.ArgumentException($"{prefix}: padding 必须为 4 的倍数（含 0），当前={cfg.padding}");
+
+            if (cfg.lowWatermark > cfg.highWatermark)
+                throw new System.ArgumentException($"{prefix}: lowWatermark({cfg.lowWatermark}) 不得大于 highWatermark({cfg.highWatermark})");
+
+            if (cfg.maxBatchCount <= 0)
+                throw new System.ArgumentException($"{prefix}: maxBatchCount 必须为正，当前={cfg.maxBatchCount}");
+            if (cfg.maxBatchSize <= 0)
+                throw new System.ArgumentException($"{prefix}: maxBatchSize 必须为正，当前={cfg.maxBatchSize}");
+            if (cfg.minContainerSize <= 0)
+                throw new System.ArgumentException($"{prefix}: minContainerSize 必须为正，当前={cfg.minContainerSize}");
+            if (cfg.ioReadBufferSize <= 0)
+                throw new System.ArgumentException($"{prefix}: ioReadBufferSize 必须为正，当前={cfg.ioReadBufferSize}");
+
+            ValidateTextureFormat(cfg.GetPlatformTextureFormat(), prefix);
+        }
+
+        /// <summary>校验目标纹理格式是否满足 4×4 block / 16 bytes-per-block 的实现契约。</summary>
+        public static void ValidateTextureFormat(TextureFormat format, string context)
+        {
+            switch (format)
+            {
+                case TextureFormat.DXT5:
+                case TextureFormat.ETC2_RGBA8:
+                case TextureFormat.BC7:
+                case TextureFormat.ASTC_4x4:
+                    return;
+                default:
+                    throw new System.ArgumentException(
+                        $"{(string.IsNullOrEmpty(context) ? "DynamicAtlasConfig" : context)}: " +
+                        $"TextureFormat {format} 不受支持——本实现要求 4×4 block、16 bytes/block 的块压缩格式" +
+                        "（DXT5 / ETC2_RGBA8 / BC7 / ASTC_4x4）");
+            }
+        }
     }
 }

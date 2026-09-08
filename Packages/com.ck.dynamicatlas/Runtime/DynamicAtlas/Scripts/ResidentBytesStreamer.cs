@@ -58,6 +58,8 @@ namespace CK.DynamicAtlas.Runtime
         private ConcurrentDictionary<string, Task<byte[]>> _pendingReads = new ConcurrentDictionary<string, Task<byte[]>>();
         private ConcurrentQueue<ResultItem> _resultQueue = new ConcurrentQueue<ResultItem>();
 
+        private bool _isRunning = true;
+
         private long _releaseTicks;
         private int _minContainerSize = 64;
         private bool _useLZ4Compression = true;
@@ -76,9 +78,43 @@ namespace CK.DynamicAtlas.Runtime
 
         private void Update()
         {
-            // 1. 处理主线程回调分发 (无锁，极速)
-            while (_resultQueue.TryDequeue(out var res))
+            // R-03：销毁后 ThreadPool 任务仍会投递迟到结果，兜底回收 NativeArray 防泄漏
+            if (!_isRunning)
             {
+                DrainResultQueue(drainOnly: true);
+                return;
+            }
+
+            // 1. 处理主线程回调分发 (无锁，极速)
+            DrainResultQueue();
+
+            // 2. 缓存清理 (利用 ConcurrentDictionary 的安全枚举器，避免每帧分配 List)
+            long currentTick = Clock.GetTimestamp();
+            foreach (var kvp in _memoryCache)
+            {
+                // 逻辑不变，但比较的单位变成了高精度 Ticks
+                if (currentTick - kvp.Value.LastAccessTick > _releaseTicks)
+                {
+                    if (_memoryCache.TryRemove(kvp.Key, out _))
+                    {
+                        Debug.Log($"[ResidentBytesStreamer] Auto released resident atlas: {kvp.Key}");
+                    }
+                }
+            }
+        }
+
+        /// <summary>分发结果队列；销毁路径（drainOnly=true）只回收 NativeArray 不触发回调。</summary>
+        private void DrainResultQueue(bool drainOnly = false)
+        {
+            while (_resultQueue.TryDequeue(out var res))
+            {
+                if (drainOnly)
+                {
+                    // R-03：对象销毁后不再有消费者，迟到结果的 NativeArray 必须当场回收
+                    if (res.Data.IsCreated) res.Data.Dispose();
+                    continue;
+                }
+
                 if (!res.IsError)
                 {
                     res.Batch.OnDataLoaded?.Invoke(res.Id, res.ContainerSize, res.Data);
@@ -93,20 +129,15 @@ namespace CK.DynamicAtlas.Runtime
                     res.Batch.OnBatchComplete?.Invoke();
                 }
             }
+        }
 
-            // 2. 缓存清理 (利用 ConcurrentDictionary 的安全枚举器，避免每帧分配 List)
-            long currentTick = Clock.GetTimestamp();
-            foreach (var kvp in _memoryCache)
-            {
-                // 逻辑不变，但比较的单位变成了高精度 Ticks
-                if (currentTick - kvp.Value.LastAccessTick > _releaseTicks)
-                {
-                    if (_memoryCache.TryRemove(kvp.Key, out _))
-                    {
-                        Debug.Log($"[ResidentBytesStreamer] Auto released resident atlas: {kvp.Key}");
-                    }
-                }
-            }
+        private void OnDestroy()
+        {
+            // R-03 修复：ThreadPool 任务无法取消，销毁后仍会向 _resultQueue 投递；
+            // 这里清空并回收已排队结果的 NativeArray，防止切场景/销毁后泄漏。
+            _isRunning = false;
+            DrainResultQueue(drainOnly: true);
+            _memoryCache.Clear();
         }
 
         public void ProcessBatch(

@@ -450,9 +450,17 @@ namespace CK.RuntimePacker
             public unsafe void Deallocate(AllocId nodeId)
             {
                 AllocIndex idx = GetIndex(nodeId);
+
+                // R-07 修复：对照 RectPacker.Free，Free 入口补「index 范围 + 世代 + Kind==Alloc」三重校验。
+                // 修复前：取掩码索引后直接解引用 nodesPtr[idx.Index]，越界句柄越界读、
+                // 过期世代句柄在节点被复用后错误释放新分配。
+                if (idx.Index < 0 || idx.Index >= nodes.Length) return;
+
                 Node* nodesPtr = (Node*)nodes.GetUnsafePtr();
 
-                if (nodesPtr[idx.Index].Kind == NodeKind.Free) return;
+                // 世代不匹配（过期句柄）或目标不是有效 Alloc 节点 → 安全拒绝，无副作用
+                if (nodesPtr[idx.Index].Generation != GetGeneration(nodeId)) return;
+                if (nodesPtr[idx.Index].Kind != NodeKind.Alloc) return;
 
                 int2 freedSize = nodesPtr[idx.Index].rect.Size;
                 _usedArea -= (long)freedSize.x * freedSize.y;
@@ -729,6 +737,12 @@ namespace CK.RuntimePacker
             private AllocIndex GetIndex(AllocId id)
             {
                 return new AllocIndex(id.value & IDX_MASK);
+            }
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            private static uint GetGeneration(AllocId id)
+            {
+                return id.value >> 24;
             }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]

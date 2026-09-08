@@ -71,6 +71,34 @@ namespace CK.DynamicAtlas.Runtime
             manifest = new AtlasManifest();
             string[] lines = StreamingAssetFile.ReadAllLines(txtRelativePath);
 
+            // R-04 收尾：解析清单头（#v2,schemaVersion,textureFormat,padding,useLZ4）。
+            // 旧清单无此行时按字段数自适应（保持向后兼容）；有头则校验与当前配置一致，
+            // 不一致说明 .sasdata 是用不同参数生成的，读取必错位 → 明确失败而非静默错图。
+            bool lz4ByHeader = cfg.useLZ4Compression;
+            foreach (var raw in lines)
+            {
+                if (!raw.StartsWith("#")) break;
+                var parts = raw.Substring(1).Split(',');
+                if (parts.Length >= 5 && parts[0] == "v2")
+                {
+                    if (int.TryParse(parts[2], out int manifestFormat) &&
+                        manifestFormat != (int)cfg.GetPlatformTextureFormat())
+                    {
+                        Debug.LogError($"[AtlasDataLoader] 图集 {atlasName} 纹理格式不匹配：" +
+                            $"清单={(TextureFormat)manifestFormat}，配置={cfg.GetPlatformTextureFormat()}。" +
+                            "请用当前配置重新生成图集数据。");
+                    }
+                    if (int.TryParse(parts[3], out int manifestPadding) && manifestPadding != cfg.padding)
+                    {
+                        Debug.LogError($"[AtlasDataLoader] 图集 {atlasName} padding 不匹配：" +
+                            $"清单={manifestPadding}，配置={cfg.padding}。" +
+                            "请用当前配置重新生成图集数据。");
+                    }
+                    if (int.TryParse(parts[4], out int manifestLz4))
+                        lz4ByHeader = manifestLz4 != 0;
+                }
+            }
+
             long currentOffset = 0;
             long totalSize = 0;
             int paddingBlocks = cfg.padding / 4;
@@ -80,6 +108,7 @@ namespace CK.DynamicAtlas.Runtime
             foreach (var line in lines)
             {
                 if (string.IsNullOrWhiteSpace(line)) continue;
+                if (line.StartsWith("#")) continue; // 跳过清单头
                 string[] parts = line.Split(',');
                 if (parts.Length < 3) continue;
 
@@ -87,9 +116,15 @@ namespace CK.DynamicAtlas.Runtime
                 if (int.TryParse(parts[1], out int w) && int.TryParse(parts[2], out int h))
                 {
                     int len = 0;
-                    if (cfg.useLZ4Compression && parts.Length >= 4 && int.TryParse(parts[3], out int compressedLen))
+                    if (lz4ByHeader && parts.Length >= 4 && int.TryParse(parts[3], out int compressedLen))
                     {
                         len = compressedLen;
+                    }
+                    else if (lz4ByHeader)
+                    {
+                        // 声明了 LZ4 但条目缺长度字段 → 数据损坏，跳过而非乱算 offset
+                        Debug.LogError($"[AtlasDataLoader] 图集 {atlasName} 条目 {sName} 缺少压缩长度字段，已跳过。");
+                        continue;
                     }
                     else
                     {
@@ -277,6 +312,42 @@ namespace CK.DynamicAtlas.Runtime
             {
                 UnityEngine.Object.Destroy(container);
             }
+        }
+
+        /// <summary>R-03：测试/诊断用——当前池内仍存活的容器数量。</summary>
+        public int GetAliveContainerCount()
+        {
+            int count = 0;
+            foreach (var kvp in _containerPools) count += kvp.Value.Count;
+            return count;
+        }
+
+        /// <summary>
+        /// R-03 修复：销毁纹理池内全部容器并清空所有权表。
+        /// 由 AtlasManager.OnDestroy/FreeAll 调用，防止切场景/销毁时 Texture2D 遗留。
+        /// 重复调用安全。EditMode 下用 DestroyImmediate，PlayMode 用 Destroy。
+        /// </summary>
+        public void DisposeContainers()
+        {
+            foreach (var kvp in _containerPools)
+            {
+                var pool = kvp.Value;
+                while (pool.Count > 0)
+                {
+                    var tex = pool.Pop();
+                    if (tex == null) continue;
+#if UNITY_EDITOR
+                    if (!UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode)
+                        UnityEngine.Object.DestroyImmediate(tex);
+                    else
+                        UnityEngine.Object.Destroy(tex);
+#else
+                    UnityEngine.Object.Destroy(tex);
+#endif
+                }
+            }
+            _containerPools.Clear();
+            _poolOwnership.Clear();
         }
     }
 }

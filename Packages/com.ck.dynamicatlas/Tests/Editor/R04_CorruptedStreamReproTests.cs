@@ -6,6 +6,7 @@ using CK.DynamicAtlas.Tests.Runtime;
 using NUnit.Framework;
 using Unity.Collections;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace CK.DynamicAtlas.Tests.Editor
 {
@@ -24,6 +25,8 @@ namespace CK.DynamicAtlas.Tests.Editor
     ///   的「成功」结果 → 断言「应被拒绝（ContainerSize==0）」失败。
     ///
     /// 修复落地（越界校验 + 短读校验）后本用例转绿。
+    /// 注：校验拒绝路径会 Debug.LogError（预期行为），用 LogAssert.Expect 预期，
+    ///     否则 Unity Test Framework 把未处理的 Error 日志判为用例失败。
     /// </summary>
     [TestFixture]
     public class R04_CorruptedStreamReproTests
@@ -37,7 +40,6 @@ namespace CK.DynamicAtlas.Tests.Editor
                 BindingFlags.NonPublic | BindingFlags.Instance);
 
         [Test]
-        [Ignore("known-issue R-04")]
         public void R04_OutOfRangeRead_IsRejected_NotTreatedAsValidPixels()
         {
             // 构造真实数据 16 字节（1 个 block），但请求声明 offset=8, CompressedSize=16
@@ -96,6 +98,9 @@ namespace CK.DynamicAtlas.Tests.Editor
                 // 期望：越界读应被拒绝 → ContainerSize == 0（AsyncPaddedStreamer 错误路径约定）
                 // 实际（修复前）：无越界校验，sas.Read 返回 8（<16）但代码不检查，
                 //   仍走 NativeArray.Copy / MemCpy 路径，ContainerSize = NextPowerOfTwo(4) = 4
+                // 预期校验拒绝路径的 Debug.LogError（InvalidDataException）
+                LogAssert.Expect(LogType.Error,
+                    new System.Text.RegularExpressions.Regex(@"\[AsyncPaddedStreamer\] IO Error.*Out-of-range"));
                 Assert.AreEqual(0, resultContainerSize,
                     "R-04 复现：offset+length 越界的读请求未被拒绝，返回了 ContainerSize>0 的伪有效数据");
             }
@@ -106,7 +111,6 @@ namespace CK.DynamicAtlas.Tests.Editor
         }
 
         [Test]
-        [Ignore("known-issue R-04")]
         public void R04_ShortRead_IsRejected_NotPaddedWithGarbage()
         {
             // 声明 32 字节但只提供 16 → Read 短读
@@ -155,6 +159,9 @@ namespace CK.DynamicAtlas.Tests.Editor
                 }
 
                 Assert.IsTrue(done.IsSet, "批处理未在 3 秒内完成");
+                // 预期短读拒绝路径的 Debug.LogError（InvalidDataException）
+                LogAssert.Expect(LogType.Error,
+                    new System.Text.RegularExpressions.Regex(@"\[AsyncPaddedStreamer\] IO Error.*Short read"));
                 Assert.AreEqual(0, resultContainerSize,
                     "R-04 复现：短读（声明 32 实际 16）未被拒绝，尾部 16 字节垃圾被当有效像素");
             }

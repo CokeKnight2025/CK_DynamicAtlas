@@ -69,8 +69,25 @@ namespace CK.DynamicAtlas.Runtime
 
         private void OnDestroy()
         {
+            // R-03 修复：停止 IO 线程、丢弃结果队列中未派发的 NativeArray（防泄漏）、
+            // 放行等待中的批次回调，保证销毁路径完整收尾。
             _isRunning = false;
+            DrainAndDisposeResults();
+            if (_onBatchComplete != null)
+            {
+                try { _onBatchComplete.Invoke(); } catch (Exception e) { Debug.LogError($"[AsyncPaddedStreamer] OnDestroy batch-complete error: {e}"); }
+                _onBatchComplete = null;
+            }
             _signal.Release();
+        }
+
+        /// <summary>清空结果队列并 Dispose 其中所有已分配的 NativeArray。</summary>
+        private void DrainAndDisposeResults()
+        {
+            while (_resultQueue.TryDequeue(out IOResult res))
+            {
+                if (res.Data.IsCreated) res.Data.Dispose();
+            }
         }
 
         public void ProcessBatch(List<IORequest> requests, Action onComplete)
@@ -267,6 +284,14 @@ namespace CK.DynamicAtlas.Runtime
 
         private void Update()
         {
+            // R-03：销毁后 _isRunning=false，后台线程可能仍投递迟到结果；
+            // 这里兜底回收，防止销毁当帧与下一帧之间的窗口期泄漏 NativeArray。
+            if (!_isRunning)
+            {
+                DrainAndDisposeResults();
+                return;
+            }
+
             if (_resultQueue.IsEmpty) return;
 
             _mainThreadSw.Start();

@@ -34,6 +34,7 @@ namespace CK.DynamicAtlas.Runtime
         private bool _needResort = false;
 
         private bool _isRescueRepacking = false;
+        private bool _isDestroyed = false;
         private Queue<AssemblyTask> _rescueQueue = new Queue<AssemblyTask>();
         private Queue<AssemblyTask> _deferredAssembliesDuringRepack = new Queue<AssemblyTask>();
         private Queue<Action> _pendingLoadsDuringRepack = new Queue<Action>();
@@ -61,6 +62,9 @@ namespace CK.DynamicAtlas.Runtime
         {
             cfg = cfg != null ? cfg : DynamicAtlasConfig.Default;
 
+            // R-08 修复：非法配置在进入 IO/装箱/GPU 拷贝之前明确失败
+            DynamicAtlasConfig.Validate(cfg, "AtlasManager.Init");
+
             _atlasSize = cfg.atlasSize; _blockPadding = cfg.padding / 4; _textureFormat = cfg.GetPlatformTextureFormat();
             _maxBatchCount = cfg.maxBatchCount; _maxBatchSize = cfg.maxBatchSize; _watermarkMonitorInterval = cfg.watermarkCheckInterval;
 
@@ -83,7 +87,9 @@ namespace CK.DynamicAtlas.Runtime
             }
 
 #if UNITY_EDITOR
-            AtlasDebugCanvas.Create(runtimeAtlas, _atlasSize);
+            // R-08 修复：enableDebugCanvas 声明后此前未判断，接通开关（关闭则不创建调试 Canvas）
+            if (cfgSnapshot.enableDebugCanvas)
+                AtlasDebugCanvas.Create(runtimeAtlas, _atlasSize);
 #endif
 
             _atlasPacker = GetComponent<AtlasPacker>();
@@ -124,6 +130,12 @@ namespace CK.DynamicAtlas.Runtime
 
         public void EnsureRegionLoaded(string atlasName, string spriteName, Action<bool> onComplete)
         {
+            if (_isDestroyed)
+            {
+                onComplete?.Invoke(false);
+                return;
+            }
+
             if (IsRepacking)
             {
                 _pendingLoadsDuringRepack.Enqueue(() => EnsureRegionLoaded(atlasName, spriteName, onComplete));
@@ -710,15 +722,31 @@ namespace CK.DynamicAtlas.Runtime
         public float GetEstimatedUsagePercentage() => _atlasPacker != null ? _atlasPacker.GetEstimatedUsage() : 0f;
         public List<string> GetDataList(string atlasName) => _database.GetSpriteList(atlasName);
 
-        private void OnDestroy() { FreeAll(); }
+        private void OnDestroy()
+        {
+            // R-03 修复：销毁路径完整回收。
+            // 修复前只调 FreeAll()：未 Init 时 _atlasPacker 为空直接 NRE；
+            // 后台 IO 未收尾、结果队列未派发 NativeArray、纹理池与运行时图集无人释放。
+            _isDestroyed = true;
+            StopAllCoroutines();
+            FreeAll();
+
+            // 销毁纹理池与运行时图集（未 Init 时均为 null，安全跳过）
+            _dataLoader?.DisposeContainers();
+            if (runtimeAtlas != null) { Destroy(runtimeAtlas); runtimeAtlas = null; }
+            _dataLoader = null;
+        }
 
         public void FreeAll()
         {
-            _atlasPacker.FreeAll();
+            // R-03：未 Init / 已销毁状态下保持安全，不访问空组件
+            _atlasPacker?.FreeAll();
             _database.ClearAll();
             _pendingIoRequests.Clear(); _pendingLoadsDuringRepack.Clear(); _loadTaskQueue.Clear();
             _deferredAssembliesDuringRepack.Clear(); _rescueQueue.Clear();
             _hasHitHighWatermark = false; _isRescueRepacking = false;
+            // R-03：释放纹理池容器（OnDestroy 之后 _dataLoader 已置空，安全跳过）
+            _dataLoader?.DisposeContainers();
         }
     }
 }

@@ -1,7 +1,9 @@
+using System.Collections;
 using System.Reflection;
 using CK.DynamicAtlas.Runtime;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace CK.DynamicAtlas.Tests.Editor
 {
@@ -14,24 +16,27 @@ namespace CK.DynamicAtlas.Tests.Editor
     ///   AtlasManager.cs:416–446 UnloadRegion：取消时只清理「当前已知」的分配；
     ///                          装箱尚未完成的任务没有分配信息，后续装箱回调到了就泄漏。
     ///
-    /// 复现路径：
-    ///   1. 构造一个 AssemblyTask，RequestPack 进 AtlasPacker 队列（尚未处理）；
-    ///   2. 在 packer 的协程处理该请求之前，把 task.IsCancelled = true；
-    ///   3. 协程处理到该请求 → AllocateBatch 成功分配了一个区域 →
-    ///      OnPackCompleted 因 IsCancelled 直接 return，allocId 丢失；
-    ///   4. 断言：packer 的占用面积应回到 0（泄漏的区域应被回收）。
+    /// 修复落地（F2）：
+    ///   IPackRequest 增加 HasAcceptedPackResult(allocId)；
+    ///   AtlasPacker 在 OnPackCompleted 之后回查——取消/失败任务未接管该分配时，
+    ///   当场 _rectPacker.Free(allocId)，防止迟到装箱结果泄漏。
     ///
-    /// 期望的失败模式（摘掉 Ignore 后当前代码必失败）：
-    ///   取消后装箱仍发生、分配未释放 → GetActualUsagePercentage() > 0 → 断言失败。
-    ///
-    /// 修复落地（OnPackCompleted 在 IsCancelled 时也调 Free，或 Manager 统一兜底释放）后转绿。
+    /// 本用例走真实路径：RequestPack 入队 → 立刻标记取消 → 驱动 packer 协程
+    /// 完成装箱与回调 → 断言底层 packer 占用归零（未泄漏）。
     /// </summary>
     [TestFixture]
     public class R05_CancelBeforePackReproTests
     {
-        [Test]
-        [Ignore("known-issue R-05")]
-        public void R05_CancelledTask_PackResultIsFreed_NotLeaked()
+        private static readonly FieldInfo PendingRequestsField =
+            typeof(AtlasPacker).GetField("_pendingRequests",
+                BindingFlags.NonPublic | BindingFlags.Instance);
+
+        private static readonly FieldInfo RectPackerField =
+            typeof(AtlasPacker).GetField("_rectPacker",
+                BindingFlags.NonPublic | BindingFlags.Instance);
+
+        [UnityTest]
+        public IEnumerator R05_CancelledTask_PackResultIsFreed_NotLeaked()
         {
             var go = new GameObject("R05_CancelBeforePack");
             try
@@ -39,10 +44,7 @@ namespace CK.DynamicAtlas.Tests.Editor
                 var packer = go.AddComponent<AtlasPacker>();
                 packer.Init(256, 1); // 小图集，padding=1 block
 
-                // 把任务塞进 packer 队列（纯反射构造 internal AssemblyTask）
-                // 注意：AssemblyTask 是 internal，测试程序集不能编译期引用，全部走反射。
-
-                // —— 反射访问 internal AssemblyTask ——
+                // 反射构造 internal AssemblyTask（测试程序集不能编译期引用 internal 类型）
                 var taskType = typeof(AtlasManager).Assembly.GetType(
                     "CK.DynamicAtlas.Runtime.AssemblyTask");
                 Assert.IsNotNull(taskType, "无法定位 internal AssemblyTask");
@@ -52,34 +54,25 @@ namespace CK.DynamicAtlas.Tests.Editor
                 taskType.GetProperty("SpriteName").SetValue(taskObj, "sprite_x");
                 taskType.GetProperty("AllocW").SetValue(taskObj, 8);
                 taskType.GetProperty("AllocH").SetValue(taskObj, 8);
+
+                // 1. 入队装箱请求（真实路径：AtlasPacker.RequestPack）
+                packer.RequestPack((IPackRequest)taskObj);
+
+                // 2. 装箱尚未处理，立刻标记取消（模拟「排队后、装箱前」取消）
                 taskType.GetField("IsCancelled").SetValue(taskObj, true);
 
-                // 让底层 packer 真的分配一个区域（模拟装箱成功）
-                var rectPackerField = typeof(AtlasPacker).GetField("_rectPacker",
-                    BindingFlags.NonPublic | BindingFlags.Instance);
-                var rectPacker = rectPackerField.GetValue(packer);
+                // 3. 驱动 packer 协程处理该请求（装箱 → OnPackCompleted → 回查释放）
+                //    Init 里 StartCoroutine 已启动 Co_ProcessPackBatch；等几帧让批处理完成。
+                yield return null;
+                yield return null;
+                yield return null;
 
-                var allocateMethod = rectPacker.GetType().GetMethod("Allocate");
-                object[] args = { 8, 8, 0, 0, 0u };
-                bool allocated = (bool)allocateMethod.Invoke(rectPacker, args);
-                Assert.IsTrue(allocated, "底层 packer 分配失败，测试前提不成立");
-                uint allocId = (uint)args[4];
-
-                // 此刻 packer 应有占用
-                float usageBefore = (float)rectPacker.GetType()
+                // 4. 断言：底层 packer 占用应回到 0（取消任务的迟到装箱结果已被释放）
+                var rectPacker = RectPackerField.GetValue(packer);
+                float usage = (float)rectPacker.GetType()
                     .GetMethod("GetActualUsagePercentage").Invoke(rectPacker, null);
-                Assert.Greater(usageBefore, 0f, "分配后占用应大于 0");
-
-                // 模拟 packer 协程回调：取消的任务收到装箱结果
-                var onPackCompleted = taskType.GetMethod("OnPackCompleted");
-                onPackCompleted.Invoke(taskObj, new object[] { true, 0, 0, allocId });
-
-                // 期望：即使任务已取消，allocId 对应的区域也应被释放（usage 回到 0）
-                // 实际（修复前）：OnPackCompleted 因 IsCancelled 直接 return，allocId 丢失 → 泄漏
-                float usageAfter = (float)rectPacker.GetType()
-                    .GetMethod("GetActualUsagePercentage").Invoke(rectPacker, null);
-                Assert.AreEqual(0f, usageAfter, 1e-6f,
-                    "R-05 复现：取消后装箱结果（allocId）无人释放，packer 占用未归零（泄漏）");
+                Assert.AreEqual(0f, usage, 1e-6f,
+                    "R-05 复现：排队后装箱前取消，装箱结果（allocId）无人释放，packer 占用未归零（泄漏）");
             }
             finally
             {
@@ -88,3 +81,4 @@ namespace CK.DynamicAtlas.Tests.Editor
         }
     }
 }
+

@@ -97,10 +97,19 @@ namespace CK.DynamicAtlas.Runtime
                     {
                         // 接口直接回调，状态由外部 Task 自己维护
                         req.OnPackCompleted(success, pos.x, pos.y, outAllocIds[i]);
+
+                        // R-05 修复：任务在装箱回调中未接管该分配（排队后装箱前被取消），
+                        // 迟到的装箱结果必须当场释放，否则 allocId 泄漏。
+                        if (success && !req.HasAcceptedPackResult(outAllocIds[i]))
+                        {
+                            _rectPacker.Free(outAllocIds[i]);
+                        }
                     }
                     catch (Exception ex)
                     {
                         Debug.LogError($"[AtlasPacker] Error in callback for {req.SpriteName}: {ex}");
+                        // 回调异常时释放本次分配，避免泄漏
+                        if (success) _rectPacker.Free(outAllocIds[i]);
                     }
                 }
 
