@@ -1,24 +1,19 @@
-#if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Linq;
 using System.Reflection;
+using CK.DynamicAtlas.Editor;
 using UnityEditor;
-using UnityEngine;
 using UnitySkills;
 
-namespace CK.DynamicAtlas.Editor
+namespace CK.DynamicAtlas.Editor.UnitySkillsBridge
 {
     /// <summary>
-    /// Custom UnitySkills REST skills for the DynamicAtlas Demo / PackerBenchmark.
+    /// UnitySkills REST transport adapter for the DynamicAtlas Demo / PackerBenchmark.
     /// Discovered automatically by the embedded UnitySkills server via <see cref="UnitySkillAttribute"/>.
     ///
-    /// These skills call into the Sample runtime assemblies (CK.DynamicAtlas.Demo /
-    /// CK.RuntimePacker.Benchmark) through REFLECTION, so this Editor assembly keeps no
-    /// hard dependency on the Samples and the skills degrade gracefully when the samples
-    /// are not imported. Manual UI buttons remain the primary/manual path; these provide
-    /// the programmatic entry for MCP/Skills-driven host projects.
+    /// Demo/Benchmark invocation still calls into the Sample runtime assemblies through
+    /// REFLECTION (no hard dependency on the Samples). Install verification is delegated
+    /// to <see cref="DynamicAtlasEditorService"/> in the core editor assembly.
     /// </summary>
     public static class DynamicAtlasDemoSkills
     {
@@ -166,49 +161,32 @@ namespace CK.DynamicAtlas.Editor
         }
 
         [UnitySkill("dynamicatlas_verify_install",
-            "Verify the DynamicAtlas package is ready: package installed, runtime/editor/demo assemblies present, atlas streaming data present under StreamingAssets, and which samples are imported. Read-only; use before running demo/benchmark skills.",
+            "Verify the DynamicAtlas package is ready: package resolvable via PackageInfo (name/version/source/revision), core assemblies present, atlas streaming data present under StreamingAssets, and which samples are imported. Read-only; use before running demo/benchmark skills.",
             Category = SkillCategory.Test, Operation = SkillOperation.Query,
             Tags = new[] { "dynamicatlas", "verify", "install", "check", "ready" },
-            Outputs = new[] { "packageInstalled", "assemblies", "streamingDataReady", "samplesImported", "ready" },
+            Outputs = new[] { "packageInstalled", "packageVersion", "assemblies", "streamingDataReady", "samplesImported", "ready" },
             ReadOnly = true, Mode = SkillMode.SemiAuto)]
         public static object VerifyInstall()
         {
-            // 程序集就绪检查
-            string[] wanted = { "CK.DynamicAtlas.Runtime", "CK.DynamicAtlas.Editor", "CK.DynamicAtlas.Demo", "CK.RuntimePacker", "CK.RuntimePacker.Benchmark", "CK.Helper.Runtime", "CK.SAS.Runtime" };
-            var loaded = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName().Name).ToHashSet();
-            var assemblies = wanted.ToDictionary(n => n, n => loaded.Contains(n));
-
-            // StreamingAssets 数据（默认总表 + Atlas 目录）
-            string manifest = Path.Combine(Application.streamingAssetsPath, DynamicAtlasEditorConfig.Default.manifestFileName);
-            string atlasDir = Path.Combine(Application.streamingAssetsPath, CK.DynamicAtlas.Runtime.DynamicAtlasConfig.Default.atlasBaseDirectory);
-            bool manifestOk = File.Exists(manifest);
-            bool atlasDirOk = Directory.Exists(atlasDir);
-            int sasCount = atlasDirOk ? Directory.GetFiles(atlasDir, "*" + CK.SAS.StreamingAssetStream.Extension, SearchOption.AllDirectories).Length : 0;
-
-            // Sample 导入检查（按导入目标目录探测）
-            string samplesRoot = Path.Combine(Application.dataPath, "Samples");
-            bool demoImported = Directory.Exists(samplesRoot) && Directory.GetDirectories(samplesRoot, "Dynamic Atlas Demo", SearchOption.AllDirectories).Length > 0;
-            bool benchImported = Directory.Exists(samplesRoot) && Directory.GetDirectories(samplesRoot, "Packer Benchmark", SearchOption.AllDirectories).Length > 0;
-
-            bool ready = assemblies["CK.DynamicAtlas.Runtime"] && assemblies["CK.DynamicAtlas.Editor"] && manifestOk && sasCount > 0;
+            var v = DynamicAtlasEditorService.VerifyInstall();
+            bool ready = v.PackageReady && v.DataReady;
 
             return new
             {
                 success = true,
-                packageInstalled = assemblies["CK.DynamicAtlas.Runtime"],
-                assemblies,
-                streamingDataReady = manifestOk && sasCount > 0,
-                manifestPath = manifest,
-                manifestFound = manifestOk,
-                atlasDirFound = atlasDirOk,
-                sasDataFileCount = sasCount,
-                samplesImported = new { dynamicAtlasDemo = demoImported, packerBenchmark = benchImported },
+                packageInstalled = v.PackageReady,
+                package = new { name = v.PackageName, version = v.PackageVersion, source = v.PackageSource, resolvedPath = v.ResolvedPath },
+                assemblies = v.Assemblies,
+                streamingDataReady = v.DataReady,
+                manifestPath = v.ManifestPath,
+                manifestFound = v.ManifestFound,
+                sasDataFileCount = v.SasDataFileCount,
+                samplesImported = new { dynamicAtlasDemo = v.DemoImported, packerBenchmark = v.BenchmarkImported },
                 ready,
                 message = ready
-                    ? "包已就绪：核心程序集与图集流式数据齐备。可进入 Play 后调用 demo/benchmark skill。"
-                    : "包未完全就绪：请检查程序集与 StreamingAssets 图集数据（可先开启构建预处理并执行一次压缩）。"
+                    ? $"包已就绪（{v.PackageName}@{v.PackageVersion}，{v.PackageSource}）：核心程序集与图集流式数据齐备。"
+                    : $"包未完全就绪：packageReady={v.PackageReady}, dataReady={v.DataReady}。请检查程序集与 StreamingAssets 图集数据（可先调用 dynamicatlas_generate_atlas_data）。"
             };
         }
     }
 }
-#endif

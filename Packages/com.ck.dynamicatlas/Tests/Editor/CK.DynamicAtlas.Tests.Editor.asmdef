@@ -1,0 +1,26 @@
+{
+    "name": "CK.DynamicAtlas.Tests.Editor",
+    "rootNamespace": "CK.DynamicAtlas.Tests.Editor",
+    "references": [
+        "CK.DynamicAtlas.Editor",
+        "CK.DynamicAtlas.Runtime",
+        "CK.DynamicAtlas.Tests.Runtime",
+        "CK.RuntimePacker",
+        "UnityEditor.TestRunner",
+        "UnityEngine.TestRunner",
+        "Unity.Mathematics"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

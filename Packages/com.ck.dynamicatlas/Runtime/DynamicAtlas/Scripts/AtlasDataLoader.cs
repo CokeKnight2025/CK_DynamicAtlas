@@ -29,8 +29,13 @@ namespace CK.DynamicAtlas.Runtime
         private ResidentBytesStreamer _residentStreamer;
         private Dictionary<string, AtlasManifest> _manifestCache = new Dictionary<string, AtlasManifest>();
 
-        // 常驻内存阈值改为从 DynamicAtlasConfig 读取（保留默认值 5MB）
-        private static long ResidentThresholdBytes => DynamicAtlasConfig.Default.residentThresholdBytes;
+        // R-02 修复：Init 时由 AtlasManager 传入的不可变快照；
+        // 为 null 时回退 DynamicAtlasConfig.Default（仅兼容旧构造，正常路径不会走到）。
+        private DynamicAtlasConfig _cfgSnapshot;
+        private DynamicAtlasConfig Cfg => _cfgSnapshot != null ? _cfgSnapshot : DynamicAtlasConfig.Default;
+
+        // 常驻内存阈值：优先读 Init 快照，而不是每次现读 Default（R-02）
+        private long ResidentThresholdBytes => Cfg.residentThresholdBytes;
 
         private Dictionary<int, Stack<Texture2D>> _containerPools = new Dictionary<int, Stack<Texture2D>>();
         private HashSet<Texture2D> _poolOwnership = new HashSet<Texture2D>();
@@ -44,16 +49,23 @@ namespace CK.DynamicAtlas.Runtime
         }
 
         public AtlasDataLoader(AsyncPaddedStreamer ioStreamer, ResidentBytesStreamer residentStreamer)
+            : this(ioStreamer, residentStreamer, null)
+        {
+        }
+
+        public AtlasDataLoader(AsyncPaddedStreamer ioStreamer, ResidentBytesStreamer residentStreamer, DynamicAtlasConfig cfgSnapshot)
         {
             _ioStreamer = ioStreamer;
             _residentStreamer = residentStreamer;
+            _cfgSnapshot = cfgSnapshot;
         }
 
         private AtlasManifest GetOrLoadManifest(string atlasName)
         {
             if (_manifestCache.TryGetValue(atlasName, out var manifest)) return manifest;
 
-            var cfg = DynamicAtlasConfig.Default;
+            // R-02 修复：读 Init 快照，不再现读 Default
+            var cfg = Cfg;
             string txtRelativePath = $"{cfg.atlasBaseDirectory}/{atlasName}.txt";
 
             manifest = new AtlasManifest();
@@ -131,7 +143,7 @@ namespace CK.DynamicAtlas.Runtime
                 return;
             }
 
-            var cfg = DynamicAtlasConfig.Default;
+            var cfg = Cfg;
             string atlasRelativeDir = cfg.atlasBaseDirectory;
             TextureFormat texFormat = cfg.GetPlatformTextureFormat();
 

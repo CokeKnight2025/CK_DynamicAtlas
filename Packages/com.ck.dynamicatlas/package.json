@@ -4,7 +4,7 @@
   "displayName": "CK Dynamic Atlas",
   "description": "Runtime dynamic texture atlas system for Unity. Packs sprites into a shared runtime texture atlas at load time, with watermark-driven async repacking, LZ4-compressed streaming data, and a traditional SpriteAtlas comparison demo. Built for Unity 2022.3+.",
   "unity": "2022.3",
-  "unityRelease": "0f1",
+  "unityRelease": "20f1",
   "license": "MulanPSL-2.0",
   "keywords": [
     "atlas",

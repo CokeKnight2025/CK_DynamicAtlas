@@ -1,0 +1,27 @@
+{
+    "name": "CK.DynamicAtlas.Editor.UnitySkillsBridge",
+    "rootNamespace": "CK.DynamicAtlas.Editor.UnitySkillsBridge",
+    "references": [
+        "CK.DynamicAtlas.Editor",
+        "UnitySkills.Editor"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "CK_DYNAMICATLAS_UNITYSKILLS"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.besty.unity-skills",
+            "expression": "",
+            "define": "CK_DYNAMICATLAS_UNITYSKILLS"
+        }
+    ],
+    "noEngineReferences": false
+}

@@ -20,7 +20,7 @@
 Unity Package Manager → `+` → `Add package from git URL…`，填入：
 
 ```
-https://github.com/<your-org>/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas
+https://github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas
 ```
 
 ### 本地 / Embedded
@@ -55,13 +55,13 @@ public class Demo : MonoBehaviour
 
 ## 打包（Player 构建）
 
-图集数据需在打包前注入 `StreamingAssets`。本包通过 `AtlasPreBuildProcess` 在构建时自动处理，但**默认关闭**，以免干扰不使用动态图集的工程：
+图集数据需在打包前注入 `StreamingAssets`。核心 Editor 程序集内的 `AtlasBuildPreprocess` 会在构建时自动处理，但**默认关闭**，以免干扰不使用动态图集的工程；不需要导入 Demo Sample：
 
 1. 创建 `DynamicAtlasEditorConfig`（`Assets/Create/CK/DynamicAtlas/Editor Config`，建议放 `Assets/Editor/`）。
 2. 勾选 **`enableBuildPreprocess`**。
 3. 正常打包即可——构建时会自动压缩图集并注入。
 
-**源图路径**：默认自动定位（优先 `DynamicAtlasConfig.atlasSourceDirectory`，不存在则回退到已导入 Sample 的 `Atlas` 目录）。也可用 `DynamicAtlasEditorConfig.atlasSourceDirectoryOverride` 显式指定。源目录缺失时构建不会中断，只会警告并跳过图集注入。
+**源图路径**：默认自动定位（优先 `DynamicAtlasConfig.atlasSourceDirectory`，不存在则回退到已导入 Sample 的 `Atlas` 目录）。也可用 `DynamicAtlasEditorConfig.atlasSourceDirectoryOverride` 显式指定。源目录缺失或压缩失败时构建会停止并报告错误，避免把陈旧数据误打进 Player。Android 构建会把本次生成的 `.sasdata` 转换到 `StreamingAssets/SASManaged/`，使用 `.sasdata.mp4` 后缀避免 APK 压缩。
 
 > 不开启 `enableBuildPreprocess` 时，构建完全不触碰图集数据，等同于本包不存在。
 
@@ -105,4 +105,4 @@ Packages/com.ck.dynamicatlas/
 ## 许可证
 
 本包以 **木兰宽松许可证 第2版（MulanPSL-2.0）** 发布，见 [LICENSE.md](LICENSE.md)。
-第三方组件声明见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)（含 guillotiere、K4os.Compression.LZ4，以及 Demo 用的 Kenney CC0 素材）。
+第三方组件声明见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) 与 [Documentation~/ThirdParty.md](Documentation~/ThirdParty.md)（含 guillotiere、K4os.Compression.LZ4、UnitySkills、Android 原生 .so 与 Demo 用的 Kenney CC0 素材）。

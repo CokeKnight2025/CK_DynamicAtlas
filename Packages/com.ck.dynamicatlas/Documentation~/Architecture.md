@@ -98,7 +98,7 @@ AtlasDataLoader 解析清单 → 路由 Resident/Async → 解块 → 写入 run
 Sprite（pivot=0.5，PPU=defaultPixelsPerUnit）
 ```
 - 块压缩常量（`BLOCK_SIZE=4`、`BYTES_PER_BLOCK=16`）为算法固定值，**不开放配置**。
-- Android：打包期 `.sasdata` 转 `.sasdata.mp4` 防 APK 压缩，存入 `SASManaged/`。
+- Editor 核心构建钩子在打包前生成 `.sasdata`；Android 再将本次生成的数据转为 `.sasdata.mp4` 存入 `SASManaged/`，不依赖导入任何 Sample。
 
 ## 5. 配置驱动
 

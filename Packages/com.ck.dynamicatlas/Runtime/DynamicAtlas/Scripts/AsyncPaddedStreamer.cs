@@ -10,6 +10,7 @@ using Unity.Collections.LowLevel.Unsafe;
 using UnityEngine;
 using Debug = UnityEngine.Debug;
 using CK.SAS;
+using CK.DynamicAtlas.Runtime.Testing;
 
 namespace CK.DynamicAtlas.Runtime
 {
@@ -17,6 +18,10 @@ namespace CK.DynamicAtlas.Runtime
     {
         public double LastBatchTotalTime { get; private set; }
         public double LastBatchMainThreadTime { get; private set; }
+
+        // --- Testing seams (optional, T2) ---
+        // 字节流源注入点：默认 StreamingAssetStream（行为与现状一致），测试可注入短读/损坏流。
+        public IStreamingSource Source { get; set; } = DefaultStreamingSource.Instance;
 
         public struct IORequest
         {
@@ -52,8 +57,13 @@ namespace CK.DynamicAtlas.Runtime
         private const int BLOCK_SIZE = 4;
         private const int BYTES_PER_BLOCK = 16;
 
+        // R-02 修复：Init 快照，IO 线程不再读 DynamicAtlasConfig.Default
+        private DynamicAtlasConfig _cfgSnapshot;
+
         public void Init(DynamicAtlasConfig cfg)
         {
+            // 主线程持有快照引用；快照由 AtlasManager 拷贝，运行期不应再被外部修改
+            _cfgSnapshot = cfg;
             Task.Run(IOThreadLoop);
         }
 
@@ -86,8 +96,10 @@ namespace CK.DynamicAtlas.Runtime
 
         private async Task IOThreadLoop()
         {
-            var cfg = DynamicAtlasConfig.Default;
-            Dictionary<string, StreamingAssetStream> streams = new Dictionary<string, StreamingAssetStream>();
+            // R-02 修复：优先 Init 快照，仅在未 Init 时回退 Default
+            var cfg = _cfgSnapshot != null ? _cfgSnapshot : DynamicAtlasConfig.Default;
+            var source = Source ?? DefaultStreamingSource.Instance;
+            Dictionary<string, Stream> streams = new Dictionary<string, Stream>();
 
             byte[] readBuffer = new byte[cfg.ioReadBufferSize];
             byte[] decompressBuffer = null;
@@ -111,9 +123,16 @@ namespace CK.DynamicAtlas.Runtime
 
                         if (!streams.ContainsKey(req.FilePath))
                         {
-                            streams[req.FilePath] = new StreamingAssetStream(req.FilePath);
+                            streams[req.FilePath] = source.Open(req.FilePath);
                         }
-                        StreamingAssetStream sas = streams[req.FilePath];
+                        Stream sas = streams[req.FilePath];
+
+                        // 越界校验：offset + length 不得超出流源声明长度
+                        if ((long)req.Offset + req.CompressedSize > source.GetLength(req.FilePath))
+                        {
+                            throw new InvalidDataException(
+                                $"[AsyncPaddedStreamer] Out-of-range read for {req.FilePath}: offset {req.Offset} + length {req.CompressedSize} > source length {source.GetLength(req.FilePath)}");
+                        }
 
                         sas.Seek(req.Offset, SeekOrigin.Begin);
 
@@ -124,7 +143,12 @@ namespace CK.DynamicAtlas.Runtime
 
                         if (cfg.useLZ4Compression)
                         {
-                            sas.Read(readBuffer, 0, req.CompressedSize);
+                            int bytesRead = sas.Read(readBuffer, 0, req.CompressedSize);
+                            if (bytesRead < req.CompressedSize)
+                            {
+                                throw new InvalidDataException(
+                                    $"[AsyncPaddedStreamer] Short read for {req.FilePath}: expected {req.CompressedSize} bytes, got {bytesRead}");
+                            }
 
                             int srcBlocksX = (req.Width + BLOCK_SIZE - 1) / BLOCK_SIZE;
                             int srcBlocksY = (req.Height + BLOCK_SIZE - 1) / BLOCK_SIZE;
@@ -180,11 +204,21 @@ namespace CK.DynamicAtlas.Runtime
                             if (req.Width == containerSize && req.Height == containerSize)
                             {
                                 int actualRead = sas.Read(readBuffer, 0, req.CompressedSize);
+                                if (actualRead < req.CompressedSize)
+                                {
+                                    throw new InvalidDataException(
+                                        $"[AsyncPaddedStreamer] Short read for {req.FilePath}: expected {req.CompressedSize} bytes, got {actualRead}");
+                                }
                                 NativeArray<byte>.Copy(readBuffer, 0, paddedData, 0, actualRead);
                             }
                             else
                             {
-                                sas.Read(readBuffer, 0, req.CompressedSize);
+                                int actualRead2 = sas.Read(readBuffer, 0, req.CompressedSize);
+                                if (actualRead2 < req.CompressedSize)
+                                {
+                                    throw new InvalidDataException(
+                                        $"[AsyncPaddedStreamer] Short read for {req.FilePath}: expected {req.CompressedSize} bytes, got {actualRead2}");
+                                }
 
                                 int srcBlocksX = (req.Width + BLOCK_SIZE - 1) / BLOCK_SIZE;
                                 int srcBlocksY = (req.Height + BLOCK_SIZE - 1) / BLOCK_SIZE;

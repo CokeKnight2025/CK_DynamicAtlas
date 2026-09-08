@@ -59,6 +59,8 @@ namespace CK.DynamicAtlas.Runtime
 
         public void Init(DynamicAtlasConfig cfg)
         {
+            cfg = cfg != null ? cfg : DynamicAtlasConfig.Default;
+
             _atlasSize = cfg.atlasSize; _blockPadding = cfg.padding / 4; _textureFormat = cfg.GetPlatformTextureFormat();
             _maxBatchCount = cfg.maxBatchCount; _maxBatchSize = cfg.maxBatchSize; _watermarkMonitorInterval = cfg.watermarkCheckInterval;
 
@@ -67,6 +69,12 @@ namespace CK.DynamicAtlas.Runtime
             HighWatermark = cfg.highWatermark;
             LowWatermark = cfg.lowWatermark;
             AsyncRepackProcessPerFrame = cfg.asyncRepackPerFrame;
+
+            // R-02 修复：主线程把 cfg 拷贝成独立快照传入下游，
+            // 之后 Loader / Streamer 不再依赖 DynamicAtlasConfig.Default，
+            // Default 被替换或注入的 cfg 是 SOA 资源都不会造成路径/padding/LZ4/阈值不一致。
+            var cfgSnapshot = UnityEngine.Object.Instantiate(cfg);
+            cfgSnapshot.name = "DynamicAtlasConfig_RuntimeSnapshot";
 
             if (runtimeAtlas == null)
             {
@@ -83,11 +91,11 @@ namespace CK.DynamicAtlas.Runtime
             _atlasPacker.Init(_atlasSize, _blockPadding);
 
             PaddedStreamer = GetComponent<AsyncPaddedStreamer>() ?? gameObject.AddComponent<AsyncPaddedStreamer>();
-            PaddedStreamer.Init(cfg);
+            PaddedStreamer.Init(cfgSnapshot);
             ResidentStreamer = GetComponent<ResidentBytesStreamer>() ?? gameObject.AddComponent<ResidentBytesStreamer>();
-            ResidentStreamer.Init(cfg);
+            ResidentStreamer.Init(cfgSnapshot);
 
-            _dataLoader = new AtlasDataLoader(PaddedStreamer, ResidentStreamer);
+            _dataLoader = new AtlasDataLoader(PaddedStreamer, ResidentStreamer, cfgSnapshot);
 
             StartCoroutine(Co_ProcessIoBatch());
             StartCoroutine(Co_WatermarkMonitor());

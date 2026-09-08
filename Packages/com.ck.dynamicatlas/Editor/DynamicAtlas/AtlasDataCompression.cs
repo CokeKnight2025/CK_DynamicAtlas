@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -54,46 +55,267 @@ namespace CK.DynamicAtlas.Editor
             return configured; // 让上层统一报“找不到”
         }
 
+        /// <summary>
+        /// 最近一次执行的失败原因（成功时为 null），供构建钩子输出结构化失败信息。
+        /// </summary>
+        public static string LastError { get; private set; }
+
         [MenuItem("Tools/CK/DynamicAtlas/Compress Atlas Data (Fast GPU)")]
-        public static void Execute()
+        public static bool Execute()
         {
+            LastError = null;
             var cfg = DynamicAtlasConfig.Default;
 
             string sourceDir = ResolveSourceDir();
             string outputSubDir = cfg.compressionOutputDirectory;
             string outputDir = Path.Combine(Application.streamingAssetsPath, outputSubDir);
-
-            if (!Directory.Exists(outputDir)) Directory.CreateDirectory(outputDir);
+            string finalManifestPath = Path.Combine(Application.streamingAssetsPath,
+                DynamicAtlasEditorConfig.Default.manifestFileName);
 
             if (string.IsNullOrEmpty(sourceDir) || !Directory.Exists(sourceDir))
             {
-                Debug.LogError(LocalizationText.Instance.GetFormat(LogKeys.TargetFolderNotFound, sourceDir));
-                return;
+                LastError = LocalizationText.Instance.GetFormat(LogKeys.TargetFolderNotFound, sourceDir);
+                Debug.LogError(LastError);
+                return false;
             }
 
-            DirectoryInfo rootDir = new DirectoryInfo(sourceDir);
-            DirectoryInfo[] subDirs = rootDir.GetDirectories();
+            // C3 原子性：先写入 Temp 暂存目录，全部产物逐条核验通过后才替换 StreamingAssets 目标；
+            // 任何失败都不触碰旧产物。
+            string stagingDir = Path.Combine(Directory.GetCurrentDirectory(),
+                "Temp", "DynamicAtlasBuild_" + Guid.NewGuid().ToString("N"));
+            string stagedAtlasDir = Path.Combine(stagingDir, outputSubDir);
+            string stagedManifestPath = Path.Combine(stagingDir,
+                DynamicAtlasEditorConfig.Default.manifestFileName);
 
-            List<string> atlasNames = new List<string>();
-
-            foreach (DirectoryInfo subDir in subDirs)
+            try
             {
-                if (HasTextures(subDir))
+                Directory.CreateDirectory(stagedAtlasDir);
+
+                DirectoryInfo rootDir = new DirectoryInfo(sourceDir);
+                DirectoryInfo[] subDirs = rootDir.GetDirectories();
+
+                List<string> atlasNames = new List<string>();
+
+                foreach (DirectoryInfo subDir in subDirs)
                 {
-                    ProcessSubFolder(subDir, outputDir, cfg.compressionMaxTextureSize);
-                    atlasNames.Add(subDir.Name);
+                    if (!HasTextures(subDir)) continue;
+
+                    int entries = ProcessSubFolder(subDir, stagedAtlasDir, cfg.compressionMaxTextureSize);
+                    if (entries > 0)
+                    {
+                        atlasNames.Add(subDir.Name);
+                    }
+                    else
+                    {
+                        Debug.LogWarning($"[AtlasDataCompression] 图集 {subDir.Name} 没有可导出的纹理，已跳过。");
+                    }
+                }
+
+                if (atlasNames.Count == 0)
+                    return Fail("源目录中没有可导出的图集纹理，已中止（旧产物保持不变）。");
+
+                // UTF-8 without BOM
+                File.WriteAllLines(stagedManifestPath, atlasNames, UTF8NoBOM);
+
+                // 逐条核验：offset/length 合法、文件非空。任一失败即中止，不触碰旧产物。
+                foreach (string atlasName in atlasNames)
+                {
+                    string error;
+                    if (!ValidateStagedAtlas(stagedAtlasDir, atlasName, cfg.useLZ4Compression, out error))
+                        return Fail(error);
+                }
+
+                // 核验通过：原子替换 StreamingAssets 目标（内容一致的文件跳过覆盖，保留时间戳供增量流程复用）。
+                CommitStagedOutput(stagedAtlasDir, outputDir);
+                CommitStagedFile(stagedManifestPath, finalManifestPath);
+
+                Debug.Log(LocalizationText.Instance.GetFormat(LogKeys.AtlasManifestGenerated, finalManifestPath));
+
+                AssetDatabase.Refresh();
+                Debug.Log(LocalizationText.Instance.Get(LogKeys.CompressionCompleted));
+                return true;
+            }
+            catch (Exception e)
+            {
+                return Fail($"压缩流程异常，已中止（旧产物保持不变）: {e.Message}");
+            }
+            finally
+            {
+                TryDeleteDirectory(stagingDir);
+            }
+        }
+
+        private static bool Fail(string message)
+        {
+            LastError = message;
+            Debug.LogError("[AtlasDataCompression] " + message);
+            return false;
+        }
+
+        /// <summary>
+        /// 逐条核验暂存产物：清单每条目的 offset/length 必须落在 .sasdata 文件范围内，
+        /// 且条目长度总和必须与文件长度一致；文件必须非空。
+        /// </summary>
+        private static bool ValidateStagedAtlas(string stagedAtlasDir, string atlasName, bool useLZ4, out string error)
+        {
+            string binPath = Path.Combine(stagedAtlasDir, atlasName + ".sasdata");
+            string txtPath = Path.Combine(stagedAtlasDir, atlasName + ".txt");
+
+            if (!File.Exists(binPath) || !File.Exists(txtPath))
+            {
+                error = $"核验失败：图集 {atlasName} 输出文件缺失（旧产物保持不变）。";
+                return false;
+            }
+
+            var binInfo = new FileInfo(binPath);
+            if (binInfo.Length == 0)
+            {
+                error = $"核验失败：图集 {atlasName}.sasdata 为空文件（旧产物保持不变）。";
+                return false;
+            }
+
+            string[] lines = File.ReadAllLines(txtPath);
+            if (lines.Length == 0)
+            {
+                error = $"核验失败：图集 {atlasName}.txt 没有任何条目（旧产物保持不变）。";
+                return false;
+            }
+
+            long offset = 0;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string[] parts = lines[i].Split(',');
+                if (parts.Length < 3 ||
+                    !int.TryParse(parts[1], out int width) || width <= 0 ||
+                    !int.TryParse(parts[2], out int height) || height <= 0)
+                {
+                    error = $"核验失败：图集 {atlasName}.txt 第 {i + 1} 行格式非法: {lines[i]}";
+                    return false;
+                }
+
+                long length;
+                if (useLZ4)
+                {
+                    if (parts.Length < 4 || !long.TryParse(parts[3], out length) || length <= 0)
+                    {
+                        error = $"核验失败：图集 {atlasName}.txt 第 {i + 1} 行压缩长度非法: {lines[i]}";
+                        return false;
+                    }
+                }
+                else
+                {
+                    length = ComputePaddedLength(width, height);
+                }
+
+                if (offset + length > binInfo.Length)
+                {
+                    error = $"核验失败：图集 {atlasName} 条目 {parts[0]} 越界（offset={offset}, length={length}, 文件={binInfo.Length}）。";
+                    return false;
+                }
+                offset += length;
+            }
+
+            if (offset != binInfo.Length)
+            {
+                error = $"核验失败：图集 {atlasName}.sasdata 长度与条目总和不一致（条目合计={offset}, 文件={binInfo.Length}）。";
+                return false;
+            }
+
+            error = null;
+            return true;
+        }
+
+        /// <summary>与 GetPaddedCompressedDataCPU 一致的 padded 数据长度计算。</summary>
+        private static long ComputePaddedLength(int width, int height)
+        {
+            const int BlockBytes = 16;
+            const int BlockSize = 4;
+
+            int srcBlocksPerRow = (width + BlockSize - 1) / BlockSize;
+            int srcBlockRows = (height + BlockSize - 1) / BlockSize;
+            int destW = srcBlocksPerRow * BlockSize + Padding * 2;
+            int destH = srcBlockRows * BlockSize + Padding * 2;
+            return (long)(destW / BlockSize) * (destH / BlockSize) * BlockBytes;
+        }
+
+        /// <summary>
+        /// 将核验通过的暂存产物提交到 StreamingAssets 目标目录：
+        /// 内容一致的文件跳过覆盖（保留时间戳）；不再生成的旧产物（仅限本管线拥有的
+        /// .sasdata/.txt 及其 .meta）被移除。
+        /// </summary>
+        private static void CommitStagedOutput(string stagedAtlasDir, string outputDir)
+        {
+            if (!Directory.Exists(outputDir)) Directory.CreateDirectory(outputDir);
+
+            var stagedFileNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string stagedFile in Directory.GetFiles(stagedAtlasDir))
+            {
+                string fileName = Path.GetFileName(stagedFile);
+                stagedFileNames.Add(fileName);
+                CommitStagedFile(stagedFile, Path.Combine(outputDir, fileName));
+            }
+
+            foreach (string existing in Directory.GetFiles(outputDir, "*.sasdata")
+                         .Concat(Directory.GetFiles(outputDir, "*.txt")))
+            {
+                if (stagedFileNames.Contains(Path.GetFileName(existing))) continue;
+                File.Delete(existing);
+                string meta = existing + ".meta";
+                if (File.Exists(meta)) File.Delete(meta);
+            }
+        }
+
+        /// <summary>单文件原子提交：先写目标旁的 .tmp，再 Replace/Move 覆盖，避免半截文件。</summary>
+        private static void CommitStagedFile(string stagedFile, string targetFile)
+        {
+            string targetDir = Path.GetDirectoryName(targetFile);
+            if (!Directory.Exists(targetDir)) Directory.CreateDirectory(targetDir);
+
+            if (File.Exists(targetFile) && FilesEqual(stagedFile, targetFile))
+                return; // 内容一致：保留旧文件（含 .meta 与时间戳）
+
+            string tempTarget = targetFile + ".tmp";
+            File.Copy(stagedFile, tempTarget, true);
+            if (File.Exists(targetFile))
+                File.Replace(tempTarget, targetFile, null);
+            else
+                File.Move(tempTarget, targetFile);
+        }
+
+        private static bool FilesEqual(string a, string b)
+        {
+            var ia = new FileInfo(a);
+            var ib = new FileInfo(b);
+            if (ia.Length != ib.Length) return false;
+
+            const int BufSize = 64 * 1024;
+            byte[] ba = new byte[BufSize];
+            byte[] bb = new byte[BufSize];
+            using (var fa = new FileStream(a, FileMode.Open, FileAccess.Read))
+            using (var fb = new FileStream(b, FileMode.Open, FileAccess.Read))
+            {
+                while (true)
+                {
+                    int ra = fa.Read(ba, 0, BufSize);
+                    int rb = fb.Read(bb, 0, BufSize);
+                    if (ra != rb) return false;
+                    if (ra == 0) return true;
+                    for (int i = 0; i < ra; i++)
+                        if (ba[i] != bb[i]) return false;
                 }
             }
+        }
 
-            string manifestPath = Path.Combine(Application.streamingAssetsPath, DynamicAtlasEditorConfig.Default.manifestFileName);
-
-            // UTF-8 without BOM
-            File.WriteAllLines(manifestPath, atlasNames, UTF8NoBOM);
-
-            Debug.Log(LocalizationText.Instance.GetFormat(LogKeys.AtlasManifestGenerated, manifestPath));
-
-            AssetDatabase.Refresh();
-            Debug.Log(LocalizationText.Instance.Get(LogKeys.CompressionCompleted));
+        private static void TryDeleteDirectory(string dir)
+        {
+            try
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[AtlasDataCompression] 清理暂存目录失败: {dir} ({e.Message})");
+            }
         }
 
         private static bool HasTextures(DirectoryInfo dir)
@@ -102,7 +324,8 @@ namespace CK.DynamicAtlas.Editor
             return AssetDatabase.FindAssets("t:Texture", new[] { relativePath }).Length > 0;
         }
 
-        private static void ProcessSubFolder(DirectoryInfo subDir, string outputDir, int maxTextureSize)
+        /// <summary>处理一个图集子目录，返回实际写入的纹理条目数（0 表示全部跳过）。</summary>
+        private static int ProcessSubFolder(DirectoryInfo subDir, string outputDir, int maxTextureSize)
         {
             var cfg = DynamicAtlasConfig.Default;
             string relativePath = GetRelativeAssetPath(subDir.FullName);
@@ -114,11 +337,12 @@ namespace CK.DynamicAtlas.Editor
                 .OrderBy(p => p)
                 .ToList();
 
-            if (assetPaths.Count == 0) return;
+            if (assetPaths.Count == 0) return 0;
 
             string binPath = Path.Combine(outputDir, subDir.Name + ".sasdata");
             string txtPath = Path.Combine(outputDir, subDir.Name + ".txt");
 
+            int entries = 0;
             using (FileStream fs = new FileStream(binPath, FileMode.Create))
             using (StreamWriter sw = new StreamWriter(txtPath, false, UTF8NoBOM))
             {
@@ -164,9 +388,18 @@ namespace CK.DynamicAtlas.Editor
                             fs.Write(paddedData, 0, paddedData.Length);
                             sw.WriteLine($"{Path.GetFileNameWithoutExtension(path)},{sourceTex.width},{sourceTex.height}");
                         }
+                        entries++;
                     }
                 }
             }
+
+            if (entries == 0)
+            {
+                // 没有任何条目：不留空壳产物
+                if (File.Exists(binPath)) File.Delete(binPath);
+                if (File.Exists(txtPath)) File.Delete(txtPath);
+            }
+            return entries;
         }
 
         private static bool IsSupportedFormat(TextureFormat format)

@@ -2,6 +2,7 @@
 using System.Buffers;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Unity.Collections;
@@ -9,6 +10,7 @@ using Unity.Collections.LowLevel.Unsafe;
 using Debug = UnityEngine.Debug;
 using UnityEngine;
 using CK.SAS;
+using CK.DynamicAtlas.Runtime.Testing;
 
 namespace CK.DynamicAtlas.Runtime
 {
@@ -16,6 +18,13 @@ namespace CK.DynamicAtlas.Runtime
     {
         [Header("Cache Settings")]
         public float autoReleaseSeconds = 30f;
+
+        // --- Testing seams (optional, T2) ---
+        // 时钟注入点：默认系统时钟（行为与现状一致），测试可注入可控时钟。
+        public IAtlasClock Clock { get; set; } = SystemAtlasClock.Instance;
+
+        // 字节流源注入点：默认 StreamingAssetStream（行为与现状一致），测试可注入短读/损坏流。
+        public IStreamingSource Source { get; set; } = DefaultStreamingSource.Instance;
 
         private const int BLOCK_SIZE = 4;
         private const int BYTES_PER_BLOCK = 16;
@@ -50,11 +59,19 @@ namespace CK.DynamicAtlas.Runtime
         private ConcurrentQueue<ResultItem> _resultQueue = new ConcurrentQueue<ResultItem>();
 
         private long _releaseTicks;
+        private int _minContainerSize = 64;
+        private bool _useLZ4Compression = true;
 
         public void Init(DynamicAtlasConfig cfg)
         {
             // 优先使用配置统合的自动释放秒数（默认值与原写字段一致）
             autoReleaseSeconds = cfg.residentAutoReleaseSeconds;
+            // R-01 修复：把 autoReleaseSeconds 换算成当前时钟的 tick 阈值，
+            // 否则 _releaseTicks 恒为 0，Update 第一帧就会驱逐刚写入的缓存。
+            _releaseTicks = Clock.TicksFromSeconds(autoReleaseSeconds);
+            // R-02 修复：主线程快照配置，后台线程不再读 DynamicAtlasConfig.Default
+            _minContainerSize = cfg.minContainerSize;
+            _useLZ4Compression = cfg.useLZ4Compression;
         }
 
         private void Update()
@@ -78,8 +95,7 @@ namespace CK.DynamicAtlas.Runtime
             }
 
             // 2. 缓存清理 (利用 ConcurrentDictionary 的安全枚举器，避免每帧分配 List)
-            long currentTick = System.Diagnostics.Stopwatch.GetTimestamp();
-
+            long currentTick = Clock.GetTimestamp();
             foreach (var kvp in _memoryCache)
             {
                 // 逻辑不变，但比较的单位变成了高精度 Ticks
@@ -111,8 +127,8 @@ namespace CK.DynamicAtlas.Runtime
                 PendingCount = requests.Count
             };
 
-            var cfg = DynamicAtlasConfig.Default;
-            bool useLZ4 = cfg.useLZ4Compression;
+            // R-02 修复：使用 Init 时快照的配置，不再现读 DynamicAtlasConfig.Default
+            bool useLZ4 = _useLZ4Compression;
 
             // 彻底抛弃协程，将每个请求压入 ThreadPool 并行处理
             foreach (var req in requests)
@@ -140,8 +156,16 @@ namespace CK.DynamicAtlas.Runtime
                     {
                         try
                         {
+                            // 校验：声明的文件大小与流源实际长度一致（默认路径两者等价）
+                            long sourceLength = Source.GetLength(req.FilePath);
+                            if (sourceLength < req.TotalFileSize)
+                            {
+                                throw new InvalidDataException(
+                                    $"[ResidentBytesStreamer] Source length {sourceLength} < declared TotalFileSize {req.TotalFileSize} for {req.FilePath}");
+                            }
+
                             byte[] fileData = new byte[req.TotalFileSize];
-                            using (var stream = new StreamingAssetStream(req.FilePath))
+                            using (var stream = Source.Open(req.FilePath))
                             {
                                 int offset = 0;
                                 int remaining = (int)req.TotalFileSize;
@@ -152,12 +176,19 @@ namespace CK.DynamicAtlas.Runtime
                                     offset += read;
                                     remaining -= read;
                                 }
+
+                                // 短读校验：读不满声明长度视为损坏，而不是把尾部垃圾字节当有效数据
+                                if (remaining > 0)
+                                {
+                                    throw new InvalidDataException(
+                                        $"[ResidentBytesStreamer] Short read for {req.FilePath}: expected {req.TotalFileSize} bytes, got {offset}");
+                                }
                             }
 
                             blob = new ResidentBlob
                             {
                                 Data = fileData,
-                                LastAccessTick = System.Diagnostics.Stopwatch.GetTimestamp()
+                                LastAccessTick = Clock.GetTimestamp()
                             };
                             _memoryCache.TryAdd(req.FilePath, blob);
                             tcs.SetResult(fileData);
@@ -179,13 +210,12 @@ namespace CK.DynamicAtlas.Runtime
                 }
 
                 // 刷新访问时间 (线程安全的原子赋值)
-                Interlocked.Exchange(ref blob.LastAccessTick, System.Diagnostics.Stopwatch.GetTimestamp());
-
+                Interlocked.Exchange(ref blob.LastAccessTick, Clock.GetTimestamp());
                 // 第二阶段：尺寸计算与内存分配 (完全在后台线程)
                 int maxSide = Mathf.Max(req.Width, req.Height);
                 int containerSize = Mathf.NextPowerOfTwo(maxSide);
-                if (containerSize < DynamicAtlasConfig.Default.minContainerSize) containerSize = DynamicAtlasConfig.Default.minContainerSize;
-
+                // R-02 修复：使用 Init 快照的 minContainerSize（主线程赋值，后台线程只读）
+                if (containerSize < _minContainerSize) containerSize = _minContainerSize;
                 int blocksAcross = containerSize / BLOCK_SIZE;
                 int blocksDown = containerSize / BLOCK_SIZE;
                 int totalBytes = blocksAcross * blocksDown * BYTES_PER_BLOCK;
