@@ -1,5 +1,6 @@
 using System.Collections;
 using CK.DynamicAtlas.Runtime;
+using CK.DynamicAtlas.Runtime.Testing;
 using UnityEngine;
 
 namespace CK.DynamicAtlas.COValidation
@@ -38,7 +39,7 @@ namespace CK.DynamicAtlas.COValidation
 
             _go = new GameObject("CO01_AsyncPaddedStreamer");
             _streamer = _go.AddComponent<AsyncPaddedStreamer>();
-            _streamer.Source = new BlockingStreamingSource(data, blockReads: true, msPerByte: 50);
+            _streamer.Source = DelayedStreamingSource.Blocking(data, msPerByte: 50);
 
             _cfg = ScriptableObject.CreateInstance<DynamicAtlasConfig>();
             _cfg.useLZ4Compression = false;

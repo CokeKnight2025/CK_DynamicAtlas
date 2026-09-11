@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using CK.DynamicAtlas.Runtime;
+using CK.DynamicAtlas.Runtime.Testing;
 using UnityEngine;
 
 namespace CK.DynamicAtlas.COValidation
@@ -34,7 +35,7 @@ namespace CK.DynamicAtlas.COValidation
 
             var go = new GameObject("CO04_AsyncPaddedStreamer");
             var streamer = go.AddComponent<AsyncPaddedStreamer>();
-            streamer.Source = new BlockingStreamingSource(junk, blockReads: false); // 快速返回垃圾数据，走解码失败路径
+            streamer.Source = DelayedStreamingSource.Immediate(junk); // 快速返回垃圾数据，走解码失败路径
 
             _cfg = ScriptableObject.CreateInstance<DynamicAtlasConfig>();
             _cfg.useLZ4Compression = true; // 关键：走 LZ4 解码路径
