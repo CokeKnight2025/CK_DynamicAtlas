@@ -82,6 +82,15 @@ InitTestScene*.unity*
 # UPM imported samples (users re-import via Package Manager; canonical copy lives in Packages/com.ck.dynamicatlas/Samples~)
 /[Aa]ssets/Samples/
 
+# DynamicAtlas generated artifacts (regenerable via menu; not source)
+# QuickStart sample: procedural source sprites + compressed output
+/[Aa]ssets/QuickStart/
+/[Aa]ssets/QuickStart.meta
+/[Aa]ssets/StreamingAssets/QuickStartAtlas/
+/[Aa]ssets/StreamingAssets/QuickStartAtlas.meta
+# Root atlas manifest is overwritten by every compression run (per-run derived data)
+/[Aa]ssets/StreamingAssets/AtlasManifest.txt
+
 # Addressables default ignores, before user customizations
 /ServerData
 /[Aa]ssets/StreamingAssets/aa*
