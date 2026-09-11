@@ -84,6 +84,11 @@ validation. EditMode 41/41 + PlayMode 4/4 green; manual acceptance nodes 4-1~4-5
   and Git-cache installs), sample import, atlas data generation, scene opening and install verification.
 
 ### Fixed
+- **CO-02 follow-up (2026-09-11)**: `AtlasDataLoader.Load` built the data-file path from
+  the raw `atlasBaseDirectory` while `GetOrLoadManifest` resolved the versioned
+  `.versions/<id>/` directory — manifests were found but `.sasdata` lookups hit the stale
+  root and threw `FileNotFoundException`. `Load` now routes through the same
+  `ResolveVersionedAtlasDirectory` so manifest and data paths stay consistent.
 - **CO-01 ~ CO-10 (2026-09-10, P1+P2 acceptance rework)**: closed every blocking defect
   from the 2026-09-09 Contractor Owner report — late-IO NativeArray ownership/disposal on
   destroy (CO-01), atomic versioned build commit with `.versions/`+`.current` pointer

@@ -231,7 +231,9 @@ namespace CK.DynamicAtlas.Runtime
             }
 
             var cfg = Cfg;
-            string atlasRelativeDir = cfg.atlasBaseDirectory;
+            // CO-02 修复补全：数据文件路径必须与清单一致走版本目录解析，
+            // 否则清单读到 .versions/<id>/ 而数据文件找旧根目录 → FileNotFoundException。
+            string atlasRelativeDir = ResolveVersionedAtlasDirectory(cfg.atlasBaseDirectory);
             TextureFormat texFormat = cfg.GetPlatformTextureFormat();
 
             var ioRequests = new List<AsyncPaddedStreamer.IORequest>();
