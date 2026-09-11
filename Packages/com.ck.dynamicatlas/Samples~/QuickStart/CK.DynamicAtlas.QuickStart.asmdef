@@ -1,0 +1,16 @@
+{
+    "name": "CK.DynamicAtlas.QuickStart",
+    "rootNamespace": "CK.DynamicAtlas.Samples.QuickStart",
+    "references": [
+        "GUID:64fcaf7309e334c4084fcf4ad80127b8"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

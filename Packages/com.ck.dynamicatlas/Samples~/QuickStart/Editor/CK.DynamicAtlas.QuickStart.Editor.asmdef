@@ -1,0 +1,19 @@
+{
+    "name": "CK.DynamicAtlas.QuickStart.Editor",
+    "rootNamespace": "CK.DynamicAtlas.Samples.QuickStart.EditorTools",
+    "references": [
+        "GUID:64fcaf7309e334c4084fcf4ad80127b8",
+        "GUID:cef8ab2a70abe6048a0f8d47d2a4c5f8"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

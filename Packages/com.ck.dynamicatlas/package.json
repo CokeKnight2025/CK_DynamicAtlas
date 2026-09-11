@@ -31,6 +31,11 @@
   },
   "samples": [
     {
+      "displayName": "Quick Start",
+      "description": "Minimal runnable close-loop sample: procedural deterministic sprites (no external images), demonstrating load → check → release → repack → check with structured PASS/FAIL output. Recommended for first-time integration.",
+      "path": "Samples~/QuickStart"
+    },
+    {
       "displayName": "Dynamic Atlas Demo",
       "description": "Demo scene comparing the runtime dynamic atlas against a traditional SpriteAtlas workflow. Includes Kenney CC0 test sprites and pre-built streaming data.",
       "path": "Samples~/DynamicAtlasDemo"

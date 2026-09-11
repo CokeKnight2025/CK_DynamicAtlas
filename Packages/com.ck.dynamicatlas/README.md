@@ -127,9 +127,12 @@ Packages/com.ck.dynamicatlas/
 │   ├── DynamicAtlas/          # 压缩管线（CK.DynamicAtlas.Editor）
 │   └── StreamingAssetStream/  # SAS 数据构建（CK.SAS.Editor）
 └── Samples~/
+    ├── QuickStart/            # 精简最小示例（程序化确定性小图，无外部素材）
     ├── DynamicAtlasDemo/      # 动态 vs 传统图集对比 Demo + Kenney 素材
     └── PackerBenchmark/       # 装箱算法性能基准
 ```
+
+> **首次接入推荐 `Quick Start`**：菜单 `Tools/CK/DynamicAtlas/Samples/QuickStart/Generate Data` 生成确定性数据 → 场景挂 `QuickStartDemo` → Play，Console 输出 4 项 ✔/✘ 判定（加载→检查→释放→重排→检查）。详见 [Samples~/QuickStart/README.md](Samples~/QuickStart/README.md)。
 
 ### 测试与 Test Harness（可复用）
 
