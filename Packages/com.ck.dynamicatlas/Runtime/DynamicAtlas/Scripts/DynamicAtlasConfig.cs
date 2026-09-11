@@ -193,6 +193,38 @@ namespace CK.DynamicAtlas.Runtime
             if (cfg.ioReadBufferSize <= 0)
                 throw new System.ArgumentException($"{prefix}: ioReadBufferSize 必须为正，当前={cfg.ioReadBufferSize}");
 
+            // CO-09：atlasSize 最小可用尺寸——必须能容纳至少一个 minContainerSize 的容器
+            if (cfg.atlasSize < cfg.minContainerSize)
+                throw new System.ArgumentException($"{prefix}: atlasSize({cfg.atlasSize}) 必须 ≥ minContainerSize({cfg.minContainerSize})");
+
+            // CO-09：minContainerSize 必须是 2 的幂且 ≥ 4（4×4 block 契约）
+            if (cfg.minContainerSize < 4 || (cfg.minContainerSize & (cfg.minContainerSize - 1)) != 0)
+                throw new System.ArgumentException($"{prefix}: minContainerSize 必须为 2 的幂且 ≥ 4，当前={cfg.minContainerSize}");
+
+            // CO-09：maxConcurrentLoadTasks 必须 ≥ 1（为零时调度循环永不取请求）
+            if (cfg.maxConcurrentLoadTasks < 1)
+                throw new System.ArgumentException($"{prefix}: maxConcurrentLoadTasks 必须 ≥ 1，当前={cfg.maxConcurrentLoadTasks}");
+
+            // CO-09：水位线必须为有限数且在 [0,1] 范围内
+            if (float.IsNaN(cfg.highWatermark) || float.IsInfinity(cfg.highWatermark))
+                throw new System.ArgumentException($"{prefix}: highWatermark 必须为有限数，当前={cfg.highWatermark}");
+            if (float.IsNaN(cfg.lowWatermark) || float.IsInfinity(cfg.lowWatermark))
+                throw new System.ArgumentException($"{prefix}: lowWatermark 必须为有限数，当前={cfg.lowWatermark}");
+            if (cfg.lowWatermark < 0f || cfg.highWatermark > 1f)
+                throw new System.ArgumentException($"{prefix}: 水位线必须在 [0,1] 范围内，当前 low={cfg.lowWatermark} high={cfg.highWatermark}");
+
+            // CO-09：asyncRepackPerFrame 与 watermarkCheckInterval 必须为正
+            if (cfg.asyncRepackPerFrame <= 0)
+                throw new System.ArgumentException($"{prefix}: asyncRepackPerFrame 必须为正，当前={cfg.asyncRepackPerFrame}");
+            if (cfg.watermarkCheckInterval <= 0f)
+                throw new System.ArgumentException($"{prefix}: watermarkCheckInterval 必须为正，当前={cfg.watermarkCheckInterval}");
+
+            // CO-09：resident 相关参数非负
+            if (cfg.residentThresholdBytes < 0)
+                throw new System.ArgumentException($"{prefix}: residentThresholdBytes 不得为负，当前={cfg.residentThresholdBytes}");
+            if (cfg.residentAutoReleaseSeconds < 0f)
+                throw new System.ArgumentException($"{prefix}: residentAutoReleaseSeconds 不得为负，当前={cfg.residentAutoReleaseSeconds}");
+
             ValidateTextureFormat(cfg.GetPlatformTextureFormat(), prefix);
         }
 

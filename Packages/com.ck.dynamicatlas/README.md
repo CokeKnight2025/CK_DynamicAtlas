@@ -131,6 +131,49 @@ Packages/com.ck.dynamicatlas/
     └── PackerBenchmark/       # 装箱算法性能基准
 ```
 
+### 测试与 Test Harness（可复用）
+
+本包附带正式 NUnit 测试与一套**可对外复用的测试 harness**（`Runtime/DynamicAtlas/Scripts/Testing/`，命名空间 `CK.DynamicAtlas.Runtime.Testing`）：
+
+| 组件 | 作用 | 典型用途 |
+|------|------|---------|
+| `IStreamingSource` / `DefaultStreamingSource` | 字节流源接缝 | 注入受控流替代真实 StreamingAssets IO |
+| `IAtlasClock` / `SystemAtlasClock` | 单调时钟接缝 | 注入受控时钟复现缓存超时（R-01） |
+| `DelayedStreamingSource` | 时序异常注入（阻塞/按字节延迟/固定延迟） | 复现「IO 进行中销毁」「异步结果迟到」竞态（R-03/R-05） |
+
+> 数据内容异常（短读/越界/损坏 LZ4）由 `Tests/Runtime/FakeStreamingSource` 覆盖，与 `DelayedStreamingSource`（时序异常）互补；受控时钟见 `Tests/Runtime/FakeAtlasClock`。
+
+用法示例（异步流销毁竞态）：
+
+```csharp
+streamer.Source = new DelayedStreamingSource(data, DelayedStreamingSource.DelayMode.PerByte, msPerByte: 50);
+streamer.Init(cfg);
+streamer.ProcessBatch(requests, onData, onComplete);
+// IO 阻塞中销毁 streamer → 断言迟到结果被回收、无 NativeArray 泄漏
+```
+
+完整 harness 使用范例见仓库 `Assets/COValidation/`（5 个 CO 验证场景组件）与 `Assets/Editor/COValidationSceneBuilder.cs`（一键生成场景）。测试运行方式见 [Documentation~/Testing.md](Documentation~/Testing.md)。
+
+### 构建产物版本目录（CO-02）
+
+`AtlasDataCompression` 生成的图集数据采用**版本目录**结构，保证原子提交与旧产物回收安全：
+
+```
+StreamingAssets/Atlas/
+├── .versions/                    # 版本存储（保留最近 3 代）
+│   ├── v20260910_143022_a1b2c3d4/   # 本次构建
+│   │   ├── atlas1.sasdata
+│   │   ├── atlas1.txt
+│   │   └── AtlasManifest.txt
+│   └── v20260910_120015_x7y8z9w0/   # 上一次构建
+├── .current                      # 版本指针（内容：v20260910_143022_a1b2c3d4）
+└── AtlasManifest.txt             # 根清单（兼容旧代码）
+```
+
+- **原子提交**：产物写入版本目录 → 核验通过 → 原子切换 `.current` 指针；失败则删除新版本目录，旧版本不变。
+- **清理安全**：旧版本目录整体回收，不按扩展名删除，用户文件（如 `user-notes.txt`）不受影响。
+- **运行时解析**：`AtlasDataLoader` 自动读取 `.current` 指针，定位到实际版本目录。
+
 ## 平台支持
 
 - Standalone / Android / iOS（Unity 2022.3+，URP 无关，核心仅依赖 ugui 与标准模块）。

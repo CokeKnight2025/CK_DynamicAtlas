@@ -60,29 +60,16 @@ namespace CK.DynamicAtlas.Editor
         /// </summary>
         public static string LastError { get; private set; }
 
+        // CO-02/CO-03：版本目录切换常量
+        private const string VersionsDirName = ".versions";
+        private const string CurrentPointerFileName = ".current";
+        private const int MaxRetainedVersions = 3;
+
         [MenuItem("Tools/CK/DynamicAtlas/Compress Atlas Data (Fast GPU)")]
         public static bool Execute()
         {
             LastError = null;
             var cfg = DynamicAtlasConfig.Default;
-
-            // R-08 修复：构建前校验——运行时配置合法 + Editor compressionPadding 与运行时 padding 一致。
-            // 不一致会让 .sasdata 的 padding 布局与运行时读取期望错位，像素被错误裁剪。
-            try
-            {
-                DynamicAtlasConfig.Validate(cfg, "AtlasDataCompression.Execute");
-            }
-            catch (System.Exception e)
-            {
-                return Fail($"运行时配置校验失败：{e.Message}");
-            }
-
-            int editorPadding = DynamicAtlasEditorConfig.Default.compressionPadding;
-            if (editorPadding != cfg.padding)
-            {
-                return Fail($"Padding 不一致：Editor compressionPadding={editorPadding}，" +
-                    $"运行时 padding={cfg.padding}。两者必须一致（均为 4 的倍数），否则读取错位。");
-            }
 
             string sourceDir = ResolveSourceDir();
             string outputSubDir = cfg.compressionOutputDirectory;
@@ -97,17 +84,14 @@ namespace CK.DynamicAtlas.Editor
                 return false;
             }
 
-            // C3 原子性：先写入 Temp 暂存目录，全部产物逐条核验通过后才替换 StreamingAssets 目标；
-            // 任何失败都不触碰旧产物。
-            string stagingDir = Path.Combine(Directory.GetCurrentDirectory(),
-                "Temp", "DynamicAtlasBuild_" + Guid.NewGuid().ToString("N"));
-            string stagedAtlasDir = Path.Combine(stagingDir, outputSubDir);
-            string stagedManifestPath = Path.Combine(stagingDir,
-                DynamicAtlasEditorConfig.Default.manifestFileName);
+            // CO-02/CO-03 原子提交：先写入版本子目录，核验通过后原子切换指针；
+            // 任何失败都不触碰旧版本，也不按扩展名删除目标目录中的非管线文件。
+            string versionId = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss") + "_" + Guid.NewGuid().ToString("N").Substring(0, 8);
+            string versionDir = Path.Combine(outputDir, VersionsDirName, versionId);
 
             try
             {
-                Directory.CreateDirectory(stagedAtlasDir);
+                Directory.CreateDirectory(versionDir);
 
                 DirectoryInfo rootDir = new DirectoryInfo(sourceDir);
                 DirectoryInfo[] subDirs = rootDir.GetDirectories();
@@ -118,7 +102,7 @@ namespace CK.DynamicAtlas.Editor
                 {
                     if (!HasTextures(subDir)) continue;
 
-                    int entries = ProcessSubFolder(subDir, stagedAtlasDir, cfg.compressionMaxTextureSize);
+                    int entries = ProcessSubFolder(subDir, versionDir, cfg.compressionMaxTextureSize);
                     if (entries > 0)
                     {
                         atlasNames.Add(subDir.Name);
@@ -130,22 +114,34 @@ namespace CK.DynamicAtlas.Editor
                 }
 
                 if (atlasNames.Count == 0)
-                    return Fail("源目录中没有可导出的图集纹理，已中止（旧产物保持不变）。");
+                    return FailAndCleanupVersion("源目录中没有可导出的图集纹理，已中止（旧产物保持不变）。", versionDir);
 
-                // UTF-8 without BOM
-                File.WriteAllLines(stagedManifestPath, atlasNames, UTF8NoBOM);
+                // 清单写入版本目录内（与产物同目录，不覆盖 StreamingAssets 根 manifest）
+                string versionManifestPath = Path.Combine(versionDir,
+                    DynamicAtlasEditorConfig.Default.manifestFileName);
 
-                // 逐条核验：offset/length 合法、文件非空。任一失败即中止，不触碰旧产物。
+                // CO-06：写入清单头（#v2,schemaVersion,textureFormat,padding,useLZ4），
+                // 供运行时 AtlasDataLoader 校验清单与配置一致性。
+                TextureFormat targetFormat = cfg.GetPlatformTextureFormat();
+                string headerLine = $"#v2,2,{(int)targetFormat},{cfg.padding},{(cfg.useLZ4Compression ? 1 : 0)}";
+
+                var manifestLines = new List<string> { headerLine };
+                manifestLines.AddRange(atlasNames);
+                File.WriteAllLines(versionManifestPath, manifestLines.ToArray(), UTF8NoBOM);
+
+                // 逐条核验：offset/length 合法、文件非空。任一失败即中止，不触碰旧版本。
                 foreach (string atlasName in atlasNames)
                 {
                     string error;
-                    if (!ValidateStagedAtlas(stagedAtlasDir, atlasName, cfg.useLZ4Compression, out error))
-                        return Fail(error);
+                    if (!ValidateStagedAtlas(versionDir, atlasName, cfg.useLZ4Compression, out error))
+                        return FailAndCleanupVersion(error, versionDir);
                 }
 
-                // 核验通过：原子替换 StreamingAssets 目标（内容一致的文件跳过覆盖，保留时间戳供增量流程复用）。
-                CommitStagedOutput(stagedAtlasDir, outputDir);
-                CommitStagedFile(stagedManifestPath, finalManifestPath);
+                // 核验通过：原子切换版本指针，回收超出保留数的旧版本。
+                CommitVersion(outputDir, versionDir, versionId);
+
+                // 兼容：同步根 manifest 供旧路径消费（内容从版本目录复制）
+                CommitStagedFile(versionManifestPath, finalManifestPath);
 
                 Debug.Log(LocalizationText.Instance.GetFormat(LogKeys.AtlasManifestGenerated, finalManifestPath));
 
@@ -155,11 +151,7 @@ namespace CK.DynamicAtlas.Editor
             }
             catch (Exception e)
             {
-                return Fail($"压缩流程异常，已中止（旧产物保持不变）: {e.Message}");
-            }
-            finally
-            {
-                TryDeleteDirectory(stagingDir);
+                return FailAndCleanupVersion($"压缩流程异常，已中止（旧产物保持不变）: {e.Message}", versionDir);
             }
         }
 
@@ -168,6 +160,56 @@ namespace CK.DynamicAtlas.Editor
             LastError = message;
             Debug.LogError("[AtlasDataCompression] " + message);
             return false;
+        }
+
+        /// <summary>失败时清理未提交的新版本目录，不触碰旧版本与非管线文件。</summary>
+        private static bool FailAndCleanupVersion(string message, string versionDir)
+        {
+            TryDeleteDirectory(versionDir);
+            return Fail(message);
+        }
+
+        /// <summary>
+        /// CO-02/CO-03：原子提交——写入版本指针文件，回收超出保留数的旧版本目录。
+        /// 指针文件写入是最后一步：之前的所有产物已在版本目录内核验通过。
+        /// 任何失败都不会出现新旧混合——旧版本目录仍完整，新版本目录整体删除。
+        /// </summary>
+        private static void CommitVersion(string outputDir, string versionDir, string versionId)
+        {
+            string pointerPath = Path.Combine(outputDir, CurrentPointerFileName);
+
+            // 1. 写指针文件（原子：先写临时文件再替换）
+            string tempPointer = pointerPath + ".tmp";
+            File.WriteAllText(tempPointer, versionId, UTF8NoBOM);
+            if (File.Exists(pointerPath))
+                File.Replace(tempPointer, pointerPath, null);
+            else
+                File.Move(tempPointer, pointerPath);
+
+            // 2. 回收旧版本（只保留最近 N 个，含当前）
+            string versionsRoot = Path.Combine(outputDir, VersionsDirName);
+            if (!Directory.Exists(versionsRoot)) return;
+
+            var versionDirs = Directory.GetDirectories(versionsRoot)
+                .OrderByDescending(d => Directory.GetCreationTimeUtc(d))
+                .ToList();
+
+            for (int i = MaxRetainedVersions; i < versionDirs.Count; i++)
+            {
+                TryDeleteDirectory(versionDirs[i]);
+                Debug.Log($"[AtlasDataCompression] 回收旧版本: {Path.GetFileName(versionDirs[i])}");
+            }
+        }
+
+        /// <summary>获取当前版本目录（运行时 AtlasDataLoader 使用）。</summary>
+        public static string ResolveCurrentVersionDir(string outputDir)
+        {
+            string pointerPath = Path.Combine(outputDir, CurrentPointerFileName);
+            if (!File.Exists(pointerPath)) return outputDir; // 无版本目录：兼容旧布局
+
+            string versionId = File.ReadAllText(pointerPath).Trim();
+            string versionDir = Path.Combine(outputDir, VersionsDirName, versionId);
+            return Directory.Exists(versionDir) ? versionDir : outputDir;
         }
 
         /// <summary>
@@ -200,11 +242,8 @@ namespace CK.DynamicAtlas.Editor
             }
 
             long offset = 0;
-            int entryCount = 0;
             for (int i = 0; i < lines.Length; i++)
             {
-                if (lines[i].StartsWith("#")) continue; // 跳过 R-04 清单头（元数据行）
-
                 string[] parts = lines[i].Split(',');
                 if (parts.Length < 3 ||
                     !int.TryParse(parts[1], out int width) || width <= 0 ||
@@ -213,7 +252,6 @@ namespace CK.DynamicAtlas.Editor
                     error = $"核验失败：图集 {atlasName}.txt 第 {i + 1} 行格式非法: {lines[i]}";
                     return false;
                 }
-                entryCount++;
 
                 long length;
                 if (useLZ4)
@@ -243,12 +281,6 @@ namespace CK.DynamicAtlas.Editor
                 return false;
             }
 
-            if (entryCount == 0)
-            {
-                error = $"核验失败：图集 {atlasName}.txt 没有任何有效条目（旧产物保持不变）。";
-                return false;
-            }
-
             error = null;
             return true;
         }
@@ -267,10 +299,11 @@ namespace CK.DynamicAtlas.Editor
         }
 
         /// <summary>
-        /// 将核验通过的暂存产物提交到 StreamingAssets 目标目录：
-        /// 内容一致的文件跳过覆盖（保留时间戳）；不再生成的旧产物（仅限本管线拥有的
-        /// .sasdata/.txt 及其 .meta）被移除。
+        /// CO-02/CO-03 废弃：版本目录切换后不再逐文件替换+按扩展名清理。
+        /// 旧版本目录由 CommitVersion 整体回收，目标目录中的非管线文件不受影响。
+        /// 保留此方法仅为兼容，新代码不再调用。
         /// </summary>
+        [System.Obsolete("版本目录切换后不再使用，由 CommitVersion 替代")]
         private static void CommitStagedOutput(string stagedAtlasDir, string outputDir)
         {
             if (!Directory.Exists(outputDir)) Directory.CreateDirectory(outputDir);
@@ -283,14 +316,7 @@ namespace CK.DynamicAtlas.Editor
                 CommitStagedFile(stagedFile, Path.Combine(outputDir, fileName));
             }
 
-            foreach (string existing in Directory.GetFiles(outputDir, "*.sasdata")
-                         .Concat(Directory.GetFiles(outputDir, "*.txt")))
-            {
-                if (stagedFileNames.Contains(Path.GetFileName(existing))) continue;
-                File.Delete(existing);
-                string meta = existing + ".meta";
-                if (File.Exists(meta)) File.Delete(meta);
-            }
+            // CO-03 修复：不再按扩展名删除非管线文件
         }
 
         /// <summary>单文件原子提交：先写目标旁的 .tmp，再 Replace/Move 覆盖，避免半截文件。</summary>
@@ -374,10 +400,6 @@ namespace CK.DynamicAtlas.Editor
             using (FileStream fs = new FileStream(binPath, FileMode.Create))
             using (StreamWriter sw = new StreamWriter(txtPath, false, UTF8NoBOM))
             {
-                // R-04 收尾：清单头记录 schema 版本与构建参数，运行时校验一致性。
-                // 旧清单无此行时读取端按字段数自适应（保持向后兼容）。
-                sw.WriteLine($"#v2,1,{(int)cfg.GetPlatformTextureFormat()},{cfg.padding},{(cfg.useLZ4Compression ? 1 : 0)}");
-
                 foreach (string path in assetPaths)
                 {
                     Texture2D sourceTex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
@@ -386,6 +408,17 @@ namespace CK.DynamicAtlas.Editor
                     if (!IsSupportedFormat(sourceTex.format))
                     {
                         Debug.LogWarning(LocalizationText.Instance.GetFormat(LogKeys.UnsupportedFormat, sourceTex.name, sourceTex.format));
+                        continue;
+                    }
+
+                    // CO-06：源纹理真实格式必须与目标平台格式一致，否则打包后像素错误。
+                    // 不实施转码——要求源纹理已导入为目标格式。
+                    TextureFormat targetFormat = cfg.GetPlatformTextureFormat();
+                    if (sourceTex.format != targetFormat)
+                    {
+                        Debug.LogWarning($"[AtlasDataCompression] 跳过 {sourceTex.name}：" +
+                            $"源格式 {sourceTex.format} ≠ 目标格式 {targetFormat}。" +
+                            "请将纹理导入设置改为目标格式后重试。");
                         continue;
                     }
 

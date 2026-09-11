@@ -47,6 +47,7 @@ namespace CK.DynamicAtlas.Runtime
         private ConcurrentQueue<IOResult> _resultQueue = new ConcurrentQueue<IOResult>();
         private SemaphoreSlim _signal = new SemaphoreSlim(0);
         private bool _isRunning = true;
+        private Task _ioTask;
 
         private Stopwatch _mainThreadSw = new Stopwatch();
         private Stopwatch _batchSw = new Stopwatch();
@@ -64,21 +65,31 @@ namespace CK.DynamicAtlas.Runtime
         {
             // 主线程持有快照引用；快照由 AtlasManager 拷贝，运行期不应再被外部修改
             _cfgSnapshot = cfg;
-            Task.Run(IOThreadLoop);
+            _ioTask = Task.Run(IOThreadLoop);
         }
 
         private void OnDestroy()
         {
-            // R-03 修复：停止 IO 线程、丢弃结果队列中未派发的 NativeArray（防泄漏）、
-            // 放行等待中的批次回调，保证销毁路径完整收尾。
-            _isRunning = false;
+            // CO-01 修复：先停生产者，等待 IO 线程完全退出，再清队列。
+            // 顺序：停止标志 → 放行信号量唤醒等待线程 → 等待线程退出 → 回收队列。
+            // 若先清队列再停线程，销毁后迟到的 Enqueue 会漏回收（验收实测泄漏 4096 字节）。
+            Volatile.Write(ref _isRunning, false);
+            _signal.Release();
+
+            // 等待 IO 线程退出（带超时兜底，避免极端情况下挂住主线程）
+            if (_ioTask != null)
+            {
+                try { _ioTask.Wait(TimeSpan.FromSeconds(5)); }
+                catch (Exception e) { Debug.LogWarning($"[AsyncPaddedStreamer] OnDestroy wait IO thread: {e.Message}"); }
+                _ioTask = null;
+            }
+
             DrainAndDisposeResults();
             if (_onBatchComplete != null)
             {
                 try { _onBatchComplete.Invoke(); } catch (Exception e) { Debug.LogError($"[AsyncPaddedStreamer] OnDestroy batch-complete error: {e}"); }
                 _onBatchComplete = null;
             }
-            _signal.Release();
         }
 
         /// <summary>清空结果队列并 Dispose 其中所有已分配的 NativeArray。</summary>
@@ -121,162 +132,188 @@ namespace CK.DynamicAtlas.Runtime
             byte[] readBuffer = new byte[cfg.ioReadBufferSize];
             byte[] decompressBuffer = null;
 
-            while (_isRunning)
+            while (Volatile.Read(ref _isRunning))
             {
                 await _signal.WaitAsync();
-                if (_requestQueue.TryDequeue(out IORequest req))
+                if (!_requestQueue.TryDequeue(out IORequest req)) continue;
+
+                // CO-01：NativeArray 所有权明确——分配后若发生任何异常或已停止，必须在本层释放
+                NativeArray<byte> paddedData = default(NativeArray<byte>);
+                bool dataOwned = false; // true = 本层负责释放；false = 已转移给消费者
+                try
                 {
-                    try
+                    int maxSide = Mathf.Max(req.Width, req.Height);
+                    int containerSize = Mathf.NextPowerOfTwo(maxSide);
+                    if (containerSize < cfg.minContainerSize) containerSize = cfg.minContainerSize;
+
+                    int blocksAcross = containerSize / BLOCK_SIZE;
+                    int blocksDown = containerSize / BLOCK_SIZE;
+                    int totalBytes = blocksAcross * blocksDown * BYTES_PER_BLOCK;
+
+                    paddedData = new NativeArray<byte>(totalBytes, Allocator.Persistent, NativeArrayOptions.ClearMemory);
+                    dataOwned = true;
+
+                    if (!streams.ContainsKey(req.FilePath))
                     {
-                        int maxSide = Mathf.Max(req.Width, req.Height);
-                        int containerSize = Mathf.NextPowerOfTwo(maxSide);
-                        if (containerSize < cfg.minContainerSize) containerSize = cfg.minContainerSize;
+                        streams[req.FilePath] = source.Open(req.FilePath);
+                    }
+                    Stream sas = streams[req.FilePath];
 
-                        int blocksAcross = containerSize / BLOCK_SIZE;
-                        int blocksDown = containerSize / BLOCK_SIZE;
-                        int totalBytes = blocksAcross * blocksDown * BYTES_PER_BLOCK;
+                    // 越界校验：offset + length 不得超出流源声明长度
+                    if ((long)req.Offset + req.CompressedSize > source.GetLength(req.FilePath))
+                    {
+                        throw new InvalidDataException(
+                            $"[AsyncPaddedStreamer] Out-of-range read for {req.FilePath}: offset {req.Offset} + length {req.CompressedSize} > source length {source.GetLength(req.FilePath)}");
+                    }
 
-                        NativeArray<byte> paddedData = new NativeArray<byte>(totalBytes, Allocator.Persistent, NativeArrayOptions.ClearMemory);
+                    sas.Seek(req.Offset, SeekOrigin.Begin);
 
-                        if (!streams.ContainsKey(req.FilePath))
-                        {
-                            streams[req.FilePath] = source.Open(req.FilePath);
-                        }
-                        Stream sas = streams[req.FilePath];
+                    if (readBuffer.Length < req.CompressedSize)
+                    {
+                        readBuffer = new byte[Mathf.NextPowerOfTwo(req.CompressedSize)];
+                    }
 
-                        // 越界校验：offset + length 不得超出流源声明长度
-                        if ((long)req.Offset + req.CompressedSize > source.GetLength(req.FilePath))
+                    if (cfg.useLZ4Compression)
+                    {
+                        int bytesRead = sas.Read(readBuffer, 0, req.CompressedSize);
+                        if (bytesRead < req.CompressedSize)
                         {
                             throw new InvalidDataException(
-                                $"[AsyncPaddedStreamer] Out-of-range read for {req.FilePath}: offset {req.Offset} + length {req.CompressedSize} > source length {source.GetLength(req.FilePath)}");
+                                $"[AsyncPaddedStreamer] Short read for {req.FilePath}: expected {req.CompressedSize} bytes, got {bytesRead}");
                         }
 
-                        sas.Seek(req.Offset, SeekOrigin.Begin);
+                        int srcBlocksX = (req.Width + BLOCK_SIZE - 1) / BLOCK_SIZE;
+                        int srcBlocksY = (req.Height + BLOCK_SIZE - 1) / BLOCK_SIZE;
+                        int uncompressedPaddedSize = srcBlocksX * srcBlocksY * BYTES_PER_BLOCK;
 
-                        if (readBuffer.Length < req.CompressedSize)
+                        if (req.Width == containerSize && req.Height == containerSize)
                         {
-                            readBuffer = new byte[Mathf.NextPowerOfTwo(req.CompressedSize)];
-                        }
-
-                        if (cfg.useLZ4Compression)
-                        {
-                            int bytesRead = sas.Read(readBuffer, 0, req.CompressedSize);
-                            if (bytesRead < req.CompressedSize)
+                            unsafe
                             {
-                                throw new InvalidDataException(
-                                    $"[AsyncPaddedStreamer] Short read for {req.FilePath}: expected {req.CompressedSize} bytes, got {bytesRead}");
-                            }
-
-                            int srcBlocksX = (req.Width + BLOCK_SIZE - 1) / BLOCK_SIZE;
-                            int srcBlocksY = (req.Height + BLOCK_SIZE - 1) / BLOCK_SIZE;
-                            int uncompressedPaddedSize = srcBlocksX * srcBlocksY * BYTES_PER_BLOCK;
-
-                            if (req.Width == containerSize && req.Height == containerSize)
-                            {
-                                unsafe
+                                byte* dstPtr = (byte*)NativeArrayUnsafeUtility.GetUnsafeBufferPointerWithoutChecks(paddedData);
+                                fixed (byte* srcPtr = readBuffer)
                                 {
-                                    byte* dstPtr = (byte*)NativeArrayUnsafeUtility.GetUnsafeBufferPointerWithoutChecks(paddedData);
-                                    fixed (byte* srcPtr = readBuffer)
-                                    {
-                                        K4os.Compression.LZ4.LZ4Codec.Decode(srcPtr, req.CompressedSize, dstPtr, totalBytes);
-                                    }
-                                }
-                            }
-                            else
-                            {
-                                if (decompressBuffer == null || decompressBuffer.Length < uncompressedPaddedSize)
-                                {
-                                    decompressBuffer = new byte[Mathf.NextPowerOfTwo(uncompressedPaddedSize)];
-                                }
-
-                                unsafe
-                                {
-                                    fixed (byte* srcPtr = readBuffer)
-                                    fixed (byte* decPtr = decompressBuffer)
-                                    {
-                                        K4os.Compression.LZ4.LZ4Codec.Decode(srcPtr, req.CompressedSize, decPtr, uncompressedPaddedSize);
-                                    }
-                                }
-
-                                int srcRowBytes = srcBlocksX * BYTES_PER_BLOCK;
-                                int dstRowBytes = blocksAcross * BYTES_PER_BLOCK;
-
-                                unsafe
-                                {
-                                    byte* dstBase = (byte*)NativeArrayUnsafeUtility.GetUnsafeBufferPointerWithoutChecks(paddedData);
-                                    fixed (byte* srcBase = decompressBuffer)
-                                    {
-                                        for (int y = 0; y < srcBlocksY; y++)
-                                        {
-                                            byte* srcPtr = srcBase + (y * srcRowBytes);
-                                            byte* dstPtr = dstBase + (y * dstRowBytes);
-                                            UnsafeUtility.MemCpy(dstPtr, srcPtr, srcRowBytes);
-                                        }
-                                    }
+                                    // CO-05：校验 LZ4 解码返回值，失败不产有效纹理
+                                    int decoded = K4os.Compression.LZ4.LZ4Codec.Decode(srcPtr, req.CompressedSize, dstPtr, totalBytes);
+                                    if (decoded != totalBytes)
+                                        throw new InvalidDataException(
+                                            $"[AsyncPaddedStreamer] LZ4 decode failed for {req.FilePath}: expected {totalBytes} bytes, got {decoded}");
                                 }
                             }
                         }
                         else
                         {
-                            if (req.Width == containerSize && req.Height == containerSize)
+                            if (decompressBuffer == null || decompressBuffer.Length < uncompressedPaddedSize)
                             {
-                                int actualRead = sas.Read(readBuffer, 0, req.CompressedSize);
-                                if (actualRead < req.CompressedSize)
-                                {
-                                    throw new InvalidDataException(
-                                        $"[AsyncPaddedStreamer] Short read for {req.FilePath}: expected {req.CompressedSize} bytes, got {actualRead}");
-                                }
-                                NativeArray<byte>.Copy(readBuffer, 0, paddedData, 0, actualRead);
+                                decompressBuffer = new byte[Mathf.NextPowerOfTwo(uncompressedPaddedSize)];
                             }
-                            else
+
+                            unsafe
                             {
-                                int actualRead2 = sas.Read(readBuffer, 0, req.CompressedSize);
-                                if (actualRead2 < req.CompressedSize)
+                                fixed (byte* srcPtr = readBuffer)
+                                fixed (byte* decPtr = decompressBuffer)
                                 {
-                                    throw new InvalidDataException(
-                                        $"[AsyncPaddedStreamer] Short read for {req.FilePath}: expected {req.CompressedSize} bytes, got {actualRead2}");
+                                    // CO-05：校验 LZ4 解码返回值
+                                    int decoded = K4os.Compression.LZ4.LZ4Codec.Decode(srcPtr, req.CompressedSize, decPtr, uncompressedPaddedSize);
+                                    if (decoded != uncompressedPaddedSize)
+                                        throw new InvalidDataException(
+                                            $"[AsyncPaddedStreamer] LZ4 decode failed for {req.FilePath}: expected {uncompressedPaddedSize} bytes, got {decoded}");
                                 }
+                            }
 
-                                int srcBlocksX = (req.Width + BLOCK_SIZE - 1) / BLOCK_SIZE;
-                                int srcBlocksY = (req.Height + BLOCK_SIZE - 1) / BLOCK_SIZE;
-                                int srcRowBytes = srcBlocksX * BYTES_PER_BLOCK;
-                                int dstRowBytes = blocksAcross * BYTES_PER_BLOCK;
+                            int srcRowBytes = srcBlocksX * BYTES_PER_BLOCK;
+                            int dstRowBytes = blocksAcross * BYTES_PER_BLOCK;
 
-                                unsafe
+                            unsafe
+                            {
+                                byte* dstBase = (byte*)NativeArrayUnsafeUtility.GetUnsafeBufferPointerWithoutChecks(paddedData);
+                                fixed (byte* srcBase = decompressBuffer)
                                 {
-                                    byte* dstBase = (byte*)NativeArrayUnsafeUtility.GetUnsafeBufferPointerWithoutChecks(paddedData);
-                                    fixed (byte* srcBase = readBuffer)
+                                    for (int y = 0; y < srcBlocksY; y++)
                                     {
-                                        for (int y = 0; y < srcBlocksY; y++)
-                                        {
-                                            byte* srcPtr = srcBase + (y * srcRowBytes);
-                                            byte* dstPtr = dstBase + (y * dstRowBytes);
-                                            UnsafeUtility.MemCpy(dstPtr, srcPtr, srcRowBytes);
-                                        }
+                                        byte* srcPtr = srcBase + (y * srcRowBytes);
+                                        byte* dstPtr = dstBase + (y * dstRowBytes);
+                                        UnsafeUtility.MemCpy(dstPtr, srcPtr, srcRowBytes);
                                     }
                                 }
                             }
                         }
-
-                        _resultQueue.Enqueue(new IOResult
-                        {
-                            Id = req.Id,
-                            ImgWidth = req.Width,
-                            ImgHeight = req.Height,
-                            ContainerSize = containerSize,
-                            Data = paddedData
-                        });
                     }
-                    catch (Exception e)
+                    else
                     {
-                        Debug.LogError($"[AsyncPaddedStreamer] IO Error on file {req.FilePath}: {e}");
-                        _resultQueue.Enqueue(new IOResult
+                        if (req.Width == containerSize && req.Height == containerSize)
                         {
-                            Id = req.Id,
-                            ContainerSize = 0,
-                            Data = default
-                        });
+                            int actualRead = sas.Read(readBuffer, 0, req.CompressedSize);
+                            if (actualRead < req.CompressedSize)
+                            {
+                                throw new InvalidDataException(
+                                    $"[AsyncPaddedStreamer] Short read for {req.FilePath}: expected {req.CompressedSize} bytes, got {actualRead}");
+                            }
+                            NativeArray<byte>.Copy(readBuffer, 0, paddedData, 0, actualRead);
+                        }
+                        else
+                        {
+                            int actualRead2 = sas.Read(readBuffer, 0, req.CompressedSize);
+                            if (actualRead2 < req.CompressedSize)
+                            {
+                                throw new InvalidDataException(
+                                    $"[AsyncPaddedStreamer] Short read for {req.FilePath}: expected {req.CompressedSize} bytes, got {actualRead2}");
+                            }
+
+                            int srcBlocksX = (req.Width + BLOCK_SIZE - 1) / BLOCK_SIZE;
+                            int srcBlocksY = (req.Height + BLOCK_SIZE - 1) / BLOCK_SIZE;
+                            int srcRowBytes = srcBlocksX * BYTES_PER_BLOCK;
+                            int dstRowBytes = blocksAcross * BYTES_PER_BLOCK;
+
+                            unsafe
+                            {
+                                byte* dstBase = (byte*)NativeArrayUnsafeUtility.GetUnsafeBufferPointerWithoutChecks(paddedData);
+                                fixed (byte* srcBase = readBuffer)
+                                {
+                                    for (int y = 0; y < srcBlocksY; y++)
+                                    {
+                                        byte* srcPtr = srcBase + (y * srcRowBytes);
+                                        byte* dstPtr = dstBase + (y * dstRowBytes);
+                                        UnsafeUtility.MemCpy(dstPtr, srcPtr, srcRowBytes);
+                                    }
+                                }
+                            }
+                        }
                     }
+
+                    // CO-01：已停止时直接释放，不 Enqueue
+                    if (!Volatile.Read(ref _isRunning))
+                    {
+                        paddedData.Dispose();
+                        dataOwned = false;
+                        break;
+                    }
+
+                    _resultQueue.Enqueue(new IOResult
+                    {
+                        Id = req.Id,
+                        ImgWidth = req.Width,
+                        ImgHeight = req.Height,
+                        ContainerSize = containerSize,
+                        Data = paddedData
+                    });
+                    dataOwned = false; // 所有权已转移给结果队列消费者
+                }
+                catch (Exception e)
+                {
+                    Debug.LogError($"[AsyncPaddedStreamer] IO Error on file {req.FilePath}: {e}");
+                    // CO-01：异常路径释放已分配数组，防止泄漏
+                    if (dataOwned && paddedData.IsCreated)
+                    {
+                        paddedData.Dispose();
+                        dataOwned = false;
+                    }
+                    _resultQueue.Enqueue(new IOResult
+                    {
+                        Id = req.Id,
+                        ContainerSize = 0,
+                        Data = default(NativeArray<byte>)
+                    });
                 }
             }
             foreach (var s in streams.Values) s.Dispose();

@@ -133,9 +133,10 @@ namespace CK.DynamicAtlas.Runtime
 
         private void OnDestroy()
         {
-            // R-03 修复：ThreadPool 任务无法取消，销毁后仍会向 _resultQueue 投递；
-            // 这里清空并回收已排队结果的 NativeArray，防止切场景/销毁后泄漏。
-            _isRunning = false;
+            // CO-01 修复：设置门闩 + 清队列。ThreadPool 任务无法取消，
+            // 但每个任务在 Enqueue 前检查门闩，已停止则直接 Dispose 不入队；
+            // 已入队的由 drainOnly 兜底回收。
+            Volatile.Write(ref _isRunning, false);
             DrainResultQueue(drainOnly: true);
             _memoryCache.Clear();
         }
@@ -173,6 +174,9 @@ namespace CK.DynamicAtlas.Runtime
           BatchContext batchCtx,
           bool useLZ4)
         {
+            // CO-01：NativeArray 所有权明确——分配后异常或已停止时必须在本层释放
+            NativeArray<byte> paddedData = default(NativeArray<byte>);
+            bool dataOwned = false;
             try
             {
                 ResidentBlob blob;
@@ -242,6 +246,14 @@ namespace CK.DynamicAtlas.Runtime
 
                 // 刷新访问时间 (线程安全的原子赋值)
                 Interlocked.Exchange(ref blob.LastAccessTick, Clock.GetTimestamp());
+
+                // CO-01：已停止则不分配，直接入队错误结果保持批次计数
+                if (!Volatile.Read(ref _isRunning))
+                {
+                    _resultQueue.Enqueue(new ResultItem { Id = req.Id, Batch = batchCtx, IsError = true });
+                    return;
+                }
+
                 // 第二阶段：尺寸计算与内存分配 (完全在后台线程)
                 int maxSide = Mathf.Max(req.Width, req.Height);
                 int containerSize = Mathf.NextPowerOfTwo(maxSide);
@@ -252,10 +264,20 @@ namespace CK.DynamicAtlas.Runtime
                 int totalBytes = blocksAcross * blocksDown * BYTES_PER_BLOCK;
 
                 // NativeArray 允许在子线程 Allocator.Persistent
-                NativeArray<byte> paddedData = new NativeArray<byte>(totalBytes, Allocator.Persistent, NativeArrayOptions.ClearMemory);
+                paddedData = new NativeArray<byte>(totalBytes, Allocator.Persistent, NativeArrayOptions.ClearMemory);
+                dataOwned = true;
 
                 // 第三阶段：解压与 Padding 组装
                 ProcessDecompression(blob.Data, paddedData, req, containerSize, useLZ4, totalBytes);
+
+                // CO-01：已停止时直接释放，不 Enqueue（但保持批次计数）
+                if (!Volatile.Read(ref _isRunning))
+                {
+                    paddedData.Dispose();
+                    dataOwned = false;
+                    _resultQueue.Enqueue(new ResultItem { Id = req.Id, Batch = batchCtx, IsError = true });
+                    return;
+                }
 
                 _resultQueue.Enqueue(new ResultItem
                 {
@@ -265,10 +287,17 @@ namespace CK.DynamicAtlas.Runtime
                     Batch = batchCtx,
                     IsError = false
                 });
+                dataOwned = false; // 所有权已转移给结果队列消费者
             }
             catch (Exception ex)
             {
                 Debug.LogError($"[ResidentBytesStreamer] Processing failed for {req.FilePath}: {ex}");
+                // CO-01：异常路径释放已分配数组
+                if (dataOwned && paddedData.IsCreated)
+                {
+                    paddedData.Dispose();
+                    dataOwned = false;
+                }
                 _resultQueue.Enqueue(new ResultItem { Id = req.Id, Batch = batchCtx, IsError = true });
             }
         }
@@ -294,27 +323,43 @@ namespace CK.DynamicAtlas.Runtime
 
                     if (req.Width == containerSize && req.Height == containerSize)
                     {
+                        // CO-05：unsafe 读取前边界校验
+                        if ((long)req.Offset + req.CompressedSize > sourceData.Length)
+                            throw new InvalidDataException(
+                                $"[ResidentBytesStreamer] Out-of-range read: offset {req.Offset} + length {req.CompressedSize} > source {sourceData.Length}");
                         unsafe
                         {
                             byte* dstPtr = (byte*)NativeArrayUnsafeUtility.GetUnsafeBufferPointerWithoutChecks(paddedData);
                             fixed (byte* srcBase = sourceData)
                             {
                                 byte* srcPtr = srcBase + req.Offset;
-                                K4os.Compression.LZ4.LZ4Codec.Decode(srcPtr, req.CompressedSize, dstPtr, totalBytes);
+                                // CO-05：校验 LZ4 解码返回值
+                                int decoded = K4os.Compression.LZ4.LZ4Codec.Decode(srcPtr, req.CompressedSize, dstPtr, totalBytes);
+                                if (decoded != totalBytes)
+                                    throw new InvalidDataException(
+                                        $"[ResidentBytesStreamer] LZ4 decode failed: expected {totalBytes} bytes, got {decoded}");
                             }
                         }
                     }
                     else
                     {
-                        // 改用内存池租赁
-                        rentedBuffer = ArrayPool<byte>.Shared.Rent(uncompressedPaddedSize);
+                        // CO-05：unsafe 读取前边界校验
+                        if ((long)req.Offset + req.CompressedSize > sourceData.Length)
+                            throw new InvalidDataException(
+                                $"[ResidentBytesStreamer] Out-of-range read: offset {req.Offset} + length {req.CompressedSize} > source {sourceData.Length}");
+                        // 改用内存池租赁
+                        rentedBuffer = ArrayPool<byte>.Shared.Rent(uncompressedPaddedSize);
                         unsafe
                         {
                             fixed (byte* srcBase = sourceData)
                             fixed (byte* decPtr = rentedBuffer)
                             {
                                 byte* srcPtr = srcBase + req.Offset;
-                                K4os.Compression.LZ4.LZ4Codec.Decode(srcPtr, req.CompressedSize, decPtr, uncompressedPaddedSize);
+                                // CO-05：校验 LZ4 解码返回值
+                                int decoded = K4os.Compression.LZ4.LZ4Codec.Decode(srcPtr, req.CompressedSize, decPtr, uncompressedPaddedSize);
+                                if (decoded != uncompressedPaddedSize)
+                                    throw new InvalidDataException(
+                                        $"[ResidentBytesStreamer] LZ4 decode failed: expected {uncompressedPaddedSize} bytes, got {decoded}");
                             }
 
                             int srcRowBytes = srcBlocksX * BYTES_PER_BLOCK;

@@ -54,6 +54,10 @@ namespace CK.DynamicAtlas.Runtime
         private long _maxBatchSize = 1024 * 1024;
         private float _watermarkMonitorInterval = 1.0f;
 
+        // CO-10：Init 时创建的配置快照，由本组件持有并在 OnDestroy 中统一销毁，
+        // 防止重复 Instantiate 无人释放（ScriptableObject 生命周期确定性）。
+        private DynamicAtlasConfig _cfgSnapshot;
+
         // =========================================================================
         // [模块]: 初始化与生命周期
         // =========================================================================
@@ -77,8 +81,9 @@ namespace CK.DynamicAtlas.Runtime
             // R-02 修复：主线程把 cfg 拷贝成独立快照传入下游，
             // 之后 Loader / Streamer 不再依赖 DynamicAtlasConfig.Default，
             // Default 被替换或注入的 cfg 是 SOA 资源都不会造成路径/padding/LZ4/阈值不一致。
-            var cfgSnapshot = UnityEngine.Object.Instantiate(cfg);
-            cfgSnapshot.name = "DynamicAtlasConfig_RuntimeSnapshot";
+            // CO-10 修复：快照存入字段，OnDestroy 中统一销毁。
+            _cfgSnapshot = UnityEngine.Object.Instantiate(cfg);
+            _cfgSnapshot.name = "DynamicAtlasConfig_RuntimeSnapshot";
 
             if (runtimeAtlas == null)
             {
@@ -88,7 +93,7 @@ namespace CK.DynamicAtlas.Runtime
 
 #if UNITY_EDITOR
             // R-08 修复：enableDebugCanvas 声明后此前未判断，接通开关（关闭则不创建调试 Canvas）
-            if (cfgSnapshot.enableDebugCanvas)
+            if (_cfgSnapshot.enableDebugCanvas)
                 AtlasDebugCanvas.Create(runtimeAtlas, _atlasSize);
 #endif
 
@@ -97,11 +102,11 @@ namespace CK.DynamicAtlas.Runtime
             _atlasPacker.Init(_atlasSize, _blockPadding);
 
             PaddedStreamer = GetComponent<AsyncPaddedStreamer>() ?? gameObject.AddComponent<AsyncPaddedStreamer>();
-            PaddedStreamer.Init(cfgSnapshot);
+            PaddedStreamer.Init(_cfgSnapshot);
             ResidentStreamer = GetComponent<ResidentBytesStreamer>() ?? gameObject.AddComponent<ResidentBytesStreamer>();
-            ResidentStreamer.Init(cfgSnapshot);
+            ResidentStreamer.Init(_cfgSnapshot);
 
-            _dataLoader = new AtlasDataLoader(PaddedStreamer, ResidentStreamer, cfgSnapshot);
+            _dataLoader = new AtlasDataLoader(PaddedStreamer, ResidentStreamer, _cfgSnapshot);
 
             StartCoroutine(Co_ProcessIoBatch());
             StartCoroutine(Co_WatermarkMonitor());
@@ -735,6 +740,9 @@ namespace CK.DynamicAtlas.Runtime
             _dataLoader?.DisposeContainers();
             if (runtimeAtlas != null) { Destroy(runtimeAtlas); runtimeAtlas = null; }
             _dataLoader = null;
+
+            // CO-10：销毁配置快照（所有后台消费者已停止后）
+            if (_cfgSnapshot != null) { Destroy(_cfgSnapshot); _cfgSnapshot = null; }
         }
 
         public void FreeAll()

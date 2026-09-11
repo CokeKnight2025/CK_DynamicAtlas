@@ -1,12 +1,8 @@
-using System;
-using System.Collections;
 using System.Reflection;
 using CK.DynamicAtlas.Runtime;
 using CK.DynamicAtlas.Tests.Runtime;
 using NUnit.Framework;
-using Unity.Collections;
 using UnityEngine;
-using UnityEngine.TestTools;
 
 namespace CK.DynamicAtlas.Tests.Editor
 {
@@ -78,52 +74,8 @@ namespace CK.DynamicAtlas.Tests.Editor
             }
         }
 
-        [UnityTest]
-        public IEnumerator R03_LateIoResult_AfterDestroy_IsDisposed_NotLeaked()
-        {
-            // 用 FakeStreamingSource 提供确定性短数据，让后台线程真实产出 NativeArray。
-            // 销毁 streamer 后，迟到的结果必须走丢弃分支直接 Dispose。
-            var realData = new byte[16]; // 1 个 block
-            for (int i = 0; i < realData.Length; i++) realData[i] = (byte)(i + 1);
-            var fakeSource = new FakeStreamingSource(realData, declaredLength: 16);
-
-            var go = new GameObject("R03_LateResult");
-            var streamer = go.AddComponent<AsyncPaddedStreamer>();
-            streamer.Source = fakeSource;
-
-            var cfg = ScriptableObject.CreateInstance<DynamicAtlasConfig>();
-            cfg.useLZ4Compression = false;
-            streamer.Init(cfg);
-
-            streamer.ProcessBatch(
-                new System.Collections.Generic.List<AsyncPaddedStreamer.IORequest>
-                {
-                    new AsyncPaddedStreamer.IORequest
-                    {
-                        Id = 0,
-                        FilePath = "fake_atlas",
-                        Offset = 0,
-                        CompressedSize = 16,
-                        Width = 4,
-                        Height = 4,
-                        TotalFileSize = 16
-                    }
-                },
-                (id, containerSize, data) =>
-                {
-                    // 正常回调路径：兜底 Dispose，防止本用例自身泄漏
-                    if (data.IsCreated) data.Dispose();
-                },
-                () => { });
-
-            // 立即销毁，IO 线程结果尚未经 Update 派发 → 走 OnDestroy 丢弃队列分支
-            UnityEngine.Object.DestroyImmediate(go);
-
-            // 等后台线程产出结果（NativeLeakDetection 会在域重载/退出时报告泄漏，
-            // 本用例以「不抛异常 + 后台线程退出」为行为证据）
-            yield return new WaitForSeconds(0.5f);
-
-            Assert.Pass("R-03：销毁后未派发结果应被 Dispose，后台 IO 线程应退出");
-        }
+        // CO-07：R-03 迟到结果测试已迁移至 PlayMode（R03_LateIoResultPlayModeTests），
+        // EditMode 末尾无条件 Assert.Pass 无实际断言价值。
+        // PlayMode 版本包含线程退出断言与配置快照销毁断言。
     }
 }

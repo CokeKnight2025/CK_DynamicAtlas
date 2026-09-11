@@ -1,0 +1,23 @@
+{
+    "name": "CK.DynamicAtlas.Tests.PlayMode",
+    "rootNamespace": "CK.DynamicAtlas.Tests.PlayMode",
+    "references": [
+        "CK.DynamicAtlas.Runtime",
+        "CK.RuntimePacker",
+        "CK.DynamicAtlas.Tests.Runtime",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "Unity.Mathematics"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

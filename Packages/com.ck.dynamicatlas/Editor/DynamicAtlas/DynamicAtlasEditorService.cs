@@ -97,19 +97,35 @@ namespace CK.DynamicAtlas.Editor
         /// Locate the imported scene asset for a sample by GUID-based search.
         /// Matches the sample directory name as a path segment and the exact scene file
         /// name, so same-named scenes from other assets are not misidentified.
+        /// Also recognizes Unity Package Manager's official import path
+        /// (Assets/Samples/&lt;PackageDisplayName&gt;/&lt;version&gt;/&lt;SampleDir&gt;).
         /// Returns null when not imported.
         /// </summary>
         public static string FindImportedScenePath(SampleDescriptor sample)
         {
             string sceneName = Path.GetFileNameWithoutExtension(sample.SceneFile);
             string dirSegment = "/" + sample.SampleDir + "/";
+
+            // 官方 Package Manager 导入路径段：/CK Dynamic Atlas/<version>/DynamicAtlasDemo/
+            string officialSegment = Info != null
+                ? $"/{Info.displayName}/{Version}/{sample.SampleDir}/"
+                : null;
+
             return AssetDatabase.FindAssets(sceneName + " t:Scene")
                 .Select(AssetDatabase.GUIDToAssetPath)
                 .FirstOrDefault(p =>
                 {
                     string norm = p.Replace("\\", "/");
-                    return norm.IndexOf(dirSegment, StringComparison.OrdinalIgnoreCase) >= 0
-                        && norm.EndsWith("/" + sample.SceneFile, StringComparison.OrdinalIgnoreCase);
+                    if (!norm.EndsWith("/" + sample.SceneFile, StringComparison.OrdinalIgnoreCase))
+                        return false;
+                    // 匹配自定义导入路径段
+                    if (norm.IndexOf(dirSegment, StringComparison.OrdinalIgnoreCase) >= 0)
+                        return true;
+                    // 匹配官方 Package Manager 导入路径段
+                    if (officialSegment != null &&
+                        norm.IndexOf(officialSegment, StringComparison.OrdinalIgnoreCase) >= 0)
+                        return true;
+                    return false;
                 });
         }
 
