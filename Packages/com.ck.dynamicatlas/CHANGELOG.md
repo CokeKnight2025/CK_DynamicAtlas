@@ -22,12 +22,14 @@ validation. EditMode 41/41 + PlayMode 4/4 green; manual acceptance nodes 4-1~4-5
   injects *content* faults (short-read / out-of-range / corrupt). Includes convenience
   factories `DelayedStreamingSource.Blocking(...)` / `.Immediate(...)`.
 - **Quick Start sample** (`Samples~/QuickStart`, registered in `package.json`): a minimal
-  runnable close-loop for first-time integration. Procedurally generates deterministic
-  32×32 sprites (3 groups × 12, ≪ 1 MiB, no external images) via menu
-  `Tools/CK/DynamicAtlas/Samples/QuickStart/Generate Data`, then `QuickStartDemo` runs
-  load → check → release → repack → check and prints structured ✔/✘ verdicts in the
-  Console. Self-contained (no URP / no Kenney assets), isolated asmdefs
-  (`CK.DynamicAtlas.QuickStart` + `.Editor`), coexists with the full Demo and Benchmark.
+  runnable close-loop for first-time integration. Bundles a self-contained Kenney CC0
+  emotes subset (`Emotes/`, 30 pixel-art PNGs ≈5 KB — hard edges survive BC7/ASTC block
+  compression). Menu `Tools/CK/DynamicAtlas/Samples/QuickStart/Generate Data` copies them
+  into 3 grouped atlases (`qs_small`/`qs_medium`/`qs_large`, content-hash idempotent) and
+  compresses to StreamingAssets; `QuickStartDemo` then runs load → check → release →
+  repack → check and prints structured ✔/✘ verdicts in the Console. No URP / no external
+  assets, isolated asmdefs (`CK.DynamicAtlas.QuickStart` + `.Editor`), coexists with the
+  full Demo and Benchmark.
 - Clean-host Build Player acceptance (C2): a minimal clean project (no Sample imported, with
   code-generated BC7 source textures and an empty scene) builds successfully with
   `enableBuildPreprocess=true` for both Windows and Android via batch mode. The Windows player
