@@ -1,19 +1,19 @@
 # Quick Start — CK Dynamic Atlas 最小示例
 
-第一次接入 Dynamic Atlas 的**最小可运行闭环**。不依赖任何外部图片资源：程序化生成确定性小图（3 组 × 12 张 32×32），演示 **加载 → 检查 → 释放 → 重排 → 检查** 全流程，并在 Console 输出结构化判定（✔/✘）。
+第一次接入 Dynamic Atlas 的**最小可运行闭环**。加载**随 Sample 自带**的 Kenney CC0 emotes 素材（`Emotes/`，30 张像素风小图），演示 **加载 → 检查 → 释放 → 重排 → 检查** 全流程，并在 Console 输出结构化判定（✔/✘）。
 
 ## 资源预算
 
 | 项 | 值 |
 |---|---|
-| 源图 | 36 张 32×32 PNG（≪ 1 MiB，程序化生成、确定性） |
+| 素材 | `Emotes/` 30 张 emote PNG（≈5 KB，Kenney CC0，随包自带、不依赖 Full Demo） |
 | 场景 | 任意空场景挂一个组件即可，无包外资源引用（不依赖 URP） |
-| 图集 | 256×256 小图集，便于快速触发水位重排 |
+| 图集 | 3 个（qs_small / qs_medium / qs_large，各 10 张），256×256 小图集便于触发重排 |
 
 ## 使用步骤
 
 1. **生成数据**（Editor）：菜单 `Tools/CK/DynamicAtlas/Samples/QuickStart/Generate Data`
-   - 程序化生成确定性源图 → 调用核心压缩管线 → 原子提交到 `StreamingAssets/QuickStartAtlas/`。
+   - 把 `Emotes/` 素材按固定清单复制成分组源图 → 调用核心压缩管线 → 原子提交到 `StreamingAssets/QuickStartAtlas/`。
 2. **运行**：把 `QuickStartDemo` 组件挂到场景任意 GameObject（勾选 `autoRun`），进入 Play。
    - 或在 Inspector 右键组件标题选 `Run Demo` 手动触发。
 3. **看结果**：Console 输出 4 项判定——

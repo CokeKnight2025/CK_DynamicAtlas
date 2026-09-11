@@ -8,18 +8,15 @@ namespace CK.DynamicAtlas.Samples.QuickStart
     /// <summary>
     /// Quick Start — 最小可运行闭环：加载 → 检查 → 释放 → 重排 → 检查。
     /// <para>
-    /// 这是「第一次接入 Dynamic Atlas」的最小示例，不依赖任何外部图片资源。
-    /// 运行时按固定种子程序化生成 3 组共 18 张确定性 Sprite，演示完整生命周期，
-    /// 并在 Console 输出结构化判定结果（✔/✘）。
+    /// 第一次接入 Dynamic Atlas 的最小示例。加载随 Sample 自带的 Kenney CC0 emotes 素材
+    /// （3 个图集 × 10 张），演示完整生命周期，并在 Console 输出结构化判定（✔/✘）。
     /// </para>
     /// 用法：把本组件挂到场景任意 GameObject，Play 后观察 Console。
-    /// 勾选 <see cref="autoRun"/> 后自动执行全流程；也可在 Inspector 右键组件标题
-    /// 选择 "Run Demo" 手动触发。
+    /// 勾选 <see cref="autoRun"/> 后自动执行；也可右键组件标题选 "Run Demo" 手动触发。
     /// <para>
     /// <b>前置步骤</b>：先在编辑器执行菜单
     /// <c>Tools/CK/DynamicAtlas/Samples/QuickStart/Generate Data</c>
-    /// 生成确定性源图与 StreamingAssets 清单（3 组 × 12 张 32×32，全程确定性、源图 ≪ 1 MiB）。
-    /// 未生成数据时加载会全部失败并在 Console 提示。
+    /// 复制素材并压缩到 StreamingAssets。未生成数据时加载会全部失败并在 Console 提示。
     /// </para>
     /// </summary>
     [AddComponentMenu("CK/DynamicAtlas/Quick Start Demo")]
@@ -36,12 +33,20 @@ namespace CK.DynamicAtlas.Samples.QuickStart
         [SerializeField] private int _repackedCount;
         [SerializeField] private float _usagePercent;
 
-        private const int SpriteSize = 32;          // 每张 32×32
-        private const int SpritesPerGroup = 6;      // 每组 6 张 → 共 18 张
-        private const string AtlasPrefix = "qs_atlas_";
         private const string AtlasBaseDir = "QuickStartAtlas"; // 与 QuickStartDataGenerator.OutputSubDir 一致
 
-        private static readonly string[] GroupNames = { "ui", "icon", "fx" };
+        // 与 QuickStartDataGenerator.GroupSprites 保持一致的固定清单（运行时无 Editor API，故内联）。
+        private static readonly string[] AtlasNames = { "qs_small", "qs_medium", "qs_large" };
+        private static readonly string[][] GroupSprites =
+        {
+            new[] { "emote__", "emote_alert", "emote_anger", "emote_bars", "emote_cash",
+                    "emote_circle", "emote_cloud", "emote_cross", "emote_dots1", "emote_dots2" },
+            new[] { "emote_dots3", "emote_drop", "emote_drops", "emote_exclamation", "emote_exclamations",
+                    "emote_faceAngry", "emote_faceHappy", "emote_faceSad", "emote_heart", "emote_heartBroken" },
+            new[] { "emote_hearts", "emote_idea", "emote_laugh", "emote_music", "emote_question",
+                    "emote_sleep", "emote_sleeps", "emote_star", "emote_stars", "emote_swirl" },
+        };
+        private const int InitialPerGroup = 5;   // 初始每组加载 5 张，剩余 5 张供重排填充
 
         private AtlasManager _manager;
         private DynamicAtlasConfig _cfg;
@@ -68,29 +73,27 @@ namespace CK.DynamicAtlas.Samples.QuickStart
             var sb = new StringBuilder();
             Log("══ Quick Start 开始 ══");
 
-            // 1) 初始化：程序化生成确定性配置（小图集便于触发重排）
+            // 1) 初始化
             _cfg = ScriptableObject.CreateInstance<DynamicAtlasConfig>();
             _cfg.atlasSize = atlasSize;
-            _cfg.atlasBaseDirectory = AtlasBaseDir;  // 指向 Quick Start 专属输出目录
-            _cfg.enableDebugCanvas = false; // Quick Start 不需要调试画布
+            _cfg.atlasBaseDirectory = AtlasBaseDir;
+            _cfg.enableDebugCanvas = false;
             _manager = gameObject.AddComponent<AtlasManager>();
             _manager.Init(_cfg);
             _manager.Handler = this;
             Log($"已初始化 AtlasManager（atlasSize={atlasSize}, base={AtlasBaseDir}, format={_cfg.GetPlatformTextureFormat()}）");
             yield return null;
 
-            // 2) 加载：3 组 × 6 张确定性 Sprite（源数据由 QuickStartDataGenerator 生成）
-            Log($"开始加载 {GroupNames.Length * SpritesPerGroup} 张 Sprite（3 组）…（若全部失败，请先运行菜单 Tools/CK/DynamicAtlas/Samples/QuickStart/Generate Data）");
+            // 2) 加载：每组前 5 张（共 15 张）
             int requested = 0;
-            foreach (var group in GroupNames)
-            {
-                for (int i = 0; i < SpritesPerGroup; i++)
+            for (int g = 0; g < GroupSprites.Length; g++)
+                for (int i = 0; i < InitialPerGroup; i++)
                 {
-                    _manager.EnsureRegionLoaded(AtlasPrefix + group, $"sprite_{i:D2}", ok => { });
+                    _manager.EnsureRegionLoaded(AtlasNames[g], GroupSprites[g][i], ok => { });
                     requested++;
                 }
-            }
-            // 等待加载完成（轮询 loaded 计数）
+            Log($"开始加载 {requested} 张 emote（3 组）…（若全部失败，请先运行菜单 Tools/CK/DynamicAtlas/Samples/QuickStart/Generate Data）");
+
             float timeout = Time.time + 10f;
             while (_loadedCount < requested && Time.time < timeout) yield return null;
             _usagePercent = _manager.GetActualUsagePercentage();
@@ -99,21 +102,21 @@ namespace CK.DynamicAtlas.Samples.QuickStart
             bool loadPass = _loadedCount == requested && _usagePercent > 0f;
             sb.AppendLine($"[判定1] 全部加载成功且占用>0: {loadPass} {(loadPass ? "✔" : "✘ FAIL")}");
 
-            // 3) 检查：随机抽一张确认 Sprite 已建立
+            // 3) 检查
             bool spriteOk = _views.Count > 0;
             sb.AppendLine($"[判定2] 已创建可显示 Sprite（{_views.Count} 个视图）: {spriteOk} {(spriteOk ? "✔" : "✘ FAIL")}");
 
-            // 4) 释放：卸载第一组，占用应回落
-            Log($"释放第一组（{GroupNames[0]}）…");
-            for (int i = 0; i < SpritesPerGroup; i++)
-                _manager.UnloadRegion(AtlasPrefix + GroupNames[0], $"sprite_{i:D2}");
+            // 4) 释放：卸载第一组已加载的 5 张，占用应回落
+            Log($"释放第一组（{AtlasNames[0]}）…");
+            for (int i = 0; i < InitialPerGroup; i++)
+                _manager.UnloadRegion(AtlasNames[0], GroupSprites[0][i]);
             yield return null; yield return null;
             float usageAfterRelease = _manager.GetActualUsagePercentage();
             bool releasePass = usageAfterRelease < _usageBeforeRelease;
             sb.AppendLine($"[判定3] 释放后占用回落({_usageBeforeRelease:F4}→{usageAfterRelease:F4}): {releasePass} {(releasePass ? "✔" : "✘ FAIL")}");
 
-            // 5) 重排：填充触发水位，观察 OnDataRepacked
-            Log("填充更多数据以触发水位重排…");
+            // 5) 重排：加载每组剩余 5 张触发水位重排，观察 OnDataRepacked
+            Log("加载每组剩余 emote 以触发水位重排…");
             TriggerRepackFill();
             float rTimeout = Time.time + 10f;
             while (!_repackObserved && Time.time < rTimeout) yield return null;
@@ -134,7 +137,7 @@ namespace CK.DynamicAtlas.Samples.QuickStart
         {
             var go = new GameObject($"view_{spriteName}");
             go.transform.SetParent(transform, false);
-            go.transform.position = new Vector3((_loadedCount % 6) * 1.2f - 3f, (_loadedCount / 6) * 1.2f - 1f, 0);
+            go.transform.position = new Vector3((_loadedCount % 5) * 1.2f - 3f, (_loadedCount / 5) * 1.2f - 1f, 0);
             var sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = Sprite.Create(atlasTexture, pixelRect, new Vector2(0.5f, 0.5f), _cfg.defaultPixelsPerUnit);
             _views[$"{atlasName}/{spriteName}"] = sr;
@@ -159,16 +162,14 @@ namespace CK.DynamicAtlas.Samples.QuickStart
             }
         }
 
-        // ── 确定性数据生成（不依赖外部图片） ──────────────────────────────────
+        // ── 重排触发 ─────────────────────────────────────────────────────────
 
-        /// <summary>额外加载一组精灵触发水位重排（确定性，非随机压力）。</summary>
+        /// <summary>加载每组剩余 emote（第 6~10 张）触发高水位重排（确定性）。</summary>
         private void TriggerRepackFill()
         {
-            // 额外请求一组新精灵（组名相同但序号更高），填充图集触发高水位重排。
-            // 这些数据同样由 QuickStartDataGenerator 生成（若存在）；不存在则该步跳过判定。
-            foreach (var group in GroupNames)
-                for (int i = SpritesPerGroup; i < SpritesPerGroup + 6; i++)
-                    _manager.EnsureRegionLoaded(AtlasPrefix + group, $"sprite_{i:D2}", ok => { });
+            for (int g = 0; g < GroupSprites.Length; g++)
+                for (int i = InitialPerGroup; i < GroupSprites[g].Length; i++)
+                    _manager.EnsureRegionLoaded(AtlasNames[g], GroupSprites[g][i], ok => { });
         }
 
         private void Log(string msg) => Debug.Log($"[QuickStart] {msg}");
