@@ -92,4 +92,4 @@ POST /skill/test_get_result   {"jobId":"<返回的 jobId>"}
 
 数据内容异常（短读/越界/损坏 LZ4）由 `Tests/Runtime/FakeStreamingSource`（`CorruptionMode.ShortRead/OutOfRange/Corrupt`）覆盖，受控时钟由 `Tests/Runtime/FakeAtlasClock` 覆盖——二者与 `DelayedStreamingSource` 互补，构成完整 streaming 测试 harness。
 
-> `DelayedStreamingSource` 由 CO 验证脚本的 `BlockingStreamingSource` common 化而来（2026-09-11），宿主 `Assets/COValidation/COValidationShared.cs` 现以继承别名复用，行为不变。
+> `DelayedStreamingSource` 由 CO 验证脚本的 `BlockingStreamingSource` common 化而来（2026-09-11）。宿主 CO 验证脚本（`Assets/COValidation/CO01`/`CO04`）现直接调用其工厂方法 `DelayedStreamingSource.Blocking(...)` / `.Immediate(...)`，行为不变。
