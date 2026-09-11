@@ -155,7 +155,7 @@ streamer.ProcessBatch(requests, onData, onComplete);
 // IO 阻塞中销毁 streamer → 断言迟到结果被回收、无 NativeArray 泄漏
 ```
 
-完整 harness 使用范例见仓库 `Assets/COValidation/`（5 个 CO 验证场景组件）与 `Assets/Editor/COValidationSceneBuilder.cs`（一键生成场景）。测试运行方式见 [Documentation~/Testing.md](Documentation~/Testing.md)。
+测试运行方式见 [Documentation~/Testing.md](Documentation~/Testing.md)。
 
 ### 构建产物版本目录（CO-02）
 

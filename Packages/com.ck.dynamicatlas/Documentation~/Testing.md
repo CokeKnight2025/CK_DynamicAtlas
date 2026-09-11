@@ -61,20 +61,19 @@ POST /skill/test_get_result   {"jobId":"<返回的 jobId>"}
 
 > **R-03 / R-05 / CO-10 已迁移至 PlayMode**：`Tests/PlayMode/` 下的用例依赖真实 Unity 生命周期（`StartCoroutine` / `OnDestroy`），EditMode 中无法真实执行。PlayMode 测试通过 Test Runner 的 PlayMode 标签运行。
 
-## 人工验证节点（CO-01~CO-10 修复后）
+## 人工验证节点（CO-01~CO-10 修复后，2026-09-10 一次性实测）
 
-以下场景涉及多线程竞态与文件系统状态，自动化测试难以稳定复现。本仓库已构造 5 个 Unity 测试场景（`Assets/Scenes/COValidation/`）并在编辑器内实测，**2026-09-10 全部 PASS**。
+以下 5 项涉及多线程竞态与文件系统状态，2026-09-10 在开发宿主内通过临时验证场景逐一实测，**全部 PASS**（详见根目录 `2026-09-10-修复完成报告.md`）。这些场景是**一次性验收探针**，验收完成后已于 2026-09-11 移除——对应回归已由 `Tests/PlayMode/`（R-03/R-05/CO-10）与本节下方的可复用 harness 长期覆盖。
 
-| 场景 | 验证目标 | 操作要点 | 结果（2026-09-10） |
-|------|---------|---------|------|
-| **R-03 迟到结果泄漏** | CO-01 修复生效 | 场景 `CO01_R03_LateIoResult` → Play：注入阻塞 `IStreamingSource`，IO 中销毁组件，确认无 NativeArray 泄漏 | ✅ PASS（OnDestroy 停线程→等退出→回收迟到结果） |
-| **R-04 清单不匹配** | CO-04 修复生效 | 场景 `CO02_R04_ManifestMismatch` → Play：构造 format/padding 不匹配清单，确认 `GetSpriteInfo` 返回 `false` 且不缓存 | ✅ PASS（两次 false、半份 manifest 不缓存） |
-| **R-05 取消装箱泄漏** | CO-07 修复生效 | 场景 `CO03_R05_CancelPack` → Play：`AtlasPacker.RequestPack` 后立即取消，确认 `GetActualUsagePercentage()` 归零 | ✅ PASS（取消任务占用=0；阳性对照 Free 后=0） |
-| **LZ4 垃圾数据** | CO-05 修复生效 | 场景 `CO04_LZ4_GarbageData` → Play：注入 16 字节 `0xAB` 作为 LZ4 输入，确认解码失败不产出有效纹理 | ✅ PASS（decode 失败 InvalidDataException，containerSize=0） |
-| **构建提交锁冲突** | CO-02/CO-03 修复生效 | 菜单 `Tools/CO/4-5 BuildLock/Step 1→Step 2`：提交阶段锁住 `.current`，确认失败时旧产物完整、用户文件保留 | ✅ PASS（失败不伪成功、旧目录完整、user-notes.txt 保留） |
+| 节点 | 验证目标 | 结果（2026-09-10） |
+|------|---------|------|
+| R-03 迟到结果泄漏 | CO-01：IO 中销毁组件，无 NativeArray 泄漏 | ✅ PASS（停线程→等退出→回收迟到结果） |
+| R-04 清单不匹配 | CO-04：`GetSpriteInfo` 返回 `false` 且不缓存 | ✅ PASS（两次 false、半份 manifest 不缓存） |
+| R-05 取消装箱泄漏 | CO-07：取消后 `GetActualUsagePercentage()` 归零 | ✅ PASS（取消=0；阳性对照 Free 后=0） |
+| LZ4 垃圾数据 | CO-05：解码失败不产出有效纹理 | ✅ PASS（InvalidDataException，containerSize=0） |
+| 构建提交锁冲突 | CO-02/CO-03：锁住 `.current` 失败时旧产物完整 | ✅ PASS（不伪成功、旧目录完整、用户文件保留） |
 
-> 验证场景与脚本：运行时 MonoBehaviour 在 `Assets/COValidation/`，菜单工具在 `Assets/Editor/`（`COValidationSceneBuilder.cs` / `CO05_BuildLockConflict.cs`）。场景一键生成：`Tools/CO/Build Validation Scenes`。
-> 注意：验证 MonoBehaviour **必须放运行时程序集**（`Assets/COValidation/`），不能放 `Assets/Editor/`——Editor 程序集组件无法序列化进场景。
+> 复现这些竞态/故障注入，请使用下方「可复用 Test Harness」中的 `DelayedStreamingSource`（时序）与 `FakeStreamingSource`（内容），无需依赖任何已删除的临时场景。
 
 ## 确定性 fixtures
 
@@ -92,4 +91,4 @@ POST /skill/test_get_result   {"jobId":"<返回的 jobId>"}
 
 数据内容异常（短读/越界/损坏 LZ4）由 `Tests/Runtime/FakeStreamingSource`（`CorruptionMode.ShortRead/OutOfRange/Corrupt`）覆盖，受控时钟由 `Tests/Runtime/FakeAtlasClock` 覆盖——二者与 `DelayedStreamingSource` 互补，构成完整 streaming 测试 harness。
 
-> `DelayedStreamingSource` 由 CO 验证脚本的 `BlockingStreamingSource` common 化而来（2026-09-11）。宿主 CO 验证脚本（`Assets/COValidation/CO01`/`CO04`）现直接调用其工厂方法 `DelayedStreamingSource.Blocking(...)` / `.Immediate(...)`，行为不变。
+> `DelayedStreamingSource` 由一次性 CO 验收探针的阻塞流 common 化而来（2026-09-11），探针场景验收完成后已移除。
