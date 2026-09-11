@@ -24,8 +24,6 @@ namespace CK.DynamicAtlas.Samples.QuickStart.EditorTools
         private static readonly string[] GroupNames = { "ui", "icon", "fx" };
         private const int SpriteSize = 32;
         private const int SpritesPerGroup = 12;     // 6 张初始加载 + 6 张供重排填充（确定性触发高水位）
-        // 源图图案版本标记：变更 BuildDeterministicTexture 图案时递增，触发旧图强制重建。
-        private const string SourcePatternTag = "qs-pattern-v2";
 
         [MenuItem("Tools/CK/DynamicAtlas/Samples/QuickStart/Generate Data", priority = 0)]
         public static void Generate()
@@ -55,7 +53,15 @@ namespace CK.DynamicAtlas.Samples.QuickStart.EditorTools
 
             AssetDatabase.Refresh();
             if (ok)
-                Debug.Log($"[QuickStart] 数据生成完成：{created} 张源图 → StreamingAssets/{OutputSubDir}/（原子提交）。可 Play QuickStart 场景。");
+            {
+                string versionId = File.Exists(System.IO.Path.Combine(Application.streamingAssetsPath, OutputSubDir, ".current"))
+                    ? File.ReadAllText(System.IO.Path.Combine(Application.streamingAssetsPath, OutputSubDir, ".current")).Trim()
+                    : "(unknown)";
+                string reuseNote = created == 0
+                    ? "源图无变化，复用已有（0 新建）"
+                    : $"新建 {created} 张源图";
+                Debug.Log($"[QuickStart] 数据生成完成：{reuseNote}；已将全部源图压缩提交到 StreamingAssets/{OutputSubDir}/（版本 {versionId}）。可 Play QuickStart 场景。");
+            }
             else
                 Debug.LogError($"[QuickStart] 数据生成失败：{err}");
         }
@@ -78,29 +84,35 @@ namespace CK.DynamicAtlas.Samples.QuickStart.EditorTools
                 {
                     string pngPath = $"{dir}/sprite_{i:D2}.png";
 
-                    // 强制重建条件（任一命中即删旧图）：
-                    //  1. 上次误用 Sprite 类型（会污染 GetRawTextureData 读到的像素）；
-                    //  2. 旧版细微渐变图案（不抗块压缩，显示为色块/单角）。
-                    // 当前抗压缩图案以 userData 标记区分，无标记即视为旧图。
+                    // 幂等判据用 PNG 内容哈希（不依赖 meta 的 userData/类型，那些字段在
+                    // 旧导入残留或编辑器编译滞后时不可靠）。磁盘字节与当前算法输出一致才跳过，
+                    // 否则（旧渐变图 / Sprite 类型 / 图案已更新）一律删了按当前算法重建。
+                    var tex = BuildDeterministicTexture(group, i);
+                    byte[] desired = tex.EncodeToPNG();
+
+                    bool upToDate = false;
                     if (File.Exists(pngPath))
                     {
                         var existing = (TextureImporter)AssetImporter.GetAtPath(pngPath);
-                        bool isSprite = existing != null && existing.textureType == TextureImporterType.Sprite;
-                        bool isLegacyPattern = existing == null || existing.userData != SourcePatternTag;
-                        if (isSprite || isLegacyPattern)
-                            AssetDatabase.DeleteAsset(pngPath);
-                        else
-                            continue; // 已是当前图案 + 正确配置，幂等跳过
+                        upToDate = existing != null
+                            && existing.textureType == TextureImporterType.Default   // 必须非 Sprite
+                            && ContentEquals(File.ReadAllBytes(pngPath), desired);    // 且内容一致
                     }
 
-                    var tex = BuildDeterministicTexture(group, i);
-                    File.WriteAllBytes(pngPath, tex.EncodeToPNG());
+                    if (upToDate)
+                    {
+                        Object.DestroyImmediate(tex);
+                        continue; // 已是当前图案 + 正确导入配置，幂等跳过
+                    }
+
+                    if (File.Exists(pngPath)) AssetDatabase.DeleteAsset(pngPath);
+                    File.WriteAllBytes(pngPath, desired);
                     Object.DestroyImmediate(tex);
 
                     AssetDatabase.ImportAsset(pngPath, ImportAssetOptions.ForceSynchronousImport);
                     var importer = (TextureImporter)AssetImporter.GetAtPath(pngPath);
                     // 关键：用 Default（非 Sprite）。Sprite 类型会对像素做额外处理，
-                    // 导致压缩管线 GetRawTextureData 读到的不是写入的原始渐变（表现为色块/单角）。
+                    // 导致压缩管线 GetRawTextureData 读到的不是写入的原始图案（表现为色块/单角）。
                     importer.textureType = TextureImporterType.Default;
                     importer.isReadable = true;
                     importer.mipmapEnabled = false;
@@ -111,12 +123,19 @@ namespace CK.DynamicAtlas.Samples.QuickStart.EditorTools
                         format = targetFormat,
                         textureCompression = TextureImporterCompression.Compressed
                     });
-                    importer.userData = SourcePatternTag; // 标记当前抗压缩图案版本，供幂等判断
                     importer.SaveAndReimport();
                     created++;
                 }
             }
             return created;
+        }
+
+        /// <summary>字节数组内容相等（长度 + 逐字节）。</summary>
+        private static bool ContentEquals(byte[] a, byte[] b)
+        {
+            if (a == null || b == null || a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
+            return true;
         }
 
         /// <summary>
