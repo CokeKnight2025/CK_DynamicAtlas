@@ -183,11 +183,16 @@ public class AtlasManagerTest : MonoBehaviour
             string[] atlasNames = StreamingAssetFile.ReadAllLines(manifestFileName);
             if (atlasNames == null || atlasNames.Length == 0) return;
 
-            _allAtlases.AddRange(atlasNames);
+            // 跳过空行与 # 开头的清单头/注释行（如 #v2,schemaVersion,format,padding,lz4）
+            var validAtlasNames = atlasNames
+                .Select(n => n?.Trim())
+                .Where(n => !string.IsNullOrEmpty(n) && !n.StartsWith("#"))
+                .ToList();
 
-            foreach (string atlasName in atlasNames)
+            _allAtlases.AddRange(validAtlasNames);
+
+            foreach (string atlasName in validAtlasNames)
             {
-                if (string.IsNullOrWhiteSpace(atlasName)) continue;
                 string configFilePath = $"Atlas/{atlasName}.txt";
 
                 try
@@ -198,6 +203,7 @@ public class AtlasManagerTest : MonoBehaviour
                     foreach (string line in lines)
                     {
                         if (string.IsNullOrWhiteSpace(line)) continue;
+                        if (line.StartsWith("#")) continue; // 跳过图集清单头
                         string[] parts = line.Split(',');
                         if (parts.Length > 0 && !string.IsNullOrEmpty(parts[0]))
                         {

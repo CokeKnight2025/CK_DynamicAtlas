@@ -13,7 +13,7 @@ public class TraditionalAtlasManager : MonoBehaviour
     public static TraditionalAtlasManager Instance { get; private set; }
 
     // ==========================================
-    // ���������ü�¼
+    // 缓存与引用记录
     // ==========================================
     private class SpriteRef
     {
@@ -28,7 +28,7 @@ public class TraditionalAtlasManager : MonoBehaviour
     {
         public AssetBundle Bundle;
         public SpriteAtlas Atlas;
-        public int SpriteRefCount; // ��¼��ͼ�����ж��ٸ� Sprite ���ڱ�ʹ��
+        public int SpriteRefCount; // 记录该图集下有多少个 Sprite 正在被使用
         public List<Action<SpriteAtlas>> PendingCallbacks = new List<Action<SpriteAtlas>>();
         public bool IsLoading;
     }
@@ -48,25 +48,25 @@ public class TraditionalAtlasManager : MonoBehaviour
     }
 
     // ==========================================
-    // ·��ӳ�����
+    // 路径映射规则
     // ==========================================
     private string GetBundlePath(string atlasName)
     {
-        // ��Ӧ: StreamingAssets\AssetBundles\Test\test_atlas_atlas_blue.bundle
+        // 对应: StreamingAssets\AssetBundles\Test\test_atlas_atlas_blue.bundle
         string bundleName = $"test_atlas_atlas_{atlasName.ToLower()}.bundle";
         return Path.Combine(Application.streamingAssetsPath, "AssetBundles", "Test", bundleName);
     }
 
     private string GetAtlasAssetPath(string atlasName)
     {
-        // ��Ӧ: Assets/Atlas/Blue/Blue_TestAtlas.spriteatlas
+        // 对应: Assets/Atlas/Blue/Blue_TestAtlas.spriteatlas
         return $"Assets/Atlas/{atlasName}/{atlasName}_TestAtlas.spriteatlas";
     }
 
     private string GetKey(string atlas, string sprite) => $"{atlas}_{sprite}";
 
     // ==========================================
-    // ����ӿڣ�������ж�� (API ��ȫ����)
+    // 对外接口：加载与卸载 (API 完全对齐)
     // ==========================================
 
     public void LoadSprite(string atlasName, string spriteName, Image image, Action callBack = null)
@@ -125,10 +125,10 @@ public class TraditionalAtlasManager : MonoBehaviour
 
         spriteRecord.PendingCallbacks.Add(onComplete);
 
-        // ����� Sprite �Ѿ��ڼ��������У�ֱ�ӵȴ� callback ����
+        // 如果该 Sprite 已经在加载流程中，直接等待 callback 即可
         if (spriteRecord.PendingCallbacks.Count > 1) return;
 
-        // �����ײ�ͼ������
+        // 触发底层图集加载
         LoadAtlasAsync(atlasName, (atlas) =>
         {
             if (atlas == null)
@@ -137,7 +137,7 @@ public class TraditionalAtlasManager : MonoBehaviour
                 return;
             }
 
-            // ���ؼ������� Atlas ����ȡ Sprite ��ȥ�� (Clone) ��׺���棬��ֹ GC ���ظ��ڴ�
+            // 【关键】：从 Atlas 中提取 Sprite 并去除 (Clone) 后缀缓存，防止 GC 和重复内存
             Sprite instance = atlas.GetSprite(spriteName);
             if (instance != null)
             {
@@ -145,7 +145,7 @@ public class TraditionalAtlasManager : MonoBehaviour
                 spriteRecord.SpriteInstance = instance;
                 _spriteIdToKey[instance.GetInstanceID()] = key;
 
-                // ����ͼ����������ü���
+                // 增加图集级别的引用计数
                 _atlasRecords[atlasName].SpriteRefCount++;
             }
 
@@ -180,7 +180,7 @@ public class TraditionalAtlasManager : MonoBehaviour
         string bundlePath = GetBundlePath(atlasName);
         string assetPath = GetAtlasAssetPath(atlasName);
 
-        // 1. �첽���� Bundle
+        // 1. 异步加载 Bundle
         AssetBundleCreateRequest bundleReq = AssetBundle.LoadFromFileAsync(bundlePath);
         yield return bundleReq;
 
@@ -193,7 +193,7 @@ public class TraditionalAtlasManager : MonoBehaviour
 
         atlasRecord.Bundle = bundleReq.assetBundle;
 
-        // 2. �첽���� SpriteAtlas
+        // 2. 异步加载 SpriteAtlas
         AssetBundleRequest assetReq = bundleReq.assetBundle.LoadAssetAsync<SpriteAtlas>(assetPath);
         yield return assetReq;
 
@@ -224,7 +224,7 @@ public class TraditionalAtlasManager : MonoBehaviour
     }
 
     // ==========================================
-    // �ͷ��߼�
+    // 释放逻辑
     // ==========================================
 
     public void ReleaseSprite(string atlasName, string spriteName, Image image = null)
@@ -254,9 +254,9 @@ public class TraditionalAtlasManager : MonoBehaviour
                 if (record.SpriteInstance != null)
                 {
                     _spriteIdToKey.Remove(record.SpriteInstance.GetInstanceID());
-                    Destroy(record.SpriteInstance); // �ͷ�ͨ�� GetSprite() ��¡������ʵ���ڴ�
+                    Destroy(record.SpriteInstance); // 释放通过 GetSprite() 克隆出来的实例内存
 
-                    // �ۼ�ͼ���� Sprite ����
+                    // 扣减图集的 Sprite 引用
                     string atlasName = key.Split('_')[0];
                     if (_atlasRecords.TryGetValue(atlasName, out var atlasRecord))
                     {
@@ -271,12 +271,12 @@ public class TraditionalAtlasManager : MonoBehaviour
 
     private void CheckAndUnloadAtlas(string atlasName, AtlasRef atlasRecord)
     {
-        // �����ͼ����û���κα������ Sprite����ȫж�� Bundle �ͷ��ڴ�
+        // 如果该图集下没有任何被激活的 Sprite，完全卸载 Bundle 释放内存
         if (atlasRecord.SpriteRefCount <= 0 && !atlasRecord.IsLoading)
         {
             if (atlasRecord.Bundle != null)
             {
-                atlasRecord.Bundle.Unload(true); // true: ǿ������ͼ��������ϵ
+                atlasRecord.Bundle.Unload(true); // true: 强制清理图集依赖关系
             }
             _atlasRecords.Remove(atlasName);
         }

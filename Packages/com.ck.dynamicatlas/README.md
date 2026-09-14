@@ -37,6 +37,10 @@ https://github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dyna
 2. **生成图集数据**：菜单 `Tools/CK/DynamicAtlas/Compress Atlas Data (Fast GPU)`，将源图（默认 `Assets/Atlas`）压缩为 `StreamingAssets` 下的 `.sasdata` + `.txt` 与总表。
 3. **运行**：打开 Demo 场景，进入 Play，对比动态图集与传统图集表现。
 
+> **清单头说明**：总表 `StreamingAssets/AtlasManifest.txt` 首行为清单头 `#v2,schemaVersion,textureFormat,padding,useLZ4`，用于运行时校验清单与配置一致性；读取端应跳过 `#` 开头的行。
+>
+> **平台相关**：图集数据是**按目标平台生成的**。切换 Build Target 后必须重新执行压缩管线，使数据的纹理格式与目标平台匹配（Standalone 用 DXT5/BC7、移动端用 ASTC_4x4），否则运行时 `Graphics.CopyTexture` 会报"compressed format not supported"。
+
 最小代码（完整闭环：加载 → 拿到可显示 Sprite → 重排响应 → 释放销毁）：
 
 ```csharp

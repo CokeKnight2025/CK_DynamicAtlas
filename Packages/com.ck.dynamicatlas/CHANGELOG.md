@@ -6,6 +6,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed (Unreleased)
+- **Manifest header (`#v2,...`) filtering**: `AtlasManagerTest.LoadAllAtlasData` and the
+  editor verification in `DynamicAtlasEditorService.GenerateAtlasData` treated the manifest
+  header line `#v2,schemaVersion,format,padding,lz4` as an atlas name, causing a spurious
+  `文件不存在: Atlas/#v2,...txt` error and a false "missing .sasdata" verification failure.
+  Both now skip `#`-prefixed lines (matching `AtlasBuildPreprocess.ReadCurrentAtlasManifest`).
+- **Mojibake (乱码) repair**: `Runtime/Helper/StreamingAssetFile.cs` and
+  `Samples~/DynamicAtlasDemo/Test/TraditionalAtlasManager.cs` had UTF-8 Chinese text corrupted
+  by a GBK double-decode; both were restored to proper UTF-8 (no BOM).
+- **Docs**: clarified that atlas streaming data is platform-specific — after switching the
+  active Build Target the compression pipeline must be re-run so data matches the target's
+  texture format (Standalone DXT5/BC7 vs mobile ASTC), otherwise `Graphics.CopyTexture` fails
+  with an unsupported-format error.
+
 ## [0.2.0] - 2026-09-11
 
 Consolidates the P0/P1 fix line (CO-01 ~ CO-10) verified against the 2026-09-09

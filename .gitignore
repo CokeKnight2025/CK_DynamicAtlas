@@ -90,6 +90,9 @@ InitTestScene*.unity*
 /[Aa]ssets/StreamingAssets/QuickStartAtlas.meta
 # Root atlas manifest is overwritten by every compression run (per-run derived data)
 /[Aa]ssets/StreamingAssets/AtlasManifest.txt
+# Compressed atlas output + versioned commit layout (regenerable via menu)
+/[Aa]ssets/StreamingAssets/Atlas/
+/[Aa]ssets/StreamingAssets/Atlas.meta
 
 # Addressables default ignores, before user customizations
 /ServerData

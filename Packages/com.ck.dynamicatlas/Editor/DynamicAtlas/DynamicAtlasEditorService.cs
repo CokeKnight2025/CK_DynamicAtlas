@@ -247,7 +247,7 @@ namespace CK.DynamicAtlas.Editor
 
             string[] atlasNames = File.ReadAllLines(manifestPath)
                 .Select(l => l.Trim())
-                .Where(l => l.Length > 0)
+                .Where(l => l.Length > 0 && !l.StartsWith("#")) // 跳过 #v2 清单头/注释行
                 .ToArray();
 
             if (atlasNames.Length == 0)
