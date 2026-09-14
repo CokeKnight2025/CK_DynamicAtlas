@@ -9,7 +9,7 @@
 [![UPM](https://img.shields.io/badge/UPM-ready-green)](Packages/com.ck.dynamicatlas)
 [![UnitySkills](https://img.shields.io/badge/UnitySkills-REST-orange)](Packages/com.ck.dynamicatlas/Documentation~/LLMEntrance.md)
 
-[English](README.md) · 中文 · [包文档](Packages/com.ck.dynamicatlas/README.md) · [架构](Packages/com.ck.dynamicatlas/Documentation~/Architecture.md) · [API](Packages/com.ck.dynamicatlas/Documentation~/API.md)
+[English](README.md) · 中文 · [包文档](Packages/com.ck.dynamicatlas/README.md) · [架构](Packages/com.ck.dynamicatlas/Documentation~/Architecture.md) · [API](Packages/com.ck.dynamicatlas/Documentation~/API.md) · [📚 项目文档](#-项目文档)
 
 </div>
 
@@ -137,6 +137,38 @@ POST /skill/dynamicatlas_benchmark_run    {}          # 触发装箱基准
 > 5. **性能数据** — Benchmark 跑分（耗时/利用率）对比表
 > 6. **权衡与限制** — 适用场景、已知边界
 
+## � 项目文档
+
+> 本 README 是文档总路由起点。开发过程文档统一归档在 [`MD/`](MD/)，按功能分组：
+
+### 01 · 评估与规划 — [`MD/01-评估与规划/`](MD/01-评估与规划/)
+
+| 文档 | 说明 |
+|---|---|
+| [2026-09-07 工程评估报告](MD/01-评估与规划/2026-09-07-工程评估报告.md) | 完整工程评估（O/U/R/A 问题编号体系） |
+| [2026-09-07 修改建议与验收计划](MD/01-评估与规划/2026-09-07-修改建议与验收计划.md) | 基于评估报告的实施方案与验收定义 |
+
+### 02 · 协同流程 — [`MD/02-协同流程/`](MD/02-协同流程/)
+
+| 文档 | 说明 |
+|---|---|
+| [2026-09-07 主控手册·多 session 协同](MD/02-协同流程/2026-09-07-主控手册-多session协同.md) | 多 session 协同开发主控手册（角色/梯队/验收协议/状态表） |
+| [plan.md 进度记录](MD/02-协同流程/plan.md) | 任务包完工进度追加表 |
+| [task-packages/](MD/02-协同流程/task-packages/) | 任务包完整实现规格（如 [T2 测试替身边界](MD/02-协同流程/task-packages/T2-测试替身边界.md)） |
+
+### 03 · 验收与修复 — [`MD/03-验收与修复/`](MD/03-验收与修复/)
+
+| 文档 | 说明 |
+|---|---|
+| [2026-09-09 Contractor Owner 验收报告](MD/03-验收与修复/2026-09-09-ContractorOwner验收报告.md) | 独立验收报告（退回整改决定与缺陷清单） |
+| [2026-09-09 验收实测证据](MD/03-验收与修复/2026-09-09-ContractorOwner验收实测证据.md) | 验收阻断项的可复现实测证据 |
+| [2026-09-10 修复完成报告](MD/03-验收与修复/2026-09-10-修复完成报告.md) | CO-01~CO-10 缺陷修复闭环报告 |
+
+### 包内文档
+
+- 包使用文档：[包 README](Packages/com.ck.dynamicatlas/README.md) · [架构](Packages/com.ck.dynamicatlas/Documentation~/Architecture.md) · [API](Packages/com.ck.dynamicatlas/Documentation~/API.md) · [测试](Packages/com.ck.dynamicatlas/Documentation~/Testing.md) · [LLM 接入](Packages/com.ck.dynamicatlas/Documentation~/LLMEntrance.md)
+- 第三方声明：[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
+
 ## 📂 仓库结构
 
 ```
@@ -144,6 +176,7 @@ CK_DynamicAtlas/                      ← 完整 Unity 工程（包的开发/测
 ├── Packages/com.ck.dynamicatlas/     ← ★ UPM 包本体（对外发布）
 │   ├── Runtime/  Editor/  Samples~/
 │   └── Documentation~/             ← LLMEntrance / Architecture / API
+├── MD/                               ← 项目过程文档（评估/协同/验收，见上「项目文档」）
 └── Assets/                           ← 工程外围（场景/URP 设置/StreamingAssets）
 ```
 

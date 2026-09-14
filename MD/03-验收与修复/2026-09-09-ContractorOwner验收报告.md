@@ -5,7 +5,7 @@
 - 审查范围：从 `ee171744a64c4ca791f0430bce29206cc76267b3` 到 HEAD 的 84 个变更文件，以及相关未改调用链、原评估/建议、主控手册与交付记录。
 - 重点提交：`edb407b9b2b3557ea5c9ab22659cd48b1b795bff`（P0）与 `1220baa3968b3ce4f409d2e49e932af9d182aa84`（P1-A）。
 - 身份与标准：独立 Contractor Owner；以可观察行为和可重复证据决定验收，不以 Worker/Leader 的“已完成”记录代替验证。
-- 本轮仅新增本报告与[实测证据 MD](<D:/OpenSource/CK_DynamicAtlas/Docs/Reviews/2026-09-09-ContractorOwner验收实测证据.md>)，不实施功能修复。原有两份评估 MD 保留。
+- 本轮仅新增本报告与[实测证据 MD](2026-09-09-ContractorOwner验收实测证据.md)，不实施功能修复。原有两份评估 MD 保留。
 
 ## 1. 验收决定
 
@@ -47,7 +47,7 @@ Leader 记录的 261/261 是宿主全套 EditMode 汇总，本包此次独立筛
 
 **归属：P1-A，已实测。**
 
-位置：[AsyncPaddedStreamer.cs:70](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/AsyncPaddedStreamer.cs:70)、[Update:285](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/AsyncPaddedStreamer.cs:285)、[ResidentBytesStreamer.cs:134](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/ResidentBytesStreamer.cs:134)。
+位置：[AsyncPaddedStreamer.cs:70](../../Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/AsyncPaddedStreamer.cs:70)、[Update:285](../../Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/AsyncPaddedStreamer.cs:285)、[ResidentBytesStreamer.cs:134](../../Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/ResidentBytesStreamer.cs:134)。
 
 OnDestroy 只清空当时的结果队列；正在执行的生产者继续 Enqueue。新增的 Update 兜底依赖组件在销毁后继续被更新，这个前提不成立。用受控流阻塞 Open，确认 IO 已进入后销毁，再放行：销毁对象仍持有 1 个 4096 字节 NativeArray 结果。ResidentBytesStreamer 的任务也没有终止/交接协议，属于同类代码风险，尚未单独复现。
 
@@ -61,7 +61,7 @@ OnDestroy 只清空当时的结果队列；正在执行的生产者继续 Enqueu
 
 **归属：P0，已实测。**
 
-位置：[AtlasDataCompression.cs:147](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/AtlasDataCompression.cs:147)、[CommitStagedOutput:274](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/AtlasDataCompression.cs:274)。
+位置：[AtlasDataCompression.cs:147](../../Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/AtlasDataCompression.cs:147)、[CommitStagedOutput:274](../../Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/AtlasDataCompression.cs:274)。
 
 暂存目录验证成功后逐文件 Replace，最后才替换总清单，没有批次回滚。锁住第二个目标文件时，第一文件已替换，第二文件失败而保持旧内容。最终总清单失败也会发生同类问题。单个文件原子替换不能保证整套 bin/txt/manifest 的一致性；catch 的“旧产物保持不变”是不实错误信息。
 
@@ -73,7 +73,7 @@ OnDestroy 只清空当时的结果队列；正在执行的生产者继续 Enqueu
 
 **归属：P0，已实测。**
 
-位置：[AtlasDataCompression.cs:286](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/AtlasDataCompression.cs:286)、[AtlasBuildPreprocess.cs:81](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/AtlasBuildPreprocess.cs:81)。
+位置：[AtlasDataCompression.cs:286](../../Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/AtlasDataCompression.cs:286)、[AtlasBuildPreprocess.cs:81](../../Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/AtlasBuildPreprocess.cs:81)。
 
 目标目录内所有未出现在本次输出的 .txt/.sasdata 都会被删除，代码没有读取“上一版由本工具生成的文件集合”。在探针目录放入 user-notes.txt，成功提交后该文件消失。Android 清理也把指定目录内的所有匹配后缀当作管辖产物，属于同类静态风险。
 
@@ -85,7 +85,7 @@ OnDestroy 只清空当时的结果队列；正在执行的生产者继续 Enqueu
 
 **归属：P1-A，已实测。**
 
-位置：[AtlasDataLoader.cs:79](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/AtlasDataLoader.cs:79)。
+位置：[AtlasDataLoader.cs:79](../../Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/AtlasDataLoader.cs:79)。
 
 format/padding 不一致时只 LogError，之后继续缓存 manifest 并返回 SpriteInfo。实测配置 ASTC_4x4、padding=0，而清单 RGBA32、padding=8，GetSpriteInfo 仍为 true，length=16。此外 schemaVersion 没有验证；清单 LZ4 标志参与长度计算，实际解压仍取配置，二者可能不一致。缺压缩长度的条目被跳过但不推进偏移，后续条目可能指向前一份数据。
 
@@ -97,7 +97,7 @@ format/padding 不一致时只 LogError，之后继续缓存 manifest 并返回 
 
 **归属：原 R-04 未完成，P0/P1-A 宣称修复但仍存在；已实测。**
 
-位置：[AsyncPaddedStreamer.cs:181](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/AsyncPaddedStreamer.cs:181)、[ResidentBytesStreamer.cs:303](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/ResidentBytesStreamer.cs:303)。
+位置：[AsyncPaddedStreamer.cs:181](../../Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/AsyncPaddedStreamer.cs:181)、[ResidentBytesStreamer.cs:303](../../Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/ResidentBytesStreamer.cs:303)。
 
 两种 Streamer 的 LZ4 分支均忽略 Decode 返回值。16 字节 0xAB 的输入在同一环境直接 Decode 返回 -1；Async 却产出 ContainerSize=4、Data.IsCreated=true 的正常结果。真实长度检查只能检测截断，不能替代内容有效性检查。Resident 的 source+offset unsafe 读取还需要补完整的请求范围校验，不能只验证 TotalFileSize。
 
@@ -109,7 +109,7 @@ format/padding 不一致时只 LogError，之后继续缓存 manifest 并返回 
 
 **归属：P1-A 新增 header 使现有缺口变成错误的格式声明；代码证据。**
 
-位置：[AtlasDataCompression.cs:379](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/AtlasDataCompression.cs:379)、[原始字节读取:477](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/AtlasDataCompression.cs:477)。
+位置：[AtlasDataCompression.cs:379](../../Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/AtlasDataCompression.cs:379)、[原始字节读取:477](../../Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/AtlasDataCompression.cs:477)。
 
 header 写 cfg.GetPlatformTextureFormat()；输入只判断是否属于支持集合，然后读取 source.GetRawTextureData()，没有要求 source.format 等于目标格式，也没有转码。BC7 和 ASTC_4x4 都是 16 bytes/block，因此尺寸与文件长度校验可以全部通过，但 BC7 块不能作为 ASTC 块使用。
 
@@ -123,7 +123,7 @@ C2 记录“程序生成 BC7 源图并构建 Android”，证明构建与 APK �
 
 **归属：P0 测试架构 + P1-A 回归闭环，已实测。**
 
-位置：[R05_CancelBeforePackReproTests.cs:59](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Tests/Editor/R05_CancelBeforePackReproTests.cs:59)、[R03_DestroyCleanupTests.cs:126](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Tests/Editor/R03_DestroyCleanupTests.cs:126)、[Runtime 测试 asmdef:10](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Tests/Runtime/CK.DynamicAtlas.Tests.Runtime.asmdef:10)。
+位置：[R05_CancelBeforePackReproTests.cs:59](../../Packages/com.ck.dynamicatlas/Tests/Editor/R05_CancelBeforePackReproTests.cs:59)、[R03_DestroyCleanupTests.cs:126](../../Packages/com.ck.dynamicatlas/Tests/Editor/R03_DestroyCleanupTests.cs:126)、[Runtime 测试 asmdef:10](../../Packages/com.ck.dynamicatlas/Tests/Runtime/CK.DynamicAtlas.Tests.Runtime.asmdef:10)。
 
 R-05 在 EditMode 创建 MonoBehaviour 并依赖 StartCoroutine，yield 三次后只检查 usage==0。本轮执行原用例，最终断言前 pendingRequests=1，说明根本没有处理装箱；原断言仍通过。R-03 的迟到结果测试最后无条件 Assert.Pass，没有断言任务退出或资源释放。两个测试程序集均限定 Editor，实际 PlayMode 发现 0 项。
 
@@ -137,7 +137,7 @@ R-05 在 EditMode 创建 MonoBehaviour 并依赖 StartCoroutine，yield 三次�
 
 **归属：P0 新编辑器服务，API 实测 + 代码证据。**
 
-位置：[DynamicAtlasEditorService.cs:107](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/DynamicAtlasEditorService.cs:107)、[自定义导入路径:152](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/DynamicAtlasEditorService.cs:152)。
+位置：[DynamicAtlasEditorService.cs:107](../../Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/DynamicAtlasEditorService.cs:107)、[自定义导入路径:152](../../Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/DynamicAtlasEditorService.cs:152)。
 
 服务只匹配 /DynamicAtlasDemo/ 或 /PackerBenchmark/ 路径段。Unity 官方 Sample.FindByPackage 返回 Assets/Samples/CK Dynamic Atlas/0.1.0/Dynamic Atlas Demo 和 .../Packer Benchmark，均不含目标段。标准 UI 导入后，自动化可能仍判未导入，再复制到另一目录，产生重复 GUID/程序集冲突风险。该重复导入风险未实际触发，不冒充实测。
 
@@ -147,7 +147,7 @@ R-05 在 EditMode 创建 MonoBehaviour 并依赖 StartCoroutine，yield 三次�
 
 **归属：P1-A，已实测。**
 
-位置：[DynamicAtlasConfig.cs:178](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/DynamicAtlasConfig.cs:178)、[AtlasManager.cs:170](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/AtlasManager.cs:170)。
+位置：[DynamicAtlasConfig.cs:178](../../Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/DynamicAtlasConfig.cs:178)、[AtlasManager.cs:170](../../Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/AtlasManager.cs:170)。
 
 实测 atlasSize=2、minContainerSize=3、maxConcurrentLoadTasks=0、lowWatermark=NaN 的组合通过 Validate。atlasSize 随后换算 4×4 block 会得到零尺寸；minContainerSize 没有 block/容器对齐要求；并发数为零使调度循环永不取请求；NaN 绕过水位大小比较。
 
@@ -157,7 +157,7 @@ R-05 在 EditMode 创建 MonoBehaviour 并依赖 StartCoroutine，yield 三次�
 
 **归属：P0 引入，P1-A 生命周期整改未覆盖；代码证据。**
 
-位置：[AtlasManager.cs:80](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/AtlasManager.cs:80)、[OnDestroy:725](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/AtlasManager.cs:725)。
+位置：[AtlasManager.cs:80](../../Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/AtlasManager.cs:80)、[OnDestroy:725](../../Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/AtlasManager.cs:725)。
 
 Init 每次 Instantiate 一个 DynamicAtlasConfig ScriptableObject，Manager 不保存用于释放的所有权字段，OnDestroy 也未销毁它。即使后续卸载未使用资源可能清理，也不满足 Init/Destroy 的确定性资源生命周期；后台仍持有时更不能盲目立即 Destroy。
 
