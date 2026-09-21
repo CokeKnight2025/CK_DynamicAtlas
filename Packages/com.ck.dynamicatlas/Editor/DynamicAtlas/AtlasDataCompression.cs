@@ -60,22 +60,38 @@ namespace CK.DynamicAtlas.Editor
         /// </summary>
         public static string LastError { get; private set; }
 
-        // CO-02/CO-03：版本目录切换常量
-        private const string VersionsDirName = ".versions";
-        private const string CurrentPointerFileName = ".current";
-        private const int MaxRetainedVersions = 3;
+        /// <summary>未完成标记文件名（定义见 Runtime 共享常量 <see cref="AtlasDataLayout.IncompleteMarkerFileName"/>）。</summary>
+        public const string IncompleteMarkerFileName = AtlasDataLayout.IncompleteMarkerFileName;
 
         [MenuItem("Tools/CK/DynamicAtlas/Compress Atlas Data (Fast GPU)")]
         public static bool Execute()
         {
+            string sourceDir = ResolveSourceDir();
+            string outputSubDir = DynamicAtlasConfig.Default.compressionOutputDirectory;
+            return Execute(sourceDir, outputSubDir);
+        }
+
+        /// <summary>
+        /// 固定目录覆盖生成：源目录 → StreamingAssets/&lt;outputSubDir&gt;/ 固定布局
+        /// （AtlasManifest.txt + &lt;atlas&gt;.txt + &lt;atlas&gt;.sasdata，各数据集持有自己的索引）。
+        /// 流程：暂存生成 → 全量输入/产物校验 → 覆盖前标未完成 → 逐文件原子覆盖 →
+        /// 按旧索引清理本工具上一轮生成但本轮不再需要的条目 → 最后写索引并删除未完成标记。
+        /// 校验失败不动正式产物；覆盖阶段 IO 失败明确返回 false（LastError），
+        /// 保留未完成标记，要求重新完整生成。不支持活跃加载期间覆盖。
+        /// </summary>
+        public static bool Execute(string sourceDir, string outputSubDir)
+        {
             LastError = null;
             var cfg = DynamicAtlasConfig.Default;
 
-            string sourceDir = ResolveSourceDir();
-            string outputSubDir = cfg.compressionOutputDirectory;
+            // 生成是离线/构建前操作：Play 或进入 Play 期间拒绝
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+                return Fail("Play 模式下禁止生成图集数据：请先退出 Play，停止并释放 Loader/Manager 后再生成。");
+
+            if (string.IsNullOrEmpty(outputSubDir))
+                return Fail("输出子目录为空（compressionOutputDirectory 未配置）。");
+
             string outputDir = Path.Combine(Application.streamingAssetsPath, outputSubDir);
-            string finalManifestPath = Path.Combine(Application.streamingAssetsPath,
-                DynamicAtlasEditorConfig.Default.manifestFileName);
 
             if (string.IsNullOrEmpty(sourceDir) || !Directory.Exists(sourceDir))
             {
@@ -84,66 +100,92 @@ namespace CK.DynamicAtlas.Editor
                 return false;
             }
 
-            // CO-02/CO-03 原子提交：先写入版本子目录，核验通过后原子切换指针；
-            // 任何失败都不触碰旧版本，也不按扩展名删除目标目录中的非管线文件。
-            string versionId = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss") + "_" + Guid.NewGuid().ToString("N").Substring(0, 8);
-            string versionDir = Path.Combine(outputDir, VersionsDirName, versionId);
+            // 一次性暂存目录（同卷，结束后清理，不保留历史副本）
+            string stagingDir = Path.Combine(Application.streamingAssetsPath,
+                ".DAStaging_" + Guid.NewGuid().ToString("N").Substring(0, 8));
 
             try
             {
-                Directory.CreateDirectory(versionDir);
+                Directory.CreateDirectory(stagingDir);
 
                 DirectoryInfo rootDir = new DirectoryInfo(sourceDir);
                 DirectoryInfo[] subDirs = rootDir.GetDirectories();
 
                 List<string> atlasNames = new List<string>();
+                List<string> errors = new List<string>();
 
                 foreach (DirectoryInfo subDir in subDirs)
                 {
                     if (!HasTextures(subDir)) continue;
 
-                    int entries = ProcessSubFolder(subDir, versionDir, cfg.compressionMaxTextureSize);
+                    int entries = ProcessSubFolder(subDir, stagingDir, cfg.compressionMaxTextureSize, errors);
                     if (entries > 0)
-                    {
                         atlasNames.Add(subDir.Name);
-                    }
-                    else
-                    {
-                        Debug.LogWarning($"[AtlasDataCompression] 图集 {subDir.Name} 没有可导出的纹理，已跳过。");
-                    }
                 }
 
-                if (atlasNames.Count == 0)
-                    return FailAndCleanupVersion("源目录中没有可导出的图集纹理，已中止（旧产物保持不变）。", versionDir);
+                // R17-09：任一输入未通过完整性与格式校验 → 覆盖前整批拒绝，正式产物不动
+                if (errors.Count > 0)
+                    return Fail("输入校验失败，已中止本次生成（正式产物保持不变）：\n - " + string.Join("\n - ", errors));
 
-                // 清单写入版本目录内（与产物同目录，不覆盖 StreamingAssets 根 manifest）
-                string versionManifestPath = Path.Combine(versionDir,
+                if (atlasNames.Count == 0)
+                    return Fail("源目录中没有可导出的图集纹理，已中止（正式产物保持不变）。");
+
+                // 清单写入暂存目录内（与产物同目录；各数据集持有自己的索引，不再覆写根总表）
+                string stagedManifestPath = Path.Combine(stagingDir,
                     DynamicAtlasEditorConfig.Default.manifestFileName);
 
-                // CO-06：写入清单头（#v2,schemaVersion,textureFormat,padding,useLZ4），
-                // 供运行时 AtlasDataLoader 校验清单与配置一致性。
+                // 清单头（#v2,schemaVersion,textureFormat,padding,useLZ4），供运行时校验一致性
                 TextureFormat targetFormat = cfg.GetPlatformTextureFormat();
                 string headerLine = $"#v2,2,{(int)targetFormat},{cfg.padding},{(cfg.useLZ4Compression ? 1 : 0)}";
 
                 var manifestLines = new List<string> { headerLine };
                 manifestLines.AddRange(atlasNames);
-                File.WriteAllLines(versionManifestPath, manifestLines.ToArray(), UTF8NoBOM);
+                File.WriteAllLines(stagedManifestPath, manifestLines.ToArray(), UTF8NoBOM);
 
-                // 逐条核验：offset/length 合法、文件非空。任一失败即中止，不触碰旧版本。
+                // 逐条核验：offset/length 合法、文件非空。任一失败即中止，不触碰正式产物。
                 foreach (string atlasName in atlasNames)
                 {
                     string error;
-                    if (!ValidateStagedAtlas(versionDir, atlasName, cfg.useLZ4Compression, out error))
-                        return FailAndCleanupVersion(error, versionDir);
+                    if (!ValidateStagedAtlas(stagingDir, atlasName, cfg.useLZ4Compression, out error))
+                        return Fail(error);
                 }
 
-                // 核验通过：原子切换版本指针，回收超出保留数的旧版本。
-                CommitVersion(outputDir, versionDir, versionId);
+                // ── 覆盖阶段：先标未完成，全部成功后才删除标记 ──
+                Directory.CreateDirectory(outputDir);
+                string markerPath = Path.Combine(outputDir, IncompleteMarkerFileName);
+                File.WriteAllText(markerPath,
+                    $"incomplete since {DateTime.UtcNow:yyyy-MM-ddTHH:mm:ss}Z；本次输出未完整提交，请重新完整生成。", UTF8NoBOM);
 
-                // 兼容：同步根 manifest 供旧路径消费（内容从版本目录复制）
-                CommitStagedFile(versionManifestPath, finalManifestPath);
+                // 读取本数据集旧索引（覆盖前），用于只清理本工具上一轮生成的条目
+                string datasetManifestPath = Path.Combine(outputDir,
+                    DynamicAtlasEditorConfig.Default.manifestFileName);
+                var previousAtlases = ReadManifestAtlasNames(datasetManifestPath);
 
-                Debug.Log(LocalizationText.Instance.GetFormat(LogKeys.AtlasManifestGenerated, finalManifestPath));
+                try
+                {
+                    // 1. 逐文件原子覆盖数据产物（内容一致跳过，保留 .meta 与时间戳）
+                    foreach (string stagedFile in Directory.GetFiles(stagingDir))
+                    {
+                        string fileName = Path.GetFileName(stagedFile);
+                        if (fileName == DynamicAtlasEditorConfig.Default.manifestFileName) continue; // 索引最后提交
+                        CommitStagedFile(stagedFile, Path.Combine(outputDir, fileName));
+                    }
+
+                    // 2. 清理本工具上一轮生成、本轮不再需要的条目（仅按旧索引列出的自有文件）
+                    PruneStaleOutputs(outputDir, previousAtlases, atlasNames);
+
+                    // 3. 最后提交本数据集索引
+                    CommitStagedFile(stagedManifestPath, datasetManifestPath);
+                }
+                catch (Exception e)
+                {
+                    // 覆盖未完成：保留未完成标记，要求重新完整生成；不宣称旧产物完整不变
+                    return Fail($"覆盖阶段 IO 失败，本次输出未完成（已保留未完成标记，请重新完整生成）: {e.Message}");
+                }
+
+                File.Delete(markerPath);
+
+                Debug.Log(LocalizationText.Instance.GetFormat(LogKeys.AtlasManifestGenerated, datasetManifestPath));
 
                 AssetDatabase.Refresh();
                 Debug.Log(LocalizationText.Instance.Get(LogKeys.CompressionCompleted));
@@ -151,7 +193,11 @@ namespace CK.DynamicAtlas.Editor
             }
             catch (Exception e)
             {
-                return FailAndCleanupVersion($"压缩流程异常，已中止（旧产物保持不变）: {e.Message}", versionDir);
+                return Fail($"压缩流程异常，已中止: {e.Message}");
+            }
+            finally
+            {
+                TryDeleteDirectory(stagingDir);
             }
         }
 
@@ -162,54 +208,38 @@ namespace CK.DynamicAtlas.Editor
             return false;
         }
 
-        /// <summary>失败时清理未提交的新版本目录，不触碰旧版本与非管线文件。</summary>
-        private static bool FailAndCleanupVersion(string message, string versionDir)
+        /// <summary>读取本数据集索引中的图集名（跳过清单头与注释）；文件缺失时返回空列表。</summary>
+        private static List<string> ReadManifestAtlasNames(string manifestPath)
         {
-            TryDeleteDirectory(versionDir);
-            return Fail(message);
+            var names = new List<string>();
+            if (!File.Exists(manifestPath)) return names;
+            foreach (string line in File.ReadAllLines(manifestPath))
+            {
+                if (string.IsNullOrWhiteSpace(line) || line.StartsWith("#")) continue;
+                names.Add(line.Trim());
+            }
+            return names;
         }
 
         /// <summary>
-        /// CO-02/CO-03：原子提交——写入版本指针文件，回收超出保留数的旧版本目录。
-        /// 指针文件写入是最后一步：之前的所有产物已在版本目录内核验通过。
-        /// 任何失败都不会出现新旧混合——旧版本目录仍完整，新版本目录整体删除。
+        /// 只删除本工具上一轮生成（旧索引列出）而本轮不再需要的条目文件及其 .meta；
+        /// 不按扩展名扫描，不触碰用户文件与其他数据集产物。
         /// </summary>
-        private static void CommitVersion(string outputDir, string versionDir, string versionId)
+        private static void PruneStaleOutputs(string outputDir, List<string> previousAtlases, List<string> currentAtlases)
         {
-            string pointerPath = Path.Combine(outputDir, CurrentPointerFileName);
-
-            // 1. 写指针文件（原子：先写临时文件再替换）
-            string tempPointer = pointerPath + ".tmp";
-            File.WriteAllText(tempPointer, versionId, UTF8NoBOM);
-            if (File.Exists(pointerPath))
-                File.Replace(tempPointer, pointerPath, null);
-            else
-                File.Move(tempPointer, pointerPath);
-
-            // 2. 回收旧版本（只保留最近 N 个，含当前）
-            string versionsRoot = Path.Combine(outputDir, VersionsDirName);
-            if (!Directory.Exists(versionsRoot)) return;
-
-            var versionDirs = Directory.GetDirectories(versionsRoot)
-                .OrderByDescending(d => Directory.GetCreationTimeUtc(d))
-                .ToList();
-
-            for (int i = MaxRetainedVersions; i < versionDirs.Count; i++)
+            var current = new HashSet<string>(currentAtlases, StringComparer.OrdinalIgnoreCase);
+            foreach (string atlasName in previousAtlases)
             {
-                TryDeleteDirectory(versionDirs[i]);
-                Debug.Log($"[AtlasDataCompression] 回收旧版本: {Path.GetFileName(versionDirs[i])}");
+                if (current.Contains(atlasName)) continue;
+                foreach (string ext in new[] { ".txt", ".sasdata" })
+                {
+                    string path = Path.Combine(outputDir, atlasName + ext);
+                    if (File.Exists(path)) File.Delete(path);
+                    string meta = path + ".meta";
+                    if (File.Exists(meta)) File.Delete(meta);
+                }
+                Debug.Log($"[AtlasDataCompression] 清理本工具过期条目: {atlasName}");
             }
-        }
-
-        /// <summary>获取当前版本目录（运行时 AtlasDataLoader 使用）。</summary>
-        public static string ResolveCurrentVersionDir(string outputDir)
-        {
-            string pointerPath = Path.Combine(outputDir, CurrentPointerFileName);
-            if (!File.Exists(pointerPath)) return outputDir; // 无版本目录：兼容旧布局
-
-            string versionId = File.ReadAllText(pointerPath).Trim();
-            string versionDir = Path.Combine(outputDir, VersionsDirName, versionId);
-            return Directory.Exists(versionDir) ? versionDir : outputDir;
         }
 
         /// <summary>
@@ -298,27 +328,6 @@ namespace CK.DynamicAtlas.Editor
             return (long)(destW / BlockSize) * (destH / BlockSize) * BlockBytes;
         }
 
-        /// <summary>
-        /// CO-02/CO-03 废弃：版本目录切换后不再逐文件替换+按扩展名清理。
-        /// 旧版本目录由 CommitVersion 整体回收，目标目录中的非管线文件不受影响。
-        /// 保留此方法仅为兼容，新代码不再调用。
-        /// </summary>
-        [System.Obsolete("版本目录切换后不再使用，由 CommitVersion 替代")]
-        private static void CommitStagedOutput(string stagedAtlasDir, string outputDir)
-        {
-            if (!Directory.Exists(outputDir)) Directory.CreateDirectory(outputDir);
-
-            var stagedFileNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (string stagedFile in Directory.GetFiles(stagedAtlasDir))
-            {
-                string fileName = Path.GetFileName(stagedFile);
-                stagedFileNames.Add(fileName);
-                CommitStagedFile(stagedFile, Path.Combine(outputDir, fileName));
-            }
-
-            // CO-03 修复：不再按扩展名删除非管线文件
-        }
-
         /// <summary>单文件原子提交：先写目标旁的 .tmp，再 Replace/Move 覆盖，避免半截文件。</summary>
         private static void CommitStagedFile(string stagedFile, string targetFile)
         {
@@ -371,15 +380,18 @@ namespace CK.DynamicAtlas.Editor
                 Debug.LogWarning($"[AtlasDataCompression] 清理暂存目录失败: {dir} ({e.Message})");
             }
         }
-
         private static bool HasTextures(DirectoryInfo dir)
         {
             string relativePath = GetRelativeAssetPath(dir.FullName);
             return AssetDatabase.FindAssets("t:Texture", new[] { relativePath }).Length > 0;
         }
 
-        /// <summary>处理一个图集子目录，返回实际写入的纹理条目数（0 表示全部跳过）。</summary>
-        private static int ProcessSubFolder(DirectoryInfo subDir, string outputDir, int maxTextureSize)
+        /// <summary>
+        /// 处理一个图集子目录，返回实际写入的纹理条目数（0 表示全部跳过）。
+        /// R17-09：任何输入未通过校验（格式不支持/与目标平台格式不匹配/超尺寸）
+        /// 不再静默剔除——统一追加到 errors，由 Execute 在覆盖前整批拒绝。
+        /// </summary>
+        private static int ProcessSubFolder(DirectoryInfo subDir, string outputDir, int maxTextureSize, List<string> errors)
         {
             var cfg = DynamicAtlasConfig.Default;
             string relativePath = GetRelativeAssetPath(subDir.FullName);
@@ -407,24 +419,22 @@ namespace CK.DynamicAtlas.Editor
 
                     if (!IsSupportedFormat(sourceTex.format))
                     {
-                        Debug.LogWarning(LocalizationText.Instance.GetFormat(LogKeys.UnsupportedFormat, sourceTex.name, sourceTex.format));
+                        errors.Add($"{subDir.Name}/{sourceTex.name}: 不支持的纹理格式 {sourceTex.format}（支持 DXT5/ETC2_RGBA8/BC7/ASTC_4x4）");
                         continue;
                     }
 
-                    // CO-06：源纹理真实格式必须与目标平台格式一致，否则打包后像素错误。
+                    // 源纹理真实格式必须与目标平台格式一致，否则打包后像素错误。
                     // 不实施转码——要求源纹理已导入为目标格式。
                     TextureFormat targetFormat = cfg.GetPlatformTextureFormat();
                     if (sourceTex.format != targetFormat)
                     {
-                        Debug.LogWarning($"[AtlasDataCompression] 跳过 {sourceTex.name}：" +
-                            $"源格式 {sourceTex.format} ≠ 目标格式 {targetFormat}。" +
-                            "请将纹理导入设置改为目标格式后重试。");
+                        errors.Add($"{subDir.Name}/{sourceTex.name}: 源格式 {sourceTex.format} ≠ 目标格式 {targetFormat}，请将纹理导入设置改为目标格式后重试");
                         continue;
                     }
 
                     if (sourceTex.width > maxTextureSize - Padding * 2 || sourceTex.height > maxTextureSize - Padding * 2)
                     {
-                        Debug.LogWarning(LocalizationText.Instance.GetFormat(LogKeys.SizeTooLarge, sourceTex.name, sourceTex.width, sourceTex.height));
+                        errors.Add($"{subDir.Name}/{sourceTex.name}: 尺寸 {sourceTex.width}x{sourceTex.height} 超过限制（最大 {maxTextureSize - Padding * 2}，含 padding {Padding * 2}）");
                         continue;
                     }
 

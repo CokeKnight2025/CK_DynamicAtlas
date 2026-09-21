@@ -25,11 +25,14 @@ namespace CK.DynamicAtlas.Editor
 
         public const string DemoSampleDir = "DynamicAtlasDemo";       // Samples~ source dir
         public const string BenchmarkSampleDir = "PackerBenchmark";
+        public const string QuickStartSampleDir = "QuickStart";
         public const string DemoSceneFile = "SampleScene.unity";
         public const string BenchmarkSceneFile = "Benchmark.unity";
 
         private const string DemoDisplayName = "Dynamic Atlas Demo";
         private const string BenchmarkDisplayName = "Packer Benchmark";
+        private const string QuickStartDisplayName = "Quick Start";
+        private const string QuickStartMarkerFile = "QuickStartDemo.cs"; // QuickStart 无场景文件，以入口脚本为导入 marker
 
         // ------------------------------------------------------------------
         // PackageInfo (cached per domain reload)
@@ -66,22 +69,41 @@ namespace CK.DynamicAtlas.Editor
         {
             public readonly string SampleDir;      // directory under Samples~
             public readonly string DisplayName;    // Unity import display name
-            public readonly string SceneFile;      // scene asset file name
+            public readonly string SceneFile;      // scene asset file name（可为 null：无场景 Sample）
+            public readonly string MarkerFile;     // 无场景 Sample 的导入判定文件（可为 null）
 
-            public SampleDescriptor(string sampleDir, string displayName, string sceneFile)
+            public SampleDescriptor(string sampleDir, string displayName, string sceneFile, string markerFile = null)
             {
                 SampleDir = sampleDir;
                 DisplayName = displayName;
                 SceneFile = sceneFile;
+                MarkerFile = markerFile;
             }
         }
 
-        /// <summary>Map a loose sample token ("demo"/"benchmark"/null) to a descriptor.</summary>
+        /// <summary>Map a loose sample token ("demo"/"benchmark"/"quickstart"/null) to a descriptor.</summary>
         public static SampleDescriptor MapSample(string sample)
         {
-            if (!string.IsNullOrWhiteSpace(sample) && sample.Trim().ToLowerInvariant().Contains("bench"))
-                return new SampleDescriptor(BenchmarkSampleDir, BenchmarkDisplayName, BenchmarkSceneFile);
+            if (!string.IsNullOrWhiteSpace(sample))
+            {
+                string token = sample.Trim().ToLowerInvariant();
+                if (token.Contains("bench"))
+                    return new SampleDescriptor(BenchmarkSampleDir, BenchmarkDisplayName, BenchmarkSceneFile);
+                // R17-08：QuickStart 显式路由（无场景文件，以入口脚本为 marker）
+                if (token.Contains("quick") || token.Contains("start"))
+                    return new SampleDescriptor(QuickStartSampleDir, QuickStartDisplayName, null, QuickStartMarkerFile);
+            }
             return new SampleDescriptor(DemoSampleDir, DemoDisplayName, DemoSceneFile);
+        }
+
+        /// <summary>
+        /// R17-08 根因修复：官方 Package Manager 导入路径段使用 DisplayName 而非 SampleDir。
+        /// 官方导入根目录为 Assets/Samples/&lt;包 displayName&gt;/&lt;version&gt;/&lt;Sample displayName&gt;/，
+        /// 例如 Assets/Samples/CK Dynamic Atlas/0.2.0/Dynamic Atlas Demo/。
+        /// </summary>
+        private static string OfficialImportSegment(SampleDescriptor sample)
+        {
+            return Info != null ? $"/{Info.displayName}/{Version}/{sample.DisplayName}/" : null;
         }
 
         /// <summary>Absolute path of the sample source directory inside the resolved package; null when not found.</summary>
@@ -103,13 +125,11 @@ namespace CK.DynamicAtlas.Editor
         /// </summary>
         public static string FindImportedScenePath(SampleDescriptor sample)
         {
+            if (string.IsNullOrEmpty(sample.SceneFile)) return null; // 无场景 Sample（如 QuickStart）
+
             string sceneName = Path.GetFileNameWithoutExtension(sample.SceneFile);
             string dirSegment = "/" + sample.SampleDir + "/";
-
-            // 官方 Package Manager 导入路径段：/CK Dynamic Atlas/<version>/DynamicAtlasDemo/
-            string officialSegment = Info != null
-                ? $"/{Info.displayName}/{Version}/{sample.SampleDir}/"
-                : null;
+            string officialSegment = OfficialImportSegment(sample);
 
             return AssetDatabase.FindAssets(sceneName + " t:Scene")
                 .Select(AssetDatabase.GUIDToAssetPath)
@@ -121,7 +141,7 @@ namespace CK.DynamicAtlas.Editor
                     // 匹配自定义导入路径段
                     if (norm.IndexOf(dirSegment, StringComparison.OrdinalIgnoreCase) >= 0)
                         return true;
-                    // 匹配官方 Package Manager 导入路径段
+                    // 匹配官方 Package Manager 导入路径段（DisplayName 段）
                     if (officialSegment != null &&
                         norm.IndexOf(officialSegment, StringComparison.OrdinalIgnoreCase) >= 0)
                         return true;
@@ -129,8 +149,38 @@ namespace CK.DynamicAtlas.Editor
                 });
         }
 
-        /// <summary>True when the sample appears to be imported (scene locatable).</summary>
-        public static bool IsSampleImported(SampleDescriptor sample) => FindImportedScenePath(sample) != null;
+        /// <summary>定位无场景 Sample 的导入 marker 文件（如 QuickStartDemo.cs）；未导入返回 null。</summary>
+        public static string FindImportedMarkerPath(SampleDescriptor sample)
+        {
+            if (string.IsNullOrEmpty(sample.MarkerFile)) return null;
+
+            string markerName = Path.GetFileNameWithoutExtension(sample.MarkerFile);
+            string dirSegment = "/" + sample.SampleDir + "/";
+            string officialSegment = OfficialImportSegment(sample);
+
+            return AssetDatabase.FindAssets(markerName + " t:MonoScript")
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .FirstOrDefault(p =>
+                {
+                    string norm = p.Replace("\\", "/");
+                    if (!norm.EndsWith("/" + sample.MarkerFile, StringComparison.OrdinalIgnoreCase))
+                        return false;
+                    if (norm.IndexOf(dirSegment, StringComparison.OrdinalIgnoreCase) >= 0)
+                        return true;
+                    if (officialSegment != null &&
+                        norm.IndexOf(officialSegment, StringComparison.OrdinalIgnoreCase) >= 0)
+                        return true;
+                    return false;
+                });
+        }
+
+        /// <summary>True when the sample appears to be imported（场景或 marker 任一命中）。</summary>
+        public static bool IsSampleImported(SampleDescriptor sample)
+        {
+            if (!string.IsNullOrEmpty(sample.SceneFile))
+                return FindImportedScenePath(sample) != null;
+            return FindImportedMarkerPath(sample) != null;
+        }
 
         // ------------------------------------------------------------------
         // Sample import (does NOT delete pre-existing user content)
@@ -156,9 +206,14 @@ namespace CK.DynamicAtlas.Editor
         /// </summary>
         public static SampleImportResult ImportSample(SampleDescriptor sample)
         {
-            string existingScene = FindImportedScenePath(sample);
-            if (existingScene != null)
-                return new SampleImportResult { Success = true, AlreadyImported = true, ScenePath = existingScene };
+            // R17-08：幂等判定优先信 PM 元数据与 marker，已导入则不重复复制
+            if (IsSampleImported(sample))
+            {
+                string existingPath = !string.IsNullOrEmpty(sample.SceneFile)
+                    ? FindImportedScenePath(sample)
+                    : FindImportedMarkerPath(sample);
+                return new SampleImportResult { Success = true, AlreadyImported = true, ScenePath = existingPath };
+            }
 
             string srcRoot = GetSampleSourceDir(sample);
             if (srcRoot == null)
@@ -171,9 +226,10 @@ namespace CK.DynamicAtlas.Editor
 
             if (Directory.Exists(dstRoot))
             {
-                // 目录存在但场景找不到 = 不完整导入或与用户内容冲突。拒绝递归删除（A-02 修复）。
+                // 目录存在但定位不到导入内容 = 不完整导入或与用户内容冲突。拒绝递归删除（A-02 修复）。
+                string targetDesc = sample.SceneFile ?? sample.MarkerFile ?? sample.SampleDir;
                 return SampleImportResult.Fail(
-                    $"目标目录已存在但无法定位场景 {sample.SceneFile}：{dstRoot}。" +
+                    $"目标目录已存在但无法定位 {targetDesc}：{dstRoot}。" +
                     "可能是不完整导入或与用户内容冲突。请人工检查该目录后重试（服务不会递归删除已存在目录）。");
             }
 
@@ -187,11 +243,14 @@ namespace CK.DynamicAtlas.Editor
                 return SampleImportResult.Fail($"导入 Sample 失败: {ex.Message}");
             }
 
-            string scenePath = FindImportedScenePath(sample);
-            if (scenePath == null)
-                return SampleImportResult.Fail($"文件已复制到 {dstRoot}，但导入后仍无法定位场景 {sample.SceneFile}。");
+            string locatedPath = !string.IsNullOrEmpty(sample.SceneFile)
+                ? FindImportedScenePath(sample)
+                : FindImportedMarkerPath(sample);
+            if (locatedPath == null)
+                return SampleImportResult.Fail(
+                    $"文件已复制到 {dstRoot}，但导入后仍无法定位 {sample.SceneFile ?? sample.MarkerFile}。");
 
-            return new SampleImportResult { Success = true, Imported = true, ScenePath = scenePath };
+            return new SampleImportResult { Success = true, Imported = true, ScenePath = locatedPath };
         }
 
         private static void CopyDirectory(string src, string dst)
@@ -239,8 +298,9 @@ namespace CK.DynamicAtlas.Editor
                 return GenerateDataResult.Fail($"生成图集数据异常: {ex.Message}", atlasDir);
             }
 
-            // A-04 修复：以本次生成的总表为准逐条核验，而不是只数目录里的旧文件。
-            string manifestPath = Path.Combine(Application.streamingAssetsPath, DynamicAtlasEditorConfig.Default.manifestFileName);
+            // A-04 修复：以本次生成的数据集索引为准逐条核验，而不是只数目录里的旧文件。
+            // 固定目录布局：索引位于数据集目录内，不再是 StreamingAssets 根总表。
+            string manifestPath = Path.Combine(atlasDir, DynamicAtlasEditorConfig.Default.manifestFileName);
             if (!File.Exists(manifestPath))
                 return GenerateDataResult.Fail(
                     $"压缩执行后未找到总表 {manifestPath}（源图缺失或压缩被跳过）。", atlasDir);
@@ -295,6 +355,11 @@ namespace CK.DynamicAtlas.Editor
         /// </summary>
         public static OpenSceneResult OpenSampleScene(SampleDescriptor sample, bool confirm)
         {
+            // QuickStart 等无场景 Sample：明确报不支持，不默认为 Full Demo
+            if (string.IsNullOrEmpty(sample.SceneFile))
+                return new OpenSceneResult { Success = false, Error =
+                    $"Sample「{sample.DisplayName}」没有场景文件：把 QuickStartDemo 组件挂到场景任意 GameObject 后 Play 即可运行。" };
+
             string scenePath = FindImportedScenePath(sample);
             if (scenePath == null)
                 return new OpenSceneResult { Success = false, Error = $"Sample 场景未找到（{sample.SceneFile}）。请先导入对应 Sample。" };
@@ -342,8 +407,8 @@ namespace CK.DynamicAtlas.Editor
                 .ToDictionary(n => n, n => loaded.Contains(n));
 
             var runtimeCfg = CK.DynamicAtlas.Runtime.DynamicAtlasConfig.Default;
-            string manifest = Path.Combine(Application.streamingAssetsPath, DynamicAtlasEditorConfig.Default.manifestFileName);
             string atlasDir = Path.Combine(Application.streamingAssetsPath, runtimeCfg.atlasBaseDirectory);
+            string manifest = Path.Combine(atlasDir, DynamicAtlasEditorConfig.Default.manifestFileName);
             bool manifestOk = File.Exists(manifest);
             int sasCount = Directory.Exists(atlasDir)
                 ? Directory.GetFiles(atlasDir, "*" + CK.SAS.StreamingAssetStream.Extension, SearchOption.AllDirectories).Length
@@ -365,7 +430,8 @@ namespace CK.DynamicAtlas.Editor
                 SasDataFileCount = sasCount,
                 DataReady = dataReady,
                 DemoImported = IsSampleImported(MapSample("demo")),
-                BenchmarkImported = IsSampleImported(MapSample("benchmark"))
+                BenchmarkImported = IsSampleImported(MapSample("benchmark")),
+                QuickStartImported = IsSampleImported(MapSample("quickstart"))
             };
         }
 
@@ -383,6 +449,7 @@ namespace CK.DynamicAtlas.Editor
             public bool DataReady;
             public bool DemoImported;
             public bool BenchmarkImported;
+            public bool QuickStartImported;
         }
     }
 }

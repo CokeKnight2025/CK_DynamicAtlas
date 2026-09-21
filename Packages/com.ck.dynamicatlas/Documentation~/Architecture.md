@@ -90,7 +90,7 @@ graph TD
 源图 (Editor)
    │  AtlasDataCompression（块压缩 + padding + 可选 LZ4）
    ▼
-StreamingAssets/Atlas/<name>.sasdata  +  <name>.txt（偏移清单）+ AtlasManifest.txt（总表）
+StreamingAssets/Atlas/<name>.sasdata  +  <name>.txt（偏移清单）+ AtlasManifest.txt（本数据集索引）
    │  运行时：StreamingAssetStream（Android JNI / 其他 FileStream）
    ▼
 AtlasDataLoader 解析清单 → 路由 Resident/Async → 解块 → 写入 runtimeAtlas

@@ -71,9 +71,9 @@ POST /skill/test_get_result   {"jobId":"<返回的 jobId>"}
 | R-04 清单不匹配 | CO-04：`GetSpriteInfo` 返回 `false` 且不缓存 | ✅ PASS（两次 false、半份 manifest 不缓存） |
 | R-05 取消装箱泄漏 | CO-07：取消后 `GetActualUsagePercentage()` 归零 | ✅ PASS（取消=0；阳性对照 Free 后=0） |
 | LZ4 垃圾数据 | CO-05：解码失败不产出有效纹理 | ✅ PASS（InvalidDataException，containerSize=0） |
-| 构建提交锁冲突 | CO-02/CO-03：锁住 `.current` 失败时旧产物完整 | ✅ PASS（不伪成功、旧目录完整、用户文件保留） |
+| 构建提交锁冲突 | R17-01：覆盖阶段 IO 失败明确报错并保留 `.incomplete` 标记，构建中止，用户文件保留 | ✅ 机制已改为固定覆盖（锁文件人工复验） |
 
-> 复现这些竞态/故障注入，请使用下方「可复用 Test Harness」中的 `DelayedStreamingSource`（时序）与 `FakeStreamingSource`（内容），无需依赖任何已删除的临时场景。
+> 复现这些竞态/故障注入，请使用「测试替身」中的 `GatedStreamingSource`（门闩，确定性控制 IO 在飞窗口）、`DelayedStreamingSource`（时序）与 `FakeStreamingSource`（内容），无需依赖任何已删除的临时场景。
 
 ## 确定性 fixtures
 

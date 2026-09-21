@@ -86,15 +86,8 @@ namespace CK.DynamicAtlas.Runtime
         [Tooltip("单个 Sprite 分配的最小容器边长（像素，2 的幂）")]
         public int minContainerSize = 64;
 
-        // ==========================================
-        // RectPacker
-        // ==========================================
-        [Header("RectPacker")]
-        [Tooltip("打包器网格尺寸（必须是 64 的倍数）")]
-        public int packerGridSize = 1024;
-
-        [Tooltip("分级 Bucket 阈值数组，用于加速分配查找")]
-        public int[] packerBuckets = { 8, 16, 24, 32, 48, 64, 96, 128, 256, 512, 1024 };
+        // D01：packerGridSize / packerBuckets 已移除——运行时装箱固定使用 GuillotierePacker，
+        // 这两个参数无任何消费者，对外暴露无效复杂度。旧配置资产中的同名序列化字段会被 Unity 自动忽略。
 
         // ==========================================
         // Streaming / Path

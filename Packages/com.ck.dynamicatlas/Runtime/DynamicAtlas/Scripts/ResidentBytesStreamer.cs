@@ -60,6 +60,11 @@ namespace CK.DynamicAtlas.Runtime
 
         private bool _isRunning = true;
 
+        // R17-05：在飞「检查门闩→写队列/缓存」交接临界计数。
+        // Volatile 只保证标志可见，不保证检查+交接原子；OnDestroy 先关门闩，
+        // 再有界等待该计数归零，之后才 drain/清缓存——销毁后不再有任何写入。
+        private int _inflightHandoff;
+
         private long _releaseTicks;
         private int _minContainerSize = 64;
         private bool _useLZ4Compression = true;
@@ -133,12 +138,40 @@ namespace CK.DynamicAtlas.Runtime
 
         private void OnDestroy()
         {
-            // CO-01 修复：设置门闩 + 清队列。ThreadPool 任务无法取消，
-            // 但每个任务在 Enqueue 前检查门闩，已停止则直接 Dispose 不入队；
-            // 已入队的由 drainOnly 兜底回收。
+            // R17-05：先关门闩阻止新的交接，再有界等待在飞临界退出。
+            // 交接段只有一次字典写/入队（微秒级），1s 上限足够；超时仅报错不阻塞退出。
+            // 配置快照销毁责任：快照由 AtlasManager 持有，须在最后一个后台使用者
+            // （本组件与 AsyncPaddedStreamer）退出后销毁。
             Volatile.Write(ref _isRunning, false);
+            var waitWatch = System.Diagnostics.Stopwatch.StartNew();
+            while (Volatile.Read(ref _inflightHandoff) > 0 && waitWatch.ElapsedMilliseconds < 1000)
+                Thread.SpinWait(100);
+            if (Volatile.Read(ref _inflightHandoff) > 0)
+                Debug.LogError("[ResidentBytesStreamer] OnDestroy 等待在飞交接超时，可能有迟到结果未按协议终结。");
             DrainResultQueue(drainOnly: true);
             _memoryCache.Clear();
+        }
+
+        /// <summary>
+        /// R17-05：进入交接临界。返回 true 表示持有门闩内许可，调用方必须配对 ExitHandoff；
+        /// 返回 false 表示组件已停止/正在销毁——调用方不得再写队列或缓存，须自行终结资源与批次。
+        /// </summary>
+        private bool TryEnterHandoff()
+        {
+            if (!Volatile.Read(ref _isRunning)) return false;
+            Interlocked.Increment(ref _inflightHandoff);
+            if (Volatile.Read(ref _isRunning)) return true;
+            // 关门闩与自增之间存在交错：退出计数并拒绝
+            Interlocked.Decrement(ref _inflightHandoff);
+            return false;
+        }
+
+        private void ExitHandoff() => Interlocked.Decrement(ref _inflightHandoff);
+
+        /// <summary>销毁后批次收尾：只减计数，不触发业务回调（已无消费者）。</summary>
+        private static void FinalizeBatchSilently(BatchContext batch)
+        {
+            Interlocked.Decrement(ref batch.PendingCount);
         }
 
         public void ProcessBatch(
@@ -225,7 +258,12 @@ namespace CK.DynamicAtlas.Runtime
                                 Data = fileData,
                                 LastAccessTick = Clock.GetTimestamp()
                             };
-                            _memoryCache.TryAdd(req.FilePath, blob);
+                            // R17-05：缓存写入纳入交接临界——销毁后不再重新填充缓存
+                            if (TryEnterHandoff())
+                            {
+                                try { _memoryCache.TryAdd(req.FilePath, blob); }
+                                finally { ExitHandoff(); }
+                            }
                             tcs.SetResult(fileData);
                         }
                         catch (Exception e)
@@ -247,10 +285,10 @@ namespace CK.DynamicAtlas.Runtime
                 // 刷新访问时间 (线程安全的原子赋值)
                 Interlocked.Exchange(ref blob.LastAccessTick, Clock.GetTimestamp());
 
-                // CO-01：已停止则不分配，直接入队错误结果保持批次计数
+                // 快速路径：已停止则不分配，自行静默终结批次（不写队列）
                 if (!Volatile.Read(ref _isRunning))
                 {
-                    _resultQueue.Enqueue(new ResultItem { Id = req.Id, Batch = batchCtx, IsError = true });
+                    FinalizeBatchSilently(batchCtx);
                     return;
                 }
 
@@ -270,24 +308,34 @@ namespace CK.DynamicAtlas.Runtime
                 // 第三阶段：解压与 Padding 组装
                 ProcessDecompression(blob.Data, paddedData, req, containerSize, useLZ4, totalBytes);
 
-                // CO-01：已停止时直接释放，不 Enqueue（但保持批次计数）
-                if (!Volatile.Read(ref _isRunning))
+                // R17-05：检查门闩 + 入队必须原子（交接临界）。
+                // 销毁后任务自行 Dispose 并静默终结批次，不再写无消费者队列。
+                if (!TryEnterHandoff())
                 {
-                    paddedData.Dispose();
-                    dataOwned = false;
-                    _resultQueue.Enqueue(new ResultItem { Id = req.Id, Batch = batchCtx, IsError = true });
+                    if (dataOwned && paddedData.IsCreated)
+                    {
+                        paddedData.Dispose();
+                        dataOwned = false;
+                    }
+                    FinalizeBatchSilently(batchCtx);
                     return;
                 }
-
-                _resultQueue.Enqueue(new ResultItem
+                try
                 {
-                    Id = req.Id,
-                    ContainerSize = containerSize,
-                    Data = paddedData,
-                    Batch = batchCtx,
-                    IsError = false
-                });
-                dataOwned = false; // 所有权已转移给结果队列消费者
+                    _resultQueue.Enqueue(new ResultItem
+                    {
+                        Id = req.Id,
+                        ContainerSize = containerSize,
+                        Data = paddedData,
+                        Batch = batchCtx,
+                        IsError = false
+                    });
+                    dataOwned = false; // 所有权已转移给结果队列消费者
+                }
+                finally
+                {
+                    ExitHandoff();
+                }
             }
             catch (Exception ex)
             {
@@ -298,7 +346,20 @@ namespace CK.DynamicAtlas.Runtime
                     paddedData.Dispose();
                     dataOwned = false;
                 }
-                _resultQueue.Enqueue(new ResultItem { Id = req.Id, Batch = batchCtx, IsError = true });
+                // R17-05：错误结果同样走交接临界；销毁后静默终结批次
+                if (!TryEnterHandoff())
+                {
+                    FinalizeBatchSilently(batchCtx);
+                    return;
+                }
+                try
+                {
+                    _resultQueue.Enqueue(new ResultItem { Id = req.Id, Batch = batchCtx, IsError = true });
+                }
+                finally
+                {
+                    ExitHandoff();
+                }
             }
         }
 
@@ -310,8 +371,15 @@ namespace CK.DynamicAtlas.Runtime
           bool useLZ4,
           int totalBytes)
         {
-            // 核心优化：使用 ArrayPool 替代 new byte[]，彻底消灭解压时的 GC Alloc 尖峰
-            byte[] rentedBuffer = null;
+            // R17-04：所有 unsafe 入口统一前置校验——非负偏移、正长度、源界限。
+            // 非法 manifest（负偏移/负长度）不得进入 unsafe 层。
+            if (req.Offset < 0 || req.CompressedSize <= 0 ||
+                (long)req.Offset + req.CompressedSize > sourceData.Length)
+                throw new InvalidDataException(
+                    $"[ResidentBytesStreamer] 非法读取范围：offset={req.Offset}, size={req.CompressedSize}, source={sourceData.Length} ({req.FilePath})");
+
+            // 核心优化：使用 ArrayPool 替代 new byte[]，彻底消灭解压时的 GC Alloc 尖峰
+            byte[] rentedBuffer = null;
 
             try
             {
@@ -382,6 +450,10 @@ namespace CK.DynamicAtlas.Runtime
                 {
                     if (req.Width == containerSize && req.Height == containerSize)
                     {
+                        // R17-04：raw 直拷前校验目标容量，防止非法长度写出 paddedData 边界
+                        if (req.CompressedSize > totalBytes)
+                            throw new InvalidDataException(
+                                $"[ResidentBytesStreamer] raw 长度 {req.CompressedSize} 超过目标容量 {totalBytes} ({req.FilePath})");
                         unsafe
                         {
                             byte* dstPtr = (byte*)NativeArrayUnsafeUtility.GetUnsafeBufferPointerWithoutChecks(paddedData);
@@ -398,6 +470,11 @@ namespace CK.DynamicAtlas.Runtime
                         int srcBlocksY = (req.Height + BLOCK_SIZE - 1) / BLOCK_SIZE;
                         int srcRowBytes = srcBlocksX * BYTES_PER_BLOCK;
                         int dstRowBytes = (containerSize / BLOCK_SIZE) * BYTES_PER_BLOCK;
+
+                        // R17-04：raw 逐行拷前校验源界限（声明尺寸所需字节不得超过条目长度）
+                        if ((long)srcBlocksX * srcBlocksY * BYTES_PER_BLOCK > req.CompressedSize)
+                            throw new InvalidDataException(
+                                $"[ResidentBytesStreamer] raw 声明尺寸所需 {srcBlocksX * srcBlocksY * BYTES_PER_BLOCK} 字节超过条目长度 {req.CompressedSize} ({req.FilePath})");
 
                         unsafe
                         {

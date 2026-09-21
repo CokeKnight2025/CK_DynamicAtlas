@@ -166,6 +166,13 @@ namespace CK.DynamicAtlas.Runtime
                             $"[AsyncPaddedStreamer] Out-of-range read for {req.FilePath}: offset {req.Offset} + length {req.CompressedSize} > source length {source.GetLength(req.FilePath)}");
                     }
 
+                    // R17-04：非负偏移、正长度统一前置校验——非法 manifest 不得进入读/解码
+                    if (req.Offset < 0 || req.CompressedSize <= 0)
+                    {
+                        throw new InvalidDataException(
+                            $"[AsyncPaddedStreamer] Illegal range for {req.FilePath}: offset={req.Offset}, size={req.CompressedSize}");
+                    }
+
                     sas.Seek(req.Offset, SeekOrigin.Begin);
 
                     if (readBuffer.Length < req.CompressedSize)
@@ -243,6 +250,10 @@ namespace CK.DynamicAtlas.Runtime
                     {
                         if (req.Width == containerSize && req.Height == containerSize)
                         {
+                            // R17-04：raw 直拷前校验目标容量，防止非法长度写出 paddedData 边界
+                            if (req.CompressedSize > totalBytes)
+                                throw new InvalidDataException(
+                                    $"[AsyncPaddedStreamer] raw size {req.CompressedSize} exceeds destination capacity {totalBytes} for {req.FilePath}");
                             int actualRead = sas.Read(readBuffer, 0, req.CompressedSize);
                             if (actualRead < req.CompressedSize)
                             {
@@ -264,6 +275,11 @@ namespace CK.DynamicAtlas.Runtime
                             int srcBlocksY = (req.Height + BLOCK_SIZE - 1) / BLOCK_SIZE;
                             int srcRowBytes = srcBlocksX * BYTES_PER_BLOCK;
                             int dstRowBytes = blocksAcross * BYTES_PER_BLOCK;
+
+                            // R17-04：raw 逐行拷前校验源界限（声明尺寸所需字节不得超过实际读到的条目长度）
+                            if ((long)srcBlocksX * srcBlocksY * BYTES_PER_BLOCK > actualRead2)
+                                throw new InvalidDataException(
+                                    $"[AsyncPaddedStreamer] raw declared size needs {srcBlocksX * srcBlocksY * BYTES_PER_BLOCK} bytes > entry length {actualRead2} for {req.FilePath}");
 
                             unsafe
                             {

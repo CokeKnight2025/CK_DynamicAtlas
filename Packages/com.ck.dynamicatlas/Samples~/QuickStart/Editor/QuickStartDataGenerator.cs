@@ -36,35 +36,27 @@ namespace CK.DynamicAtlas.Samples.QuickStart.EditorTools
                     "emote_sleep", "emote_sleeps", "emote_star", "emote_stars", "emote_swirl" },            // qs_large
         };
 
+        // R17-06：导入格式与 DynamicAtlasConfig 默认值同源（standalone=DXT5 / mobile=ASTC_4x4）。
+        // QuickStartDemo 用 CreateInstance 得到的默认配置即此格式，生成与运行天然一致；
+        // 若 DynamicAtlasConfig 默认值变更，此处必须同步。
+        public const TextureImporterFormat StandaloneFormat = TextureImporterFormat.DXT5;
+        public const TextureImporterFormat AndroidFormat = TextureImporterFormat.ASTC_4x4;
+
         [MenuItem("Tools/CK/DynamicAtlas/Samples/QuickStart/Generate Data", priority = 0)]
         public static void Generate()
         {
             int copied = CopyEmotesSubset();
 
-            var ecfg = CK.DynamicAtlas.Editor.DynamicAtlasEditorConfig.Default;
-            string prevOverride = ecfg.atlasSourceDirectoryOverride;
-            ecfg.atlasSourceDirectoryOverride = SourceRoot;
-
-            var rcfg = CK.DynamicAtlas.Runtime.DynamicAtlasConfig.Default;
-            string prevBase = rcfg.atlasBaseDirectory;
-            string prevOut = rcfg.compressionOutputDirectory;
-            rcfg.atlasBaseDirectory = OutputSubDir;
-            rcfg.compressionOutputDirectory = OutputSubDir;
-
-            bool ok = CK.DynamicAtlas.Editor.AtlasDataCompression.Execute();
+            // 固定目录覆盖 + 显式传参（R17-06/D02）：不再临时改写全局配置，
+            // 生成只影响 QuickStartAtlas 数据集目录，不触碰其他数据集与根索引。
+            bool ok = CK.DynamicAtlas.Editor.AtlasDataCompression.Execute(SourceRoot, OutputSubDir);
             string err = CK.DynamicAtlas.Editor.AtlasDataCompression.LastError;
-
-            rcfg.atlasBaseDirectory = prevBase;
-            rcfg.compressionOutputDirectory = prevOut;
-            ecfg.atlasSourceDirectoryOverride = prevOverride;
 
             AssetDatabase.Refresh();
             if (ok)
             {
-                string pointerPath = Path.Combine(Application.streamingAssetsPath, OutputSubDir, ".current");
-                string versionId = File.Exists(pointerPath) ? File.ReadAllText(pointerPath).Trim() : "(unknown)";
                 string note = copied == 0 ? "素材无变化，复用已有（0 复制）" : $"复制 {copied} 张素材";
-                Debug.Log($"[QuickStart] 数据生成完成：{note}；已将 3 个图集压缩提交到 StreamingAssets/{OutputSubDir}/（版本 {versionId}）。可 Play QuickStart 场景。");
+                Debug.Log($"[QuickStart] 数据生成完成：{note}；已将 3 个图集压缩到 StreamingAssets/{OutputSubDir}/。可 Play QuickStart 场景。");
             }
             else
                 Debug.LogError($"[QuickStart] 数据生成失败：{err}");
@@ -99,7 +91,7 @@ namespace CK.DynamicAtlas.Samples.QuickStart.EditorTools
 
             bool androidActive = EditorUserBuildSettings.activeBuildTarget == BuildTarget.Android;
             string platformName = androidActive ? "Android" : "Standalone";
-            var targetFormat = androidActive ? TextureImporterFormat.ASTC_4x4 : TextureImporterFormat.BC7;
+            var targetFormat = androidActive ? AndroidFormat : StandaloneFormat;
 
             int copied = 0;
             for (int g = 0; g < GroupSprites.Length; g++)
@@ -118,18 +110,24 @@ namespace CK.DynamicAtlas.Samples.QuickStart.EditorTools
                     string destPath = $"{dir}/{spriteName}.png";
                     byte[] srcBytes = File.ReadAllBytes(srcPath);
 
-                    if (File.Exists(destPath) && ContentEquals(File.ReadAllBytes(destPath), srcBytes))
+                    if (!(File.Exists(destPath) && ContentEquals(File.ReadAllBytes(destPath), srcBytes)))
                     {
-                        var existing = (TextureImporter)AssetImporter.GetAtPath(destPath);
-                        if (existing != null && existing.textureType == TextureImporterType.Default)
-                            continue; // 幂等跳过
+                        if (File.Exists(destPath)) AssetDatabase.DeleteAsset(destPath);
+                        File.WriteAllBytes(destPath, srcBytes);
+                        AssetDatabase.ImportAsset(destPath, ImportAssetOptions.ForceSynchronousImport);
+                        copied++;
                     }
 
-                    if (File.Exists(destPath)) AssetDatabase.DeleteAsset(destPath);
-                    File.WriteAllBytes(destPath, srcBytes);
-                    AssetDatabase.ImportAsset(destPath, ImportAssetOptions.ForceSynchronousImport);
-
+                    // R17-06：幂等判断必须包含导入设置——内容一致但平台 override/format 不符时仍需重导入
                     var importer = (TextureImporter)AssetImporter.GetAtPath(destPath);
+                    if (importer == null) continue;
+                    var platform = importer.GetPlatformTextureSettings(platformName);
+                    bool settingsOk = importer.textureType == TextureImporterType.Default
+                        && importer.isReadable && !importer.mipmapEnabled
+                        && platform.overridden && platform.format == targetFormat
+                        && platform.textureCompression == TextureImporterCompression.Compressed;
+                    if (settingsOk) continue; // 幂等跳过
+
                     // 用 Default（非 Sprite）：Sprite 会做 alpha 处理，污染压缩管线 GetRawTextureData 读到的像素。
                     importer.textureType = TextureImporterType.Default;
                     importer.isReadable = true;
@@ -142,7 +140,6 @@ namespace CK.DynamicAtlas.Samples.QuickStart.EditorTools
                         textureCompression = TextureImporterCompression.Compressed
                     });
                     importer.SaveAndReimport();
-                    copied++;
                 }
             }
             return copied;

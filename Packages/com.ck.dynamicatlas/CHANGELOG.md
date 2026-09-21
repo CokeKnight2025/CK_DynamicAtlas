@@ -6,6 +6,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed (Unreleased, R17 修复版)
+- **移除图集多版本管理，改为固定目录每次覆盖（R17-01/02/03/10）**：删除 `.versions/`、`.current`
+  指针、版本回收与根总表兼容写。每个数据集目录固定持有自己的 `AtlasManifest.txt` 与
+  `<atlas>.txt/.sasdata`；`AtlasDataLoader`/`AtlasBuildPreprocess`/Samples 统一从配置的数据集
+  目录读取。生成是离线操作，Play 或进入 Play 期间拒绝生成；覆盖前写 `.incomplete` 未完成标记，
+  全部产物与索引提交成功后才删除——加载入口与构建入口检测到标记即拒绝使用数据，提示重新完整
+  生成。覆盖阶段 IO 失败明确报错（`LastError`），不做跨文件事务回滚；按旧索引只清理本工具自有
+  过期条目，不触碰用户文件。`AtlasDataCompression.Execute()` 新增显式参数重载
+  `Execute(sourceDir, outputSubDir)`，调用方不再依赖临时改写全局配置。
+- **Quick Start 精简（R17-07）**：入门示例收敛为初始化 → 加载 → 显示 → 释放 3 项判定，
+  不再承诺“确定性触发重排”；重排能力由 Full Demo 与包内 PlayMode 测试验证。重复运行前自动
+  释放上一轮 Manager/Sprite/配置。
+
+### Fixed (Unreleased, R17 修复版)
+- **混合格式输入静默剔除（R17-09）**：压缩管线对格式不支持/与目标平台格式不匹配/超尺寸的输入
+  不再 Warning 后跳过，而是收集完整错误清单并在覆盖前整批拒绝，正式产物保持不变。
+- **非法 manifest 输入（R17-04）**：`AtlasDataLoader` 严格区分“无头旧格式”与“有头但损坏/不支持”——
+  `#v` 头不可解析、未知 schema（如 `#v99`）、负尺寸、负/缺失压缩长度、重名条目、偏移溢出均整份
+  拒绝且不缓存；旧无头格式保持兼容。`ResidentBytesStreamer`/`AsyncPaddedStreamer` 的 LZ4 与 raw
+  分支统一非负偏移、正长度、源界限与目标容量校验，非法输入不再进入 unsafe 层。
+- **ResidentBytesStreamer 销毁竞态（R17-05）**：引入在飞交接计数 + 门闩，`OnDestroy` 先关门闩、
+  有界等待在飞临界退出后再 drain/清缓存；销毁后的后台任务自行 Dispose 并静默终结批次，不再写
+  结果队列或重新填充缓存。R-03 PlayMode 测试改用 `GatedStreamingSource` 门闩确定性复现交错，
+  断言无业务回调、队列/缓存清空、无 NativeArray 残留。
+- **QuickStart 默认流程格式不一致（R17-06）**：`QuickStartDataGenerator` 导入格式与
+  `DynamicAtlasConfig` 默认值同源（Standalone=DXT5、Android=ASTC_4x4，共享常量），全新宿主按
+  README 步骤零手工修正即可生成；幂等跳过补查平台 override/format，切换平台后会正确重导入。
+- **官方 Sample 导入识别（R17-08）**：`DynamicAtlasEditorService` 官方 Package Manager 导入路径段
+  修正为使用 Sample 的 DisplayName（原为 SampleDir，导致已导入官方 Demo 识别为未导入）；
+  `MapSample` 新增 QuickStart 路由（无场景文件，以 `QuickStartDemo.cs` 为导入 marker），
+  幂等导入不重复复制。
+- **Full Demo 索引隔离（R17-10）**：`AtlasManagerTest` 改读自身数据集目录 `Atlas/AtlasManifest.txt`，
+  不再依赖会被其他数据集生成覆写的 StreamingAssets 根总表；QuickStart 与 Full Demo 产物/索引互不覆写。
+- **Android SASManaged 清理边界**：旧条目删除前的目录包含校验补尾部目录分隔符，`SASManagedBackup`
+  等同前缀目录不再被误匹配；Android 二进制映射固定为 `SASManaged/<数据集>/<atlas>.sasdata.mp4`。
+
+### Removed (Unreleased, R17 修复版)
+- `DynamicAtlasConfig.packerGridSize` / `packerBuckets`（D01）：无任何消费者，运行时装箱固定使用
+  GuillotierePacker；旧配置资产中的同名序列化字段会被 Unity 自动忽略。
+- `DelayedStreamingSource` 从生产 Runtime 程序集移入 `Tests/Runtime`（D05，命名空间
+  `CK.DynamicAtlas.Tests.Runtime`）；生产程序集不再携带测试假流。新增 `GatedStreamingSource`
+  门闩测试工具。
+
 ### Fixed (Unreleased)
 - **Manifest header (`#v2,...`) filtering**: `AtlasManagerTest.LoadAllAtlasData` and the
   editor verification in `DynamicAtlasEditorService.GenerateAtlasData` treated the manifest

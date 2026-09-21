@@ -69,59 +69,77 @@ namespace CK.DynamicAtlas.Runtime
             // R-02 修复：读 Init 快照，不再现读 Default
             var cfg = Cfg;
 
-            // CO-02：支持版本目录——若存在 .current 指针文件，则解析到对应版本子目录
-            string atlasBaseDir = ResolveVersionedAtlasDirectory(cfg.atlasBaseDirectory);
+            // 固定目录布局：数据集目录直接持有索引与数据文件，无版本指针
+            string atlasBaseDir = cfg.atlasBaseDirectory;
+
+            // 固定覆盖方案：未完成标记存在 → 本次输出不完整，拒绝当完整数据加载
+            if (StreamingAssetFile.Exists($"{atlasBaseDir}/{AtlasDataLayout.IncompleteMarkerFileName}"))
+            {
+                Debug.LogError($"[AtlasDataLoader] 图集数据集 {atlasBaseDir} 存在未完成标记（.incomplete）：上次生成未完整提交，请重新完整生成后再加载。");
+                return null;
+            }
+
             string txtRelativePath = $"{atlasBaseDir}/{atlasName}.txt";
 
             manifest = new AtlasManifest();
             string[] lines = StreamingAssetFile.ReadAllLines(txtRelativePath);
 
-            // CO-04 修复：清单头与配置不匹配时整体失败，不缓存半份 manifest。
-            // 旧清单无此行时按字段数自适应（保持向后兼容）；有头则校验与当前配置一致。
+            // 清单头校验：与配置不匹配或头部损坏/不受支持时整体失败，不缓存半份 manifest。
+            // 严格区分「无头旧格式」与「有头但损坏/不支持」：
+            // #v 开头 → 必须是完整可解析的 v2 头；其他 # 行 → 注释跳过。
             bool lz4ByHeader = cfg.useLZ4Compression;
-            bool headerValid = true;
             string headerError = null;
             foreach (var raw in lines)
             {
                 if (!raw.StartsWith("#")) break;
+                if (!raw.StartsWith("#v")) continue; // 非版本注释行：跳过
+
                 var parts = raw.Substring(1).Split(',');
-                if (parts.Length >= 5 && parts[0] == "v2")
+                if (parts.Length < 5 || parts[0] != "v2")
                 {
-                    // schemaVersion 校验：目前仅支持 v2
-                    if (!int.TryParse(parts[1], out int schemaVersion) || schemaVersion != 2)
-                    {
-                        headerValid = false;
-                        headerError = $"不支持的清单 schema 版本：{(parts.Length > 1 ? parts[1] : "missing")}（仅支持 v2）";
-                        break;
-                    }
-                    if (int.TryParse(parts[2], out int manifestFormat) &&
-                        manifestFormat != (int)cfg.GetPlatformTextureFormat())
-                    {
-                        headerValid = false;
-                        headerError = $"纹理格式不匹配：清单={(TextureFormat)manifestFormat}，配置={cfg.GetPlatformTextureFormat()}";
-                        break;
-                    }
-                    if (int.TryParse(parts[3], out int manifestPadding) && manifestPadding != cfg.padding)
-                    {
-                        headerValid = false;
-                        headerError = $"padding 不匹配：清单={manifestPadding}，配置={cfg.padding}";
-                        break;
-                    }
-                    if (int.TryParse(parts[4], out int manifestLz4))
-                    {
-                        bool manifestUseLz4 = manifestLz4 != 0;
-                        if (manifestUseLz4 != cfg.useLZ4Compression)
-                        {
-                            headerValid = false;
-                            headerError = $"LZ4 压缩标志不匹配：清单={manifestUseLz4}，配置={cfg.useLZ4Compression}";
-                            break;
-                        }
-                        lz4ByHeader = manifestUseLz4;
-                    }
+                    headerError = $"不支持或损坏的清单头：{raw}（仅支持 #v2 五字段头）";
+                    break;
                 }
+                if (!int.TryParse(parts[1], out int schemaVersion) || schemaVersion != 2)
+                {
+                    headerError = $"不支持的清单 schema 版本：{parts[1]}（仅支持 v2）";
+                    break;
+                }
+                if (!int.TryParse(parts[2], out int manifestFormat))
+                {
+                    headerError = $"清单头纹理格式字段不可解析：{parts[2]}";
+                    break;
+                }
+                if (manifestFormat != (int)cfg.GetPlatformTextureFormat())
+                {
+                    headerError = $"纹理格式不匹配：清单={(TextureFormat)manifestFormat}，配置={cfg.GetPlatformTextureFormat()}";
+                    break;
+                }
+                if (!int.TryParse(parts[3], out int manifestPadding))
+                {
+                    headerError = $"清单头 padding 字段不可解析：{parts[3]}";
+                    break;
+                }
+                if (manifestPadding != cfg.padding)
+                {
+                    headerError = $"padding 不匹配：清单={manifestPadding}，配置={cfg.padding}";
+                    break;
+                }
+                if (!int.TryParse(parts[4], out int manifestLz4))
+                {
+                    headerError = $"清单头 LZ4 标志字段不可解析：{parts[4]}";
+                    break;
+                }
+                bool manifestUseLz4 = manifestLz4 != 0;
+                if (manifestUseLz4 != cfg.useLZ4Compression)
+                {
+                    headerError = $"LZ4 压缩标志不匹配：清单={manifestUseLz4}，配置={cfg.useLZ4Compression}";
+                    break;
+                }
+                lz4ByHeader = manifestUseLz4;
             }
 
-            if (!headerValid)
+            if (headerError != null)
             {
                 Debug.LogError($"[AtlasDataLoader] 图集 {atlasName} 清单校验失败：{headerError}。请用当前配置重新生成图集数据。");
                 return null;
@@ -138,68 +156,78 @@ namespace CK.DynamicAtlas.Runtime
                 if (string.IsNullOrWhiteSpace(line)) continue;
                 if (line.StartsWith("#")) continue; // 跳过清单头
                 string[] parts = line.Split(',');
-                if (parts.Length < 3) continue;
+                if (parts.Length < 3)
+                {
+                    Debug.LogError($"[AtlasDataLoader] 图集 {atlasName} 条目字段不足（需 ≥3）：{line}，清单整体失败。");
+                    return null;
+                }
 
                 string sName = parts[0];
-                if (int.TryParse(parts[1], out int w) && int.TryParse(parts[2], out int h))
+                if (string.IsNullOrWhiteSpace(sName))
                 {
-                    int len = 0;
-                    if (lz4ByHeader && parts.Length >= 4 && int.TryParse(parts[3], out int compressedLen))
+                    Debug.LogError($"[AtlasDataLoader] 图集 {atlasName} 存在空名条目，清单整体失败。");
+                    return null;
+                }
+                if (manifest.Sprites.ContainsKey(sName))
+                {
+                    Debug.LogError($"[AtlasDataLoader] 图集 {atlasName} 条目重名：{sName}，清单整体失败。");
+                    return null;
+                }
+                if (!int.TryParse(parts[1], out int w) || !int.TryParse(parts[2], out int h) || w <= 0 || h <= 0)
+                {
+                    Debug.LogError($"[AtlasDataLoader] 图集 {atlasName} 条目 {sName} 尺寸非法（w={parts[1]}, h={parts[2]}，必须为正整数），清单整体失败。");
+                    return null;
+                }
+
+                int len;
+                if (lz4ByHeader)
+                {
+                    if (parts.Length < 4 || !int.TryParse(parts[3], out int compressedLen) || compressedLen <= 0)
                     {
-                        len = compressedLen;
-                    }
-                    else if (lz4ByHeader)
-                    {
-                        // CO-04：缺压缩长度字段 → 无法推进偏移 → 整份清单失败
-                        Debug.LogError($"[AtlasDataLoader] 图集 {atlasName} 条目 {sName} 缺少压缩长度字段，清单整体失败。");
+                        Debug.LogError($"[AtlasDataLoader] 图集 {atlasName} 条目 {sName} 压缩长度缺失或非正数，清单整体失败。");
                         return null;
                     }
-                    else
-                    {
-                        int bw = (w + BLOCK_SIZE - 1) / BLOCK_SIZE + 2 * paddingBlocks;
-                        int bh = (h + BLOCK_SIZE - 1) / BLOCK_SIZE + 2 * paddingBlocks;
-                        len = bw * bh * BYTES_PER_BLOCK;
-                    }
-
-                    manifest.Sprites[sName] = new SpriteInfo
-                    {
-                        Width = w,
-                        Height = h,
-                        Offset = currentOffset,
-                        Length = len
-                    };
-                    currentOffset += len;
-                    totalSize += len;
+                    len = compressedLen;
                 }
+                else
+                {
+                    int bw = (w + BLOCK_SIZE - 1) / BLOCK_SIZE + 2 * paddingBlocks;
+                    int bh = (h + BLOCK_SIZE - 1) / BLOCK_SIZE + 2 * paddingBlocks;
+                    len = bw * bh * BYTES_PER_BLOCK;
+                    if (len <= 0)
+                    {
+                        Debug.LogError($"[AtlasDataLoader] 图集 {atlasName} 条目 {sName} 计算长度溢出（w={w}, h={h}），清单整体失败。");
+                        return null;
+                    }
+                }
+
+                // 累计偏移溢出防护
+                if (currentOffset > long.MaxValue - len)
+                {
+                    Debug.LogError($"[AtlasDataLoader] 图集 {atlasName} 累计偏移溢出（条目 {sName}），清单整体失败。");
+                    return null;
+                }
+
+                manifest.Sprites[sName] = new SpriteInfo
+                {
+                    Width = w,
+                    Height = h,
+                    Offset = currentOffset,
+                    Length = len
+                };
+                currentOffset += len;
+                totalSize += len;
+            }
+
+            if (manifest.Sprites.Count == 0)
+            {
+                Debug.LogError($"[AtlasDataLoader] 图集 {atlasName} 清单没有任何有效条目，清单整体失败。");
+                return null;
             }
 
             manifest.TotalSizeBytes = totalSize;
             _manifestCache[atlasName] = manifest;
             return manifest;
-        }
-
-        /// <summary>
-        /// CO-02：解析版本目录。若 atlasBaseDirectory 下存在 .current 指针文件，
-        /// 则返回 .versions/&lt;versionId&gt;/ 路径；否则返回原路径（兼容旧布局）。
-        /// </summary>
-        private static string ResolveVersionedAtlasDirectory(string atlasBaseDirectory)
-        {
-            // StreamingAssets 路径处理：atlasBaseDirectory 可能是相对路径（如 "Atlas"）
-            string fullBaseDir = atlasBaseDirectory;
-            if (!Path.IsPathRooted(atlasBaseDirectory))
-            {
-                fullBaseDir = Path.Combine(Application.streamingAssetsPath, atlasBaseDirectory);
-            }
-
-            string pointerPath = Path.Combine(fullBaseDir, ".current");
-            if (!File.Exists(pointerPath)) return atlasBaseDirectory;
-
-            string versionId = File.ReadAllText(pointerPath).Trim();
-            string versionDir = Path.Combine(fullBaseDir, ".versions", versionId);
-            if (!Directory.Exists(versionDir)) return atlasBaseDirectory;
-
-            // 返回相对路径供 StreamingAssetFile 使用
-            return Path.Combine(atlasBaseDirectory, ".versions", versionId).Replace("\\", "/");
         }
 
         public bool GetSpriteInfo(string atlasName, string spriteName, out SpriteInfo info)
@@ -231,9 +259,8 @@ namespace CK.DynamicAtlas.Runtime
             }
 
             var cfg = Cfg;
-            // CO-02 修复补全：数据文件路径必须与清单一致走版本目录解析，
-            // 否则清单读到 .versions/<id>/ 而数据文件找旧根目录 → FileNotFoundException。
-            string atlasRelativeDir = ResolveVersionedAtlasDirectory(cfg.atlasBaseDirectory);
+            // 固定目录布局：数据文件与清单同目录，无版本指针
+            string atlasRelativeDir = cfg.atlasBaseDirectory;
             TextureFormat texFormat = cfg.GetPlatformTextureFormat();
 
             var ioRequests = new List<AsyncPaddedStreamer.IORequest>();

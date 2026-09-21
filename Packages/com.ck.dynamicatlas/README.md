@@ -37,7 +37,7 @@ https://github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dyna
 2. **生成图集数据**：菜单 `Tools/CK/DynamicAtlas/Compress Atlas Data (Fast GPU)`，将源图（默认 `Assets/Atlas`）压缩为 `StreamingAssets` 下的 `.sasdata` + `.txt` 与总表。
 3. **运行**：打开 Demo 场景，进入 Play，对比动态图集与传统图集表现。
 
-> **清单头说明**：总表 `StreamingAssets/AtlasManifest.txt` 首行为清单头 `#v2,schemaVersion,textureFormat,padding,useLZ4`，用于运行时校验清单与配置一致性；读取端应跳过 `#` 开头的行。
+> **清单头说明**：每个数据集的索引 `<数据集>/AtlasManifest.txt`（如 `StreamingAssets/Atlas/AtlasManifest.txt`）首行为清单头 `#v2,schemaVersion,textureFormat,padding,useLZ4`，用于运行时校验清单与配置一致性；读取端应跳过 `#` 开头的行。
 >
 > **平台相关**：图集数据是**按目标平台生成的**。切换 Build Target 后必须重新执行压缩管线，使数据的纹理格式与目标平台匹配（Standalone 用 DXT5/BC7、移动端用 ASTC_4x4），否则运行时 `Graphics.CopyTexture` 会报"compressed format not supported"。
 
@@ -140,17 +140,18 @@ Packages/com.ck.dynamicatlas/
 
 ### 测试与 Test Harness（可复用）
 
-本包附带正式 NUnit 测试与一套**可对外复用的测试 harness**（`Runtime/DynamicAtlas/Scripts/Testing/`，命名空间 `CK.DynamicAtlas.Runtime.Testing`）：
+本包附带正式 NUnit 测试与一套**测试接缝**（`Runtime/DynamicAtlas/Scripts/Testing/`，命名空间 `CK.DynamicAtlas.Runtime.Testing`）及**测试替身**（`Tests/Runtime/`，命名空间 `CK.DynamicAtlas.Tests.Runtime`）：
 
-| 组件 | 作用 | 典型用途 |
-|------|------|---------|
-| `IStreamingSource` / `DefaultStreamingSource` | 字节流源接缝 | 注入受控流替代真实 StreamingAssets IO |
-| `IAtlasClock` / `SystemAtlasClock` | 单调时钟接缝 | 注入受控时钟复现缓存超时（R-01） |
-| `DelayedStreamingSource` | 时序异常注入（阻塞/按字节延迟/固定延迟） | 复现「IO 进行中销毁」「异步结果迟到」竞态（R-03/R-05） |
+| 组件 | 位置 | 作用 | 典型用途 |
+|------|------|------|---------|
+| `IStreamingSource` / `DefaultStreamingSource` | Runtime 接缝 | 字节流源接缝 | 注入受控流替代真实 StreamingAssets IO |
+| `IAtlasClock` / `SystemAtlasClock` | Runtime 接缝 | 单调时钟接缝 | 注入受控时钟复现缓存超时（R-01） |
+| `FakeStreamingSource` | Tests | 数据内容异常（短读/越界/损坏 LZ4） | 复现 R-04 损坏流 |
+| `DelayedStreamingSource` | Tests | 时序异常注入（阻塞/按字节延迟/固定延迟） | 复现「IO 进行中销毁」「异步结果迟到」竞态 |
+| `GatedStreamingSource` | Tests | 门闩流（确认读取已开始→销毁→放行） | 确定性复现销毁竞态（R-03/R17-05） |
+| `FakeAtlasClock` | Tests | 受控时钟 | 缓存超时测试 |
 
-> 数据内容异常（短读/越界/损坏 LZ4）由 `Tests/Runtime/FakeStreamingSource` 覆盖，与 `DelayedStreamingSource`（时序异常）互补；受控时钟见 `Tests/Runtime/FakeAtlasClock`。
-
-用法示例（异步流销毁竞态）：
+用法示例（异步流销毁竞态，需引用 Tests 程序集）：
 
 ```csharp
 streamer.Source = new DelayedStreamingSource(data, DelayedStreamingSource.DelayMode.PerByte, msPerByte: 50);
@@ -161,25 +162,21 @@ streamer.ProcessBatch(requests, onData, onComplete);
 
 测试运行方式见 [Documentation~/Testing.md](Documentation~/Testing.md)。
 
-### 构建产物版本目录（CO-02）
+### 构建产物固定目录（每次生成覆盖）
 
-`AtlasDataCompression` 生成的图集数据采用**版本目录**结构，保证原子提交与旧产物回收安全：
+`AtlasDataCompression` 生成的图集数据采用**固定目录、每次覆盖**布局；本项目不提供图集多版本管理（无 `.versions`/`.current`/历史保留/热切换）：
 
 ```
 StreamingAssets/Atlas/
-├── .versions/                    # 版本存储（保留最近 3 代）
-│   ├── v20260910_143022_a1b2c3d4/   # 本次构建
-│   │   ├── atlas1.sasdata
-│   │   ├── atlas1.txt
-│   │   └── AtlasManifest.txt
-│   └── v20260910_120015_x7y8z9w0/   # 上一次构建
-├── .current                      # 版本指针（内容：v20260910_143022_a1b2c3d4）
-└── AtlasManifest.txt             # 根清单（兼容旧代码）
+├── AtlasManifest.txt    # 本数据集索引（含清单头）
+├── atlas1.sasdata
+└── atlas1.txt
 ```
 
-- **原子提交**：产物写入版本目录 → 核验通过 → 原子切换 `.current` 指针；失败则删除新版本目录，旧版本不变。
-- **清理安全**：旧版本目录整体回收，不按扩展名删除，用户文件（如 `user-notes.txt`）不受影响。
-- **运行时解析**：`AtlasDataLoader` 自动读取 `.current` 指针，定位到实际版本目录。
+- **固定覆盖**：每个数据集目录持有自己的索引与产物；不同数据集（如 `Atlas/` 与 `QuickStartAtlas/`）互不覆写。成功生成覆盖同名产物，并按旧索引清理本工具上一轮生成但本轮不再需要的条目——只删索引列出的自有文件，不按扩展名扫描用户文件。
+- **失败边界**：覆盖前先完成全部输入与产物校验，校验失败不动正式产物；覆盖阶段 IO 失败明确报错并保留 `.incomplete` 未完成标记——加载入口与构建入口检测到该标记即拒绝使用数据，要求重新完整生成。不做跨文件事务回滚，允许覆盖未完成、重新生成即可恢复。
+- **离线操作**：生成是离线/构建前操作，Play 或进入 Play 期间拒绝生成；自定义调用方须先停止并释放 Loader/Manager，再生成并重新初始化。不支持活跃加载期间覆盖图集。
+- **旧版本布局迁移**：停止运行 → 删除已确认属于本工具的旧 `.versions/`、`.current` 与根 `StreamingAssets/AtlasManifest.txt` → 重新执行压缩管线生成固定布局。旧版本目录不再被读取。
 
 ## 平台支持
 

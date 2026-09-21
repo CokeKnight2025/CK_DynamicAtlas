@@ -6,10 +6,11 @@ using UnityEngine;
 namespace CK.DynamicAtlas.Samples.QuickStart
 {
     /// <summary>
-    /// Quick Start — 最小可运行闭环：加载 → 检查 → 释放 → 重排 → 检查。
+    /// Quick Start — 最小可运行闭环：初始化 → 加载 → 显示 → 释放。
     /// <para>
     /// 第一次接入 Dynamic Atlas 的最小示例。加载随 Sample 自带的 Kenney CC0 emotes 素材
-    /// （3 个图集 × 10 张），演示完整生命周期，并在 Console 输出结构化判定（✔/✘）。
+    /// （3 个图集 × 5 张），演示核心生命周期，并在 Console 输出结构化判定（✔/✘）。
+    /// 运行时重排能力的验证在 Full Demo 与包测试中完成，本入门示例不承担该职责。
     /// </para>
     /// 用法：把本组件挂到场景任意 GameObject，Play 后观察 Console。
     /// 勾选 <see cref="autoRun"/> 后自动执行；也可右键组件标题选 "Run Demo" 手动触发。
@@ -30,7 +31,6 @@ namespace CK.DynamicAtlas.Samples.QuickStart
 
         [Header("运行时状态（只读观察）")]
         [SerializeField] private int _loadedCount;
-        [SerializeField] private int _repackedCount;
         [SerializeField] private float _usagePercent;
 
         private const string AtlasBaseDir = "QuickStartAtlas"; // 与 QuickStartDataGenerator.OutputSubDir 一致
@@ -46,13 +46,11 @@ namespace CK.DynamicAtlas.Samples.QuickStart
             new[] { "emote_hearts", "emote_idea", "emote_laugh", "emote_music", "emote_question",
                     "emote_sleep", "emote_sleeps", "emote_star", "emote_stars", "emote_swirl" },
         };
-        private const int InitialPerGroup = 5;   // 初始每组加载 5 张，剩余 5 张供重排填充
+        private const int InitialPerGroup = 5;   // 每组加载 5 张（共 15 张）
 
         private AtlasManager _manager;
         private DynamicAtlasConfig _cfg;
         private readonly Dictionary<string, SpriteRenderer> _views = new Dictionary<string, SpriteRenderer>();
-        private readonly List<string> _loadedKeys = new List<string>();
-        private bool _repackObserved;
         private float _usageBeforeRelease;
 
         private void Start()
@@ -60,18 +58,48 @@ namespace CK.DynamicAtlas.Samples.QuickStart
             if (autoRun) RunDemo();
         }
 
-        /// <summary>手动触发入口（Inspector 右键）。</summary>
+        /// <summary>手动触发入口（Inspector 右键）。重复运行前重置上一轮状态。</summary>
         [ContextMenu("Run Demo")]
         public void RunDemo()
         {
             StopAllCoroutines();
+            ResetState();
             StartCoroutine(Co_RunDemo());
+        }
+
+        /// <summary>释放上一轮 Manager/Sprite/配置，保证重复运行从干净状态开始。</summary>
+        private void ResetState()
+        {
+            foreach (var kv in _views)
+            {
+                if (kv.Value == null) continue;
+                if (kv.Value.sprite != null) Destroy(kv.Value.sprite);
+                Destroy(kv.Value.gameObject);
+            }
+            _views.Clear();
+            _loadedCount = 0;
+            _usagePercent = 0f;
+            _usageBeforeRelease = 0f;
+
+            if (_manager != null)
+            {
+                _manager.FreeAll(); // 释放池化容器与已加载区域（组件销毁由 OnDestroy 收尾）
+                Destroy(_manager);
+                _manager = null;
+            }
+            if (_cfg != null)
+            {
+                Destroy(_cfg);
+                _cfg = null;
+            }
         }
 
         private System.Collections.IEnumerator Co_RunDemo()
         {
             var sb = new StringBuilder();
             Log("══ Quick Start 开始 ══");
+
+            yield return null; // 等待上一轮 AtlasManager 组件销毁收尾（重复运行场景）
 
             // 1) 初始化
             _cfg = ScriptableObject.CreateInstance<DynamicAtlasConfig>();
@@ -115,19 +143,11 @@ namespace CK.DynamicAtlas.Samples.QuickStart
             bool releasePass = usageAfterRelease < _usageBeforeRelease;
             sb.AppendLine($"[判定3] 释放后占用回落({_usageBeforeRelease:F4}→{usageAfterRelease:F4}): {releasePass} {(releasePass ? "✔" : "✘ FAIL")}");
 
-            // 5) 重排：加载每组剩余 5 张触发水位重排，观察 OnDataRepacked
-            Log("加载每组剩余 emote 以触发水位重排…");
-            TriggerRepackFill();
-            float rTimeout = Time.time + 10f;
-            while (!_repackObserved && Time.time < rTimeout) yield return null;
-            _usagePercent = _manager.GetActualUsagePercentage();
-            sb.AppendLine($"[判定4] 观察到重排回调(OnDataRepacked): {_repackObserved} {(_repackObserved ? "✔" : "✘ FAIL")}");
-
             Log("══ Quick Start 结束 ══");
-            bool allPass = loadPass && spriteOk && releasePass && _repackObserved;
+            bool allPass = loadPass && spriteOk && releasePass;
             Debug.Log(sb.ToString());
             Debug.Log(allPass
-                ? "[QuickStart] ✔✔ PASS：加载→检查→释放→重排→检查 全链路正常。"
+                ? "[QuickStart] ✔✔ PASS：初始化→加载→显示→释放 全链路正常。（重排能力验证见 Full Demo 与包测试）"
                 : "[QuickStart] ✘✘ FAIL：见上方 ✘ 项。");
         }
 
@@ -141,14 +161,12 @@ namespace CK.DynamicAtlas.Samples.QuickStart
             var sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = Sprite.Create(atlasTexture, pixelRect, new Vector2(0.5f, 0.5f), _cfg.defaultPixelsPerUnit);
             _views[$"{atlasName}/{spriteName}"] = sr;
-            _loadedKeys.Add($"{atlasName}/{spriteName}");
             _loadedCount++;
         }
 
         public void OnDataRepacked(string atlasName, string spriteName, Texture2D newAtlasTexture, Rect newPixelRect)
         {
-            _repackObserved = true;
-            _repackedCount++;
+            // 重排已由 Full Demo/Tests 验证；此处仅保持已显示 Sprite 与新布局同步
             if (_views.TryGetValue($"{atlasName}/{spriteName}", out var sr) && sr != null)
                 sr.sprite = Sprite.Create(newAtlasTexture, newPixelRect, new Vector2(0.5f, 0.5f), _cfg.defaultPixelsPerUnit);
         }
@@ -160,16 +178,6 @@ namespace CK.DynamicAtlas.Samples.QuickStart
                 if (sr != null) { if (sr.sprite != null) Destroy(sr.sprite); Destroy(sr.gameObject); }
                 _views.Remove($"{atlasName}/{spriteName}");
             }
-        }
-
-        // ── 重排触发 ─────────────────────────────────────────────────────────
-
-        /// <summary>加载每组剩余 emote（第 6~10 张）触发高水位重排（确定性）。</summary>
-        private void TriggerRepackFill()
-        {
-            for (int g = 0; g < GroupSprites.Length; g++)
-                for (int i = InitialPerGroup; i < GroupSprites[g].Length; i++)
-                    _manager.EnsureRegionLoaded(AtlasNames[g], GroupSprites[g][i], ok => { });
         }
 
         private void Log(string msg) => Debug.Log($"[QuickStart] {msg}");

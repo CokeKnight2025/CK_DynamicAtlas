@@ -1,15 +1,17 @@
 using System;
 using System.IO;
 using System.Threading;
+using CK.DynamicAtlas.Runtime.Testing;
 
-namespace CK.DynamicAtlas.Runtime.Testing
+namespace CK.DynamicAtlas.Tests.Runtime
 {
     /// <summary>
     /// 可控延迟/阻塞字节流源：在 <see cref="IStreamingSource"/> 上叠加「时序」异常注入能力，
     /// 用于复现「IO 进行中组件被销毁」「异步结果迟到」等生产者-消费者竞态。
     /// <para>
-    /// 与 <c>FakeStreamingSource</c>（Tests/Runtime，注入数据内容异常：短读/越界/损坏）互补——
+    /// 与 <see cref="FakeStreamingSource"/>（注入数据内容异常：短读/越界/损坏）互补——
     /// 本类注入<b>时序</b>异常（延迟/阻塞），数据内容保持正常。
+    /// D05：本类从生产 Runtime 程序集移入测试层，仅测试使用。
     /// </para>
     /// 典型用法（异步流销毁竞态）：
     /// <code>

@@ -32,14 +32,20 @@ namespace CK.DynamicAtlas.Editor
             if (!Directory.Exists(atlasPath))
                 throw new BuildFailedException($"Dynamic Atlas 输出目录不存在: {atlasPath}");
 
+            // 固定覆盖方案：未完成标记存在 → 上次输出不完整，拒绝构建
+            if (File.Exists(Path.Combine(atlasPath, AtlasDataLayout.IncompleteMarkerFileName)))
+                throw new BuildFailedException(
+                    $"Dynamic Atlas 数据集 {atlasPath} 存在未完成标记（{AtlasDataLayout.IncompleteMarkerFileName}）：上次生成未完整提交，请重新完整生成后再构建。");
+
             if (report.summary.platform == BuildTarget.Android)
                 ConvertToAndroidManagedData(atlasPath);
         }
 
         /// <summary>
-        /// C4 Android：按本次生成的清单（AtlasManifest.txt）增量转换 SASManaged——
+        /// C4 Android：按本次生成的清单（数据集目录内 AtlasManifest.txt）增量转换 SASManaged——
         /// 只同步本次生成的图集文件（内容一致跳过、多余的旧条目删除），
         /// 不整体删建 SASManaged，不清理非本次生成的文件（如其他工具链产物）。
+        /// 固定目录布局：源为 <数据集>/<atlas>.sasdata，目标 SASManaged/<数据集>/<atlas>.sasdata.mp4。
         /// </summary>
         private static void ConvertToAndroidManagedData(string atlasPath)
         {
@@ -50,16 +56,8 @@ namespace CK.DynamicAtlas.Editor
             string streamingRoot = Application.streamingAssetsPath.Replace("\\", "/").TrimEnd('/');
             var generatedDestinations = new List<string>();
 
-            // CO-02：支持版本目录——若存在 .current 指针，则解析到版本目录读取产物
+            // 固定目录布局：数据集目录直接持有产物，无版本指针
             string sourceAtlasDir = atlasPath;
-            string pointerPath = Path.Combine(atlasPath, ".current");
-            if (File.Exists(pointerPath))
-            {
-                string versionId = File.ReadAllText(pointerPath).Trim();
-                string versionDir = Path.Combine(atlasPath, ".versions", versionId);
-                if (Directory.Exists(versionDir))
-                    sourceAtlasDir = versionDir;
-            }
 
             foreach (string atlasName in ReadCurrentAtlasManifest())
             {
@@ -96,9 +94,10 @@ namespace CK.DynamicAtlas.Editor
 
             foreach (string prevPath in lastGenerated)
             {
-                // 删除前验证路径仍在声明的 managed 目录内（防路径逃逸）
-                string fullPrev = Path.GetFullPath(prevPath);
-                string fullManaged = Path.GetFullPath(managedPath);
+                // 删除前验证路径仍在声明的 managed 目录内（防路径逃逸）。
+                // 补尾部目录分隔符后再比较，避免 SASManagedBackup 等同前缀目录被误匹配。
+                string fullPrev = Path.GetFullPath(prevPath).Replace("\\", "/").TrimEnd('/');
+                string fullManaged = Path.GetFullPath(managedPath).Replace("\\", "/").TrimEnd('/') + "/";
                 if (!fullPrev.StartsWith(fullManaged, StringComparison.OrdinalIgnoreCase))
                 {
                     Debug.LogWarning($"[AtlasBuildPreprocess] 跳过路径逃逸的旧条目: {prevPath}");
@@ -121,25 +120,15 @@ namespace CK.DynamicAtlas.Editor
             Debug.Log($"[AtlasBuildPreprocess] Android SAS 数据已增量同步（{generatedDestinations.Count} 项）: {managedPath}");
         }
 
-        /// <summary>读取本次压缩生成的图集清单；缺失或为空直接中止构建。</summary>
+        /// <summary>读取本次压缩生成的图集清单（数据集固定目录内）；缺失或为空直接中止构建。</summary>
         private static List<string> ReadCurrentAtlasManifest()
         {
             var names = new List<string>();
-            string manifestPath = Path.Combine(Application.streamingAssetsPath,
-                DynamicAtlasEditorConfig.Default.manifestFileName);
 
-            // CO-02：支持版本目录——若存在 .current 指针，则解析到版本目录读取清单
-            string atlasDir = Path.Combine(Application.streamingAssetsPath,
-                DynamicAtlasConfig.Default.compressionOutputDirectory);
-            string pointerPath = Path.Combine(atlasDir, ".current");
-            if (File.Exists(pointerPath))
-            {
-                string versionId = File.ReadAllText(pointerPath).Trim();
-                string versionManifest = Path.Combine(atlasDir, ".versions", versionId,
-                    DynamicAtlasEditorConfig.Default.manifestFileName);
-                if (File.Exists(versionManifest))
-                    manifestPath = versionManifest;
-            }
+            // 固定目录布局：清单位于数据集目录内，无版本指针
+            string manifestPath = Path.Combine(Application.streamingAssetsPath,
+                DynamicAtlasConfig.Default.compressionOutputDirectory,
+                DynamicAtlasEditorConfig.Default.manifestFileName);
 
             if (!File.Exists(manifestPath))
                 throw new BuildFailedException($"Android SAS 转换失败：图集清单不存在: {manifestPath}");

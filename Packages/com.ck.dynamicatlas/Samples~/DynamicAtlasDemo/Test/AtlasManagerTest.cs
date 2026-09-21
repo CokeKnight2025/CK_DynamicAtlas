@@ -176,7 +176,9 @@ public class AtlasManagerTest : MonoBehaviour
     {
         _allSprites.Clear();
         _allAtlases.Clear();
-        string manifestFileName = "AtlasManifest.txt";
+        // R17-10：每个数据集固定目录持有自己的索引，Full Demo 读取自己的 Atlas 数据集，
+        // 不再依赖 StreamingAssets 根共享总表（会被其他数据集生成覆写）。
+        string manifestFileName = "Atlas/AtlasManifest.txt";
 
         try
         {
