@@ -91,6 +91,8 @@ namespace CK.DynamicAtlas.Runtime
             string headerError = null;
             foreach (var raw in lines)
             {
+                // 空白行跳过而非终止扫描：空行不应使后续版本头被略过。
+                if (string.IsNullOrWhiteSpace(raw)) continue;
                 if (!raw.StartsWith("#")) break;
                 if (!raw.StartsWith("#v")) continue; // 非版本注释行：跳过
 
@@ -191,14 +193,25 @@ namespace CK.DynamicAtlas.Runtime
                 }
                 else
                 {
-                    int bw = (w + BLOCK_SIZE - 1) / BLOCK_SIZE + 2 * paddingBlocks;
-                    int bh = (h + BLOCK_SIZE - 1) / BLOCK_SIZE + 2 * paddingBlocks;
-                    len = bw * bh * BYTES_PER_BLOCK;
-                    if (len <= 0)
+                    // 用 long + checked 计算块数与长度：int 乘法溢出可能回绕为正数逃过 len<=0 检查。
+                    // 超出 int 范围（请求偏移/长度均为 int）的尺寸明确失败，不静默窄化。
+                    long bw = ((long)w + BLOCK_SIZE - 1) / BLOCK_SIZE + 2L * paddingBlocks;
+                    long bh = ((long)h + BLOCK_SIZE - 1) / BLOCK_SIZE + 2L * paddingBlocks;
+                    long lenLong;
+                    try
                     {
-                        Debug.LogError($"[AtlasDataLoader] 图集 {atlasName} 条目 {sName} 计算长度溢出（w={w}, h={h}），清单整体失败。");
+                        lenLong = checked(bw * bh * BYTES_PER_BLOCK);
+                    }
+                    catch (System.OverflowException)
+                    {
+                        lenLong = long.MaxValue;
+                    }
+                    if (lenLong <= 0 || lenLong > int.MaxValue)
+                    {
+                        Debug.LogError($"[AtlasDataLoader] 图集 {atlasName} 条目 {sName} 计算长度溢出或超出支持范围（w={w}, h={h}，len={lenLong}），清单整体失败。");
                         return null;
                     }
+                    len = (int)lenLong;
                 }
 
                 // 累计偏移溢出防护
@@ -286,6 +299,11 @@ namespace CK.DynamicAtlas.Runtime
                 {
                     if (manifest.Sprites.TryGetValue(ctx.spriteName, out var info))
                     {
+                        if (info.Offset > int.MaxValue)
+                        {
+                            Debug.LogError($"[AtlasDataLoader] 图集 {atlasName} 条目 {ctx.spriteName} 偏移超出支持范围（offset={info.Offset} > int.MaxValue），跳过该条目。");
+                            continue;
+                        }
                         ctx.Width = info.Width;
                         ctx.Height = info.Height;
 

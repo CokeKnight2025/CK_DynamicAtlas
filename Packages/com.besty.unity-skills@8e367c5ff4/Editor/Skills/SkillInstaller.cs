@@ -7,7 +7,7 @@ using System.Text;
 namespace UnitySkills
 {
     /// <summary>
-    /// One-click skill installer for mainstream AI IDEs: Claude Code, Antigravity, Codex, Cursor, OpenCode, and VS Code Copilot.
+    /// One-click skill installer for mainstream AI IDEs: Claude Code, Antigravity, Codex, Cursor, OpenCode, VS Code Copilot, and Kimi Code.
     /// </summary>
     public static class SkillInstaller
     {
@@ -19,6 +19,10 @@ namespace UnitySkills
         // Project skills live under .github/skills; personal (global) skills under ~/.copilot/skills
         public static string CopilotProjectPath => Path.Combine(Application.dataPath, "..", ".github", "skills", "unity-skills");
         public static string CopilotGlobalPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".copilot", "skills", "unity-skills");
+
+        // Kimi Code paths - https://www.kimi.com/code/docs/en/kimi-code-cli/customization/skills.html
+        public static string KimiProjectPath => Path.Combine(Application.dataPath, "..", ".kimi-code", "skills", "unity-skills");
+        public static string KimiGlobalPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".kimi-code", "skills", "unity-skills");
 
         // Antigravity paths - https://antigravity.google/docs/skills
         // Workspace shared with Codex via .agents/skills (open Agent Skills standard)
@@ -43,6 +47,8 @@ namespace UnitySkills
         public static bool IsClaudeGlobalInstalled => Directory.Exists(ClaudeGlobalPath) && File.Exists(Path.Combine(ClaudeGlobalPath, "SKILL.md"));
         public static bool IsCopilotProjectInstalled => Directory.Exists(CopilotProjectPath) && File.Exists(Path.Combine(CopilotProjectPath, "SKILL.md"));
         public static bool IsCopilotGlobalInstalled => Directory.Exists(CopilotGlobalPath) && File.Exists(Path.Combine(CopilotGlobalPath, "SKILL.md"));
+        public static bool IsKimiProjectInstalled => Directory.Exists(KimiProjectPath) && File.Exists(Path.Combine(KimiProjectPath, "SKILL.md"));
+        public static bool IsKimiGlobalInstalled => Directory.Exists(KimiGlobalPath) && File.Exists(Path.Combine(KimiGlobalPath, "SKILL.md"));
         public static bool IsAntigravityProjectInstalled => Directory.Exists(AntigravityProjectPath) && File.Exists(Path.Combine(AntigravityProjectPath, "SKILL.md"));
         public static bool IsAntigravityGlobalInstalled => Directory.Exists(AntigravityGlobalPath) && File.Exists(Path.Combine(AntigravityGlobalPath, "SKILL.md"));
         public static bool IsCodexProjectInstalled => Directory.Exists(CodexProjectPath) && File.Exists(Path.Combine(CodexProjectPath, "SKILL.md"));
@@ -110,6 +116,32 @@ namespace UnitySkills
             {
                 var targetPath = global ? CopilotGlobalPath : CopilotProjectPath;
                 return UninstallSkill(targetPath, "VS Code Copilot");
+            }
+            catch (Exception ex)
+            {
+                return (false, ex.Message);
+            }
+        }
+
+        public static (bool success, string message) InstallKimi(bool global)
+        {
+            try
+            {
+                var targetPath = global ? KimiGlobalPath : KimiProjectPath;
+                return InstallSkill(targetPath, "Kimi Code", "KimiCode");
+            }
+            catch (Exception ex)
+            {
+                return (false, ex.Message);
+            }
+        }
+
+        public static (bool success, string message) UninstallKimi(bool global)
+        {
+            try
+            {
+                var targetPath = global ? KimiGlobalPath : KimiProjectPath;
+                return UninstallSkill(targetPath, "Kimi Code");
             }
             catch (Exception ex)
             {

@@ -28,11 +28,11 @@ namespace CK.DynamicAtlas.Editor
         public const string QuickStartSampleDir = "QuickStart";
         public const string DemoSceneFile = "SampleScene.unity";
         public const string BenchmarkSceneFile = "Benchmark.unity";
+        public const string QuickStartSceneFile = "QuickStart.unity";
 
         private const string DemoDisplayName = "Dynamic Atlas Demo";
         private const string BenchmarkDisplayName = "Packer Benchmark";
         private const string QuickStartDisplayName = "Quick Start";
-        private const string QuickStartMarkerFile = "QuickStartDemo.cs"; // QuickStart 无场景文件，以入口脚本为导入 marker
 
         // ------------------------------------------------------------------
         // PackageInfo (cached per domain reload)
@@ -89,9 +89,9 @@ namespace CK.DynamicAtlas.Editor
                 string token = sample.Trim().ToLowerInvariant();
                 if (token.Contains("bench"))
                     return new SampleDescriptor(BenchmarkSampleDir, BenchmarkDisplayName, BenchmarkSceneFile);
-                // R17-08：QuickStart 显式路由（无场景文件，以入口脚本为 marker）
+                // QuickStart 显式路由：使用随 Sample 自带的 QuickStart.unity 场景
                 if (token.Contains("quick") || token.Contains("start"))
-                    return new SampleDescriptor(QuickStartSampleDir, QuickStartDisplayName, null, QuickStartMarkerFile);
+                    return new SampleDescriptor(QuickStartSampleDir, QuickStartDisplayName, QuickStartSceneFile);
             }
             return new SampleDescriptor(DemoSampleDir, DemoDisplayName, DemoSceneFile);
         }
@@ -399,15 +399,24 @@ namespace CK.DynamicAtlas.Editor
         /// <summary>
         /// Read-only readiness snapshot: package resolution, core/sample assemblies,
         /// streaming data presence, imported samples. Does not infer success from stale data.
+        /// <paramref name="dataset"/> 为空时检查默认数据集（<c>DynamicAtlasConfig.Default.atlasBaseDirectory</c>），
+        /// 传 "quickstart" 时检查 QuickStartAtlas 数据集。
         /// </summary>
-        public static VerificationReport VerifyInstall()
+        public static VerificationReport VerifyInstall(string dataset = null)
         {
             var loaded = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName().Name).ToHashSet();
             var assemblies = CoreAssemblies.Concat(SampleAssemblies)
                 .ToDictionary(n => n, n => loaded.Contains(n));
 
+            // 数据集目录解析：默认走配置；quickstart 数据集名与 QuickStartDataGenerator.OutputSubDir 保持一致
+            // （核心程序集不能引用 Sample 常量，此处内联；两者变更需同步）。
             var runtimeCfg = CK.DynamicAtlas.Runtime.DynamicAtlasConfig.Default;
-            string atlasDir = Path.Combine(Application.streamingAssetsPath, runtimeCfg.atlasBaseDirectory);
+            string datasetDir = runtimeCfg.atlasBaseDirectory;
+            if (!string.IsNullOrWhiteSpace(dataset)
+                && (dataset.Trim().ToLowerInvariant().Contains("quick") || dataset.Trim().ToLowerInvariant().Contains("start")))
+                datasetDir = "QuickStartAtlas";
+
+            string atlasDir = Path.Combine(Application.streamingAssetsPath, datasetDir);
             string manifest = Path.Combine(atlasDir, DynamicAtlasEditorConfig.Default.manifestFileName);
             bool manifestOk = File.Exists(manifest);
             int sasCount = Directory.Exists(atlasDir)
@@ -415,7 +424,9 @@ namespace CK.DynamicAtlas.Editor
                 : 0;
 
             bool packageReady = CoreAssemblies.All(n => assemblies[n]) && ResolvedPath != null;
-            bool dataReady = manifestOk && sasCount > 0;
+            // 数据集就绪 = 索引存在 + 有数据文件 + 无未完成标记（上次生成完整提交）。
+            bool incomplete = File.Exists(Path.Combine(atlasDir, CK.DynamicAtlas.Runtime.AtlasDataLayout.IncompleteMarkerFileName));
+            bool dataReady = manifestOk && sasCount > 0 && !incomplete;
 
             return new VerificationReport
             {
@@ -425,9 +436,11 @@ namespace CK.DynamicAtlas.Editor
                 ResolvedPath = ResolvedPath,
                 Assemblies = assemblies,
                 PackageReady = packageReady,
+                Dataset = datasetDir,
                 ManifestFound = manifestOk,
                 ManifestPath = manifest,
                 SasDataFileCount = sasCount,
+                IncompleteMarkerFound = incomplete,
                 DataReady = dataReady,
                 DemoImported = IsSampleImported(MapSample("demo")),
                 BenchmarkImported = IsSampleImported(MapSample("benchmark")),
@@ -443,9 +456,13 @@ namespace CK.DynamicAtlas.Editor
             public string ResolvedPath;
             public Dictionary<string, bool> Assemblies;
             public bool PackageReady;
+            /// <summary>本次检查的数据集目录名（默认 Atlas；quickstart 时为 QuickStartAtlas）。</summary>
+            public string Dataset;
             public bool ManifestFound;
             public string ManifestPath;
             public int SasDataFileCount;
+            /// <summary>数据集目录存在未完成标记（上次生成未完整提交，需重新生成）。</summary>
+            public bool IncompleteMarkerFound;
             public bool DataReady;
             public bool DemoImported;
             public bool BenchmarkImported;

@@ -30,18 +30,80 @@ namespace CK.DynamicAtlas.Editor.UnitySkillsBridge
         }
 
         [UnitySkill("dynamicatlas_generate_atlas_data",
-            "Generate the runtime atlas streaming data (.sasdata + manifest) into StreamingAssets using the editor compression pipeline (auto-locates the imported sample atlas source). Verifies that every manifest entry from THIS run has a readable data file; stale leftovers never count as success.",
+            "Generate the runtime atlas streaming data (.sasdata + manifest) into StreamingAssets using the editor compression pipeline. sample (optional): empty/'demo' = default atlas pipeline (auto-locates the imported demo atlas source); 'quickstart' = the Quick Start sample's own generator (Tools/CK/DynamicAtlas/Samples/QuickStart/Generate Data) which produces the QuickStartAtlas dataset — requires the Quick Start sample imported first (dynamicatlas_sample_import sample=quickstart). Verifies that every manifest entry from THIS run has a readable data file; stale leftovers never count as success.",
             Category = SkillCategory.Package, Operation = SkillOperation.Execute,
-            Tags = new[] { "dynamicatlas", "atlas", "compress", "generate", "sasdata", "streamingassets" },
+            Tags = new[] { "dynamicatlas", "atlas", "compress", "generate", "sasdata", "streamingassets", "quickstart" },
             Outputs = new[] { "generated", "sasDataFileCount", "message" },
             MutatesAssets = true, SupportsDryRun = true)]
-        public static object GenerateAtlasData()
+        public static object GenerateAtlasData(string sample = null)
         {
+            if (!string.IsNullOrWhiteSpace(sample))
+            {
+                string token = sample.Trim().ToLowerInvariant();
+                if (token.Contains("quick") || token.Contains("start"))
+                    return GenerateQuickStartAtlasData();
+            }
+
             var r = DynamicAtlasEditorService.GenerateAtlasData();
             if (!r.Generated)
                 return new { success = false, generated = false, sasDataFileCount = 0, error = r.Error };
 
             return new { success = true, generated = true, sasDataFileCount = r.SasDataFileCount, message = $"图集数据已生成并逐条核验：{r.SasDataFileCount} 个 .sasdata。" };
+        }
+
+        /// <summary>
+        /// Quick Start 数据集生成：优先复用 Sample 自带的「Generate Data」菜单
+        /// （复制素材 + 压缩到 StreamingAssets/QuickStartAtlas），不套默认图集管线。
+        /// Sample 未导入（菜单不存在）时优雅报错，引导先导入。
+        /// </summary>
+        private static object GenerateQuickStartAtlasData()
+        {
+            var desc = DynamicAtlasEditorService.MapSample("quickstart");
+            if (!DynamicAtlasEditorService.IsSampleImported(desc))
+            {
+                return new
+                {
+                    success = false,
+                    generated = false,
+                    sasDataFileCount = 0,
+                    error = "Quick Start Sample 尚未导入。请先调用 dynamicatlas_sample_import (sample=\"quickstart\")，再执行本 skill。"
+                };
+            }
+
+            const string menuPath = "Tools/CK/DynamicAtlas/Samples/QuickStart/Generate Data";
+            bool executed = UnityEditor.EditorApplication.ExecuteMenuItem(menuPath);
+            if (!executed)
+            {
+                return new
+                {
+                    success = false,
+                    generated = false,
+                    sasDataFileCount = 0,
+                    error = $"Quick Start 生成菜单不可用：{menuPath}（Sample 导入不完整或程序集未编译完成）。"
+                };
+            }
+
+            // 生成结果以 QuickStartAtlas 数据集实际产物为准（菜单内部失败只写 Console 错误，
+            // 不会抛出；此处用数据集核验作为完成信号，「命令已触发」不等于成功）。
+            var v = DynamicAtlasEditorService.VerifyInstall("quickstart");
+            if (!v.DataReady)
+            {
+                return new
+                {
+                    success = false,
+                    generated = false,
+                    sasDataFileCount = v.SasDataFileCount,
+                    error = $"Quick Start 数据生成未完成（incompleteMarker={v.IncompleteMarkerFound}, sasdata={v.SasDataFileCount}）。详见 Console 错误日志。"
+                };
+            }
+
+            return new
+            {
+                success = true,
+                generated = true,
+                sasDataFileCount = v.SasDataFileCount,
+                message = $"Quick Start 图集数据已生成（{v.Dataset}，{v.SasDataFileCount} 个 .sasdata）。可打开 QuickStart 场景运行。"
+            };
         }
 
         [UnitySkill("dynamicatlas_open_sample_scene",

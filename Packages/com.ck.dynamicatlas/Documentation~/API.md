@@ -11,7 +11,8 @@
 | 成员 | 说明 |
 |---|---|
 | `void Init(DynamicAtlasConfig cfg)` | 初始化。读配置建图集、装箱器、双流，启动 IO/水位/加载协程 |
-| `void EnsureRegionLoaded(string atlasName, string spriteName, Action<bool> onComplete)` | 确保某 Sprite 区域已加载入图集 |
+| `void EnsureRegionLoaded(string atlasName, string spriteName, Action<bool> onComplete)` | 确保区域已加载；已加载时可同步回调 true，区域纹理与位置由 Handler 提供 |
+| `void UnloadRegion(string atlasName, string spriteName)` | 释放指定区域或取消在途加载；多个视图共享时由宿主在最后一次释放时调用 |
 | `IDynamicAtlasHandler Handler { get; set; }` | 数据/重排/释放回调 |
 | `Texture2D runtimeAtlas` | 共享运行时图集纹理 |
 | `bool HasHitHighWatermark / HasHitLowWatermark / IsRepacking` | 水位与重排状态 |
@@ -65,12 +66,12 @@ void OnDataReleased(string atlas, string sprite);
 
 ## 6. REST Skills（自动化）
 
-见 [LLMEntrance.md](LLMEntrance.md)。本包提供 **7 个** REST skill（经 UnitySkills/MCP 宿主暴露，可选集成，核心不依赖 AI 插件）：`dynamicatlas_verify_install` / `dynamicatlas_sample_import` / `dynamicatlas_generate_atlas_data` / `dynamicatlas_open_sample_scene` / `dynamicatlas_demo_run_test` / `dynamicatlas_demo_run_all` / `dynamicatlas_benchmark_run`。
+见 [LLMEntrance.md](LLMEntrance.md)。本包提供 **8 个** REST skill（经 UnitySkills/MCP 宿主暴露，可选集成，核心不依赖 AI 插件）：`dynamicatlas_verify_install` / `dynamicatlas_sample_import` / `dynamicatlas_generate_atlas_data` / `dynamicatlas_open_sample_scene` / `dynamicatlas_demo_run_test` / `dynamicatlas_demo_run_all` / `dynamicatlas_demo_get_status` / `dynamicatlas_benchmark_run`。
 > 注：MCP 薄封装尚未实现，当前仅 REST 形式可用。
 
 ## 7. Demo 程序化入口
 
 | 类 | 静态成员 |
 |---|---|
-| `CK.DynamicAtlas.Demo.AtlasManagerTest` | `Instance`、`AvailableTests`、`RunTest(string)` |
+| `CK.DynamicAtlas.Demo.AtlasManagerTest` | `Instance`、`AvailableTests`、`RunTest(string)`、`StartSuite(mode)`、`GetSuiteStatus(runId)` |
 | `CK.RuntimePacker.Benchmark.PackerBenchmark` | `Instance`、`StartAllBenchmarks()` |

@@ -17,6 +17,7 @@ public class TraditionalAtlasManager : MonoBehaviour
     // ==========================================
     private class SpriteRef
     {
+        public string AtlasName;
         public Sprite SpriteInstance;
         public int RefCount;
         public HashSet<Image> ActiveImages = new HashSet<Image>();
@@ -37,6 +38,9 @@ public class TraditionalAtlasManager : MonoBehaviour
     private Dictionary<string, SpriteRef> _spriteRecords = new Dictionary<string, SpriteRef>();
     private Dictionary<int, string> _spriteIdToKey = new Dictionary<int, string>();
 
+    private readonly Dictionary<Image, long> _pendingViews = new Dictionary<Image, long>();
+    private long _requestId;
+
     private void Awake()
     {
         if (Instance == null) Instance = this;
@@ -53,14 +57,8 @@ public class TraditionalAtlasManager : MonoBehaviour
     private string GetBundlePath(string atlasName)
     {
         // 对应: StreamingAssets\AssetBundles\Test\test_atlas_atlas_blue.bundle
-        string bundleName = $"test_atlas_atlas_{atlasName.ToLower()}.bundle";
+        string bundleName = $"test_atlas_atlas_{atlasName.ToLowerInvariant()}.bundle";
         return Path.Combine(Application.streamingAssetsPath, "AssetBundles", "Test", bundleName);
-    }
-
-    private string GetAtlasAssetPath(string atlasName)
-    {
-        // 对应: Assets/Atlas/Blue/Blue_TestAtlas.spriteatlas
-        return $"Assets/Atlas/{atlasName}/{atlasName}_TestAtlas.spriteatlas";
     }
 
     private string GetKey(string atlas, string sprite) => $"{atlas}_{sprite}";
@@ -73,28 +71,22 @@ public class TraditionalAtlasManager : MonoBehaviour
     {
         string key = GetKey(atlasName, spriteName);
 
+        long request = ++_requestId;
+        if (image != null) _pendingViews[image] = request;
         LoadSpriteAsync(atlasName, spriteName, (sprite) =>
         {
-            if (image == null)
+            if (image == null || !_pendingViews.TryGetValue(image, out long current) || current != request)
             {
                 if (sprite != null) ReleaseSprite(sprite);
+                callBack?.Invoke();
                 return;
             }
-
+            _pendingViews.Remove(image);
             if (sprite != null)
             {
-                if (image.sprite != null && image.sprite != sprite)
-                {
-                    ReleaseSprite(image.sprite, image);
-                }
-
+                if (image.sprite != null) ReleaseSprite(image.sprite, image);
                 image.sprite = sprite;
-
-                if (_spriteRecords.TryGetValue(key, out var record))
-                {
-                    record.ActiveImages.RemoveWhere(img => img == null);
-                    record.ActiveImages.Add(image);
-                }
+                if (_spriteRecords.TryGetValue(key, out var record)) record.ActiveImages.Add(image);
             }
             else
             {
@@ -111,7 +103,7 @@ public class TraditionalAtlasManager : MonoBehaviour
 
         if (!_spriteRecords.TryGetValue(key, out var spriteRecord))
         {
-            spriteRecord = new SpriteRef { RefCount = 0, IsLoading = true };
+            spriteRecord = new SpriteRef { AtlasName = atlasName, IsLoading = true };
             _spriteRecords[key] = spriteRecord;
         }
 
@@ -133,6 +125,7 @@ public class TraditionalAtlasManager : MonoBehaviour
         {
             if (atlas == null)
             {
+                _spriteRecords.Remove(key);
                 DispatchSpriteCallbacks(spriteRecord, null);
                 return;
             }
@@ -178,7 +171,6 @@ public class TraditionalAtlasManager : MonoBehaviour
     private IEnumerator CoLoadBundleAndAtlas(string atlasName, AtlasRef atlasRecord)
     {
         string bundlePath = GetBundlePath(atlasName);
-        string assetPath = GetAtlasAssetPath(atlasName);
 
         // 1. 异步加载 Bundle
         AssetBundleCreateRequest bundleReq = AssetBundle.LoadFromFileAsync(bundlePath);
@@ -187,26 +179,30 @@ public class TraditionalAtlasManager : MonoBehaviour
         if (bundleReq.assetBundle == null)
         {
             Debug.LogError($"[TraditionalAtlasManager] Failed to load bundle: {bundlePath}");
+            _atlasRecords.Remove(atlasName);
             DispatchAtlasCallbacks(atlasRecord, null);
             yield break;
         }
 
         atlasRecord.Bundle = bundleReq.assetBundle;
 
-        // 2. 异步加载 SpriteAtlas
-        AssetBundleRequest assetReq = bundleReq.assetBundle.LoadAssetAsync<SpriteAtlas>(assetPath);
+        // 每个模块独立打包，按图集文件名加载，兼容 Package Manager 和自定义导入目录。
+        string atlasFileName = $"{atlasName}_TestAtlas.spriteatlas";
+        AssetBundleRequest assetReq = atlasRecord.Bundle.LoadAssetAsync<SpriteAtlas>(atlasFileName);
         yield return assetReq;
 
         SpriteAtlas atlas = assetReq.asset as SpriteAtlas;
         if (atlas == null)
         {
-            Debug.LogError($"[TraditionalAtlasManager] Failed to load atlas asset: {assetPath}");
+            Debug.LogError($"[TraditionalAtlasManager] Failed to load {atlasFileName} from {bundlePath}");
+            atlasRecord.Bundle.Unload(true);
+            atlasRecord.Bundle = null;
         }
 
         atlasRecord.Atlas = atlas;
-        atlasRecord.IsLoading = false;
-
         DispatchAtlasCallbacks(atlasRecord, atlas);
+        atlasRecord.IsLoading = false;
+        CheckAndUnloadAtlas(atlasName, atlasRecord);
     }
 
     private void DispatchSpriteCallbacks(SpriteRef record, Sprite sprite)
@@ -257,7 +253,7 @@ public class TraditionalAtlasManager : MonoBehaviour
                     Destroy(record.SpriteInstance); // 释放通过 GetSprite() 克隆出来的实例内存
 
                     // 扣减图集的 Sprite 引用
-                    string atlasName = key.Split('_')[0];
+                    string atlasName = record.AtlasName;
                     if (_atlasRecords.TryGetValue(atlasName, out var atlasRecord))
                     {
                         atlasRecord.SpriteRefCount--;
@@ -298,6 +294,7 @@ public class TraditionalAtlasManager : MonoBehaviour
         {
             if (kvp.Value.SpriteInstance != null) Destroy(kvp.Value.SpriteInstance);
         }
+        _pendingViews.Clear();
         _spriteRecords.Clear();
         _spriteIdToKey.Clear();
 

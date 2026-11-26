@@ -1,6 +1,6 @@
 # Third-Party Software Notices
 
-This package contains third-party software, embedded tooling, and sample assets licensed under their respective open-source or public-domain terms.
+This package contains third-party software and sample assets licensed under their respective open-source or public-domain terms.
 
 ## 1. guillotiere (Rust original implementation)
 * URL: https://github.com/nical/guillotiere
@@ -58,32 +58,50 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+### Original LZ4 library
+
+K4os ports the LZ4 compression library to C#. The [upstream library notice](https://github.com/MiloszKrajewski/K4os.Compression.LZ4/blob/1.3.8/orig/lib/LICENSE) is reproduced below.
+
+LZ4 Library
+Copyright (c) 2011-2016, Yann Collet
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice, this
+  list of conditions and the following disclaimer in the documentation and/or
+  other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 ---
 
 ## 3. Kenney Game Assets (Demo sample sprites)
 * Source URL: https://kenney.nl/assets
 * License: Creative Commons Zero (CC0) / Public Domain
-* Usage: optional Demo sample only
+* Usage: optional Quick Start and Dynamic Atlas Demo samples
 
-The demo sample at `Samples~/DynamicAtlasDemo/Atlas` bundles Kenney game-icon
-sprites used solely as test/demo textures. These assets are released under CC0;
-no attribution is required. They are not part of the core library and are only
-included in the optional sample.
+Quick Start 使用 [Kenney Emotes Pack](https://kenney.nl/assets/emotes-pack)。完整 Demo 的各组图片附有原始 License.txt，包括 [Mobile Controls](https://kenney.nl/assets/mobile-controls)。这些素材采用 CC0。部分按键图案会让人联想到特定产品，商标权仍归相应权利人所有。[CC0 条款](https://creativecommons.org/publicdomain/zero/1.0/legalcode)
 
 ---
 
-## 4. UnitySkills (embedded editor automation package)
-* Path: `Packages/com.besty.unity-skills@8e367c5ff4/`
-* Source repository: https://github.com/Besty0728/Unity-Skills
-* Embedded revision: `8e367c5ff4`
-* License: MIT (declared in package metadata via `licensesUrl` and package author metadata)
-* SHA-256: `C455660C3EBE177DAAF08B8FA44AC0EDAE52D3D04FDED9111A3F7BA424A682D0` for `package.json`
+## Android native asset reader (project code)
 
-This project embeds the UnitySkills editor automation package for local tool integration. It is used as a development-time automation dependency and is not part of the runtime atlas engine.
+项目作者 CK 已确认两个 Android 库均为自行编写，随本项目采用木兰宽松许可证第 2 版。仓库中保留了两个架构的编译文件。原生源码和编译脚本尚未收录，目前无法从此仓库重新构建这两个文件。
 
----
-
-## 5. Android native asset-stream library (known limitation)
 * Files:
   - `Runtime/StreamingAssetStream/Plugins/Android/armeabi-v7a/libAndroidAssetStream.so`
   - `Runtime/StreamingAssetStream/Plugins/Android/arm64-v8a/libAndroidAssetStream.so`
@@ -91,5 +109,3 @@ This project embeds the UnitySkills editor automation package for local tool int
 * SHA-256:
   - `armeabi-v7a`: `0F5FE3885C4D0EF6E53ED5D5574FA14EE4A6D73EE2DDE93747D9F3B182EB9E07`
   - `arm64-v8a`: `F1EA5BFBBA8707619BFDA6477182202E9D2A97CB79BE8DBBBC33774CC96961A0`
-
-Known limitation: the repository does not contain the upstream native C/C++ source, NDK build scripts, or reproducible build instructions for these two binaries. The binary is therefore recorded as a source-unknown Android plugin until a full provenance package is supplied. This is a documented limitation and not a claim of undisclosed origin.

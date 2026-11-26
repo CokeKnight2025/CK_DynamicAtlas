@@ -199,7 +199,7 @@ public class PackerBenchmark : MonoBehaviour
         var rng = new Unity.Mathematics.Random(randomSeed);
 
         // 注意：这里假设你的具体实现类叫 GuillotierePacker，请根据实际情况调整
-        IBinPacker packer = new GuillotierePacker(atlasWidth, atlasHeight, Allocator.TempJob);
+        IBinPacker packer = new GuillotierePacker(atlasWidth, atlasHeight, Allocator.Persistent);
         List<AllocatedRect> activeRects = new List<AllocatedRect>(config.preInsertX + config.operateY);
 
         long maxAreaUsed = 0;
@@ -213,9 +213,9 @@ public class PackerBenchmark : MonoBehaviour
         Stopwatch freeSw = new Stopwatch();
 
         // --- 1. 预插入阶段 (使用 AllocateBatch) ---
-        NativeArray<int2> preSizes = new NativeArray<int2>(config.preInsertX, Allocator.TempJob);
-        NativeArray<int2> prePos = new NativeArray<int2>(config.preInsertX, Allocator.TempJob);
-        NativeArray<uint> preIds = new NativeArray<uint>(config.preInsertX, Allocator.TempJob);
+        NativeArray<int2> preSizes = new NativeArray<int2>(config.preInsertX, Allocator.Persistent);
+        NativeArray<int2> prePos = new NativeArray<int2>(config.preInsertX, Allocator.Persistent);
+        NativeArray<uint> preIds = new NativeArray<uint>(config.preInsertX, Allocator.Persistent);
 
         for (int i = 0; i < config.preInsertX; i++)
             preSizes[i] = new int2(rng.NextInt(config.minSize.x, config.maxSize.x + 1), rng.NextInt(config.minSize.y, config.maxSize.y + 1));
@@ -250,9 +250,9 @@ public class PackerBenchmark : MonoBehaviour
         LogMsg("预插入完成，进入高频批量动态循环...", "Pre-insert done, entering high-frequency batch loop...");
 
         // 分配循环中复用的 NativeArray，避免频繁GC
-        NativeArray<int2> batchSizes = new NativeArray<int2>(config.operateY, Allocator.TempJob);
-        NativeArray<int2> batchPos = new NativeArray<int2>(config.operateY, Allocator.TempJob);
-        NativeArray<uint> batchIds = new NativeArray<uint>(config.operateY, Allocator.TempJob);
+        NativeArray<int2> batchSizes = new NativeArray<int2>(config.operateY, Allocator.Persistent);
+        NativeArray<int2> batchPos = new NativeArray<int2>(config.operateY, Allocator.Persistent);
+        NativeArray<uint> batchIds = new NativeArray<uint>(config.operateY, Allocator.Persistent);
 
         AllocatedRect[] rectsToFree = new AllocatedRect[config.operateY];
         List<AllocatedRect> newAllocations = new List<AllocatedRect>(config.operateY);
@@ -386,7 +386,7 @@ public class PackerBenchmark : MonoBehaviour
         for (int loopIndex = 0; loopIndex < config.loopCount; loopIndex++)
         {
             // 每一轮都需要重新初始化 Packer
-            IBinPacker packer = new GuillotierePacker(atlasWidth, atlasHeight, Allocator.TempJob);
+            IBinPacker packer = new GuillotierePacker(atlasWidth, atlasHeight, Allocator.Persistent);
             List<AllocatedRect> activeRects = enableOverlapCheck ? new List<AllocatedRect>() : null;
 
             long totalAreaUsed = 0;

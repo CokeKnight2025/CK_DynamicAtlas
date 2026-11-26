@@ -16,7 +16,7 @@ public enum AtlasTestMode
     Traditional  // 使用原生对比的 TraditionalAtlasManager
 }
 
-public class AtlasManagerTest : MonoBehaviour
+public partial class AtlasManagerTest : MonoBehaviour
 {
     [Header("Demo Config")]
     [Tooltip("可选：Demo 参数配置。留空则使用代码默认值（与原硬编码一致）。")]
@@ -139,6 +139,7 @@ public class AtlasManagerTest : MonoBehaviour
 
     private void Update()
     {
+        UpdateSuite();
         RefreshWatermarkUI();
     }
 
@@ -244,7 +245,7 @@ public class AtlasManagerTest : MonoBehaviour
     {
         StopScrollingTest();
         Debug.Log($"\n--- [Test 3] 碎片与生命周期测试：界面切换复用 | Mode: {CurrentMode} ---");
-        StartCoroutine(LifecycleRoutine());
+        StartCoroutine(ObserveRoutine(LifecycleRoutine()));
     }
 
     private IEnumerator LifecycleRoutine()
@@ -276,7 +277,7 @@ public class AtlasManagerTest : MonoBehaviour
         {
             _isScrollingTestRunning = true;
             Debug.Log($"\n--- [Test 2] 时间局部性测试：长列表平滑滚动 | Mode: {CurrentMode} ---");
-            StartCoroutine(ScrollingRoutine());
+            StartCoroutine(ObserveRoutine(ScrollingRoutine()));
         }
     }
 
@@ -343,79 +344,85 @@ public class AtlasManagerTest : MonoBehaviour
             Debug.LogWarning("Traditional 模式不支持动态重排测试！");
             return;
         }
-        StartCoroutine(AsyncRepackRoutine());
+        StartCoroutine(ObserveRoutine(RepackRoutine(false)));
     }
 
-    private IEnumerator AsyncRepackRoutine()
+    private IEnumerator RepackRoutine(bool submitDuringRepack)
     {
-        // 调低绝对水位线，防止 150 张小图面积达不到 5% 的情况
-        _atlasManager.HighWatermark = 0.02f;
-        _atlasManager.LowWatermark = 0.005f;
-
-        Debug.Log($"[AsyncRepack] 临时水位线配置 -> High: {_atlasManager.HighWatermark:P1}, Low: {_atlasManager.LowWatermark:P1}");
-
-        Debug.Log("[AsyncRepack] Phase 1: 开始加载图片，尝试突破高水位线...");
-        int loadCount = Mathf.Min(150, _allSprites.Count);
-        var batchToLoad = _allSprites.OrderBy(_ => rng.Next()).Take(loadCount).ToList();
-
-        var keepBatch = batchToLoad.Take(30).ToList();
-        var removeBatch = batchToLoad.Skip(30).ToList();
-
-        RunBatch(batchToLoad, 0, "AsyncRepack_Phase1");
-
-        // 动态等待 IO 完成且高水位被成功触发
-        float timeout = 0f;
-        while (!_atlasManager.HasHitHighWatermark && timeout < 5f)
+        // Arm the watermark on the first allocations. Select thresholds from the measured
+        // peak and retained areas: different source images occupy different numbers of blocks.
+        _atlasManager.HighWatermark = 0.00001f;
+        _atlasManager.LowWatermark = 0f;
+        try
         {
-            yield return null;
-            timeout += Time.deltaTime;
-        }
-        yield return new WaitForSeconds(0.5f); // 额外等待装配稳定
+            int loadCount = Mathf.Min(IMAGE_POOL_SIZE, submitDuringRepack ? 100 : 150);
+            int keep = submitDuringRepack ? 20 : 30;
+            var batch = _allSprites.OrderBy(_ => rng.Next()).Take(loadCount).ToList();
+            bool loaded = false;
+            RunBatch(batch, 0, submitDuringRepack ? "EdgeCase_Load_1" : "AsyncRepack_Phase1", () => loaded = true);
+            double deadline = Time.realtimeSinceStartupAsDouble + 15;
+            while (!loaded && Time.realtimeSinceStartupAsDouble < deadline) yield return null;
+            if (!loaded || !_atlasManager.HasHitHighWatermark)
+            {
+                FailRepack("Initial batch did not finish and reach the high watermark.");
+                yield break;
+            }
 
-        if (!_atlasManager.HasHitHighWatermark)
+            float peak = _atlasManager.GetActualUsagePercentage();
+            for (int i = keep; i < batch.Count; i++)
+            {
+                var item = batch[i];
+                _expectedViews.Remove(i);
+                ActiveStrategy.ReleaseSprite(item.atlas, item.sprite, _imagePool[i]);
+                _imagePool[i].sprite = null;
+                _imageNamePool[i].text = "Released";
+                _simulatedCache.Remove($"{item.atlas}_{item.sprite}");
+            }
+
+            float retained = _atlasManager.GetActualUsagePercentage();
+            if (retained >= peak || retained <= 0f)
+            {
+                FailRepack($"Expected retained usage between zero and {peak}, got {retained}.");
+                yield break;
+            }
+            _atlasManager.HighWatermark = Mathf.Lerp(retained, peak, 0.75f);
+            _atlasManager.LowWatermark = Mathf.Lerp(retained, peak, 0.25f);
+            deadline = Time.realtimeSinceStartupAsDouble + 15;
+            while (!_atlasManager.IsRepacking && Time.realtimeSinceStartupAsDouble < deadline) yield return null;
+            if (!_atlasManager.IsRepacking)
+            {
+                FailRepack("Watermark repack did not start.");
+                yield break;
+            }
+
+            var oldTexture = _atlasManager.runtimeAtlas;
+            bool resumed = !submitDuringRepack;
+            if (submitDuringRepack)
+            {
+                var extra = _allSprites.Except(batch).OrderBy(_ => rng.Next()).Take(50).ToList();
+                RunBatch(extra, keep, "EdgeCase_Load_2_DuringRepack", () => resumed = true);
+            }
+            deadline = Time.realtimeSinceStartupAsDouble + 15;
+            while ((_atlasManager.IsRepacking || !resumed) && Time.realtimeSinceStartupAsDouble < deadline)
+                yield return null;
+            if (_atlasManager.IsRepacking || !resumed || _atlasManager.runtimeAtlas == oldTexture)
+            {
+                FailRepack("Repack did not swap the texture and complete outstanding requests.");
+                yield break;
+            }
+            Debug.Log(submitDuringRepack ? "[EdgeCase] 边界测试结束。" : "[AsyncRepack] 分帧重排执行完毕！");
+        }
+        finally
         {
-            Debug.LogError("[AsyncRepack] 严重警告：加载 150 张图后仍未达到 2% 高水位，测试无法进行！");
-            yield break;
+            _atlasManager.HighWatermark = originHighWatermark;
+            _atlasManager.LowWatermark = originLowWatermark;
         }
+    }
 
-        Debug.Log($"[AsyncRepack] Phase 2: 集中卸载 {removeBatch.Count} 张图片，准备触发异步重排...");
-        for (int i = 0; i < removeBatch.Count; i++)
-        {
-            var item = removeBatch[i];
-            int imgIndex = (30 + i) % IMAGE_POOL_SIZE;
-            var img = _imagePool[imgIndex];
-
-            ActiveStrategy.ReleaseSprite(item.atlas, item.sprite, img);
-            img.sprite = null;
-            _imageNamePool[imgIndex].text = "Released";
-            _simulatedCache.Remove($"{item.atlas}_{item.sprite}");
-        }
-
-        // 动态等待重排状态触发，给底层 Monitor 充分的调度时间
-        Debug.Log("[AsyncRepack] Phase 3: 等待系统执行后台拷贝与 Swap... (观察前30张图是否闪烁)");
-        timeout = 0f;
-        while (!_atlasManager.IsRepacking && timeout < 3f)
-        {
-            yield return null;
-            timeout += Time.deltaTime;
-        }
-
-        if (_atlasManager.IsRepacking)
-        {
-            Debug.Log("[AsyncRepack] 成功触发重排，正在执行分帧提交...");
-            yield return new WaitWhile(() => _atlasManager.IsRepacking);
-            Debug.Log("[AsyncRepack] 分帧重排执行完毕！");
-        }
-        else
-        {
-            Debug.LogWarning("[AsyncRepack] 警告：未能触发重排，大概率被残余的 IO 阻塞。");
-        }
-
-        // 还原配置
-        yield return new WaitForSeconds(1.0f);
-        _atlasManager.HighWatermark = originHighWatermark;
-        _atlasManager.LowWatermark = originLowWatermark;
-        Debug.Log("[AsyncRepack] 测试完成，水位线配置已还原。");
+    private void FailRepack(string reason)
+    {
+        if (_case != null) _case.reason = reason;
+        Debug.LogWarning("[AsyncRepack] " + reason);
     }
 
     public void TestAsyncRepackEdgeCase()
@@ -423,7 +430,7 @@ public class AtlasManagerTest : MonoBehaviour
         StopScrollingTest();
         Debug.Log($"\n--- [Test 9] 异步重排边界工况测试：重排期间的突发干扰 | Mode: {CurrentMode} ---");
         if (CurrentMode != AtlasTestMode.Dynamic) return;
-        StartCoroutine(AsyncRepackEdgeCaseRoutine());
+        StartCoroutine(ObserveRoutine(RepackRoutine(true)));
     }
 
     // ==========================================
@@ -447,12 +454,11 @@ public class AtlasManagerTest : MonoBehaviour
     /// </summary>
     public static bool RunTest(string testName)
     {
-        var inst = Instance != null ? Instance : FindObjectOfType<AtlasManagerTest>();
-        if (inst == null)
-        {
-            Debug.LogError("[AtlasManagerTest] 场景中未找到 AtlasManagerTest 实例（需在 Demo 场景并处于 Play 模式）。");
-            return false;
-        }
+        return Instance != null && !Instance.SuiteRunning && Instance.InvokeTest(testName);
+    }
+
+    private bool InvokeTest(string testName)
+    {
         if (string.IsNullOrWhiteSpace(testName))
         {
             Debug.LogError("[AtlasManagerTest] 测试名不能为空。可用: " + string.Join(", ", AvailableTests));
@@ -472,62 +478,15 @@ public class AtlasManagerTest : MonoBehaviour
         }
 
         Debug.Log($"[AtlasManagerTest] 程序化触发测试: {normalized}");
-        method.Invoke(inst, null);
+        method.Invoke(this, null);
         return true;
-    }
-
-    private IEnumerator AsyncRepackEdgeCaseRoutine()
-    {
-        _atlasManager.HighWatermark = 0.02f;
-        _atlasManager.LowWatermark = 0.005f;
-
-        Debug.Log("[EdgeCase] Phase 1: 加载 100 张图片...");
-        int loadCount = Mathf.Min(100, _allSprites.Count);
-        var batchToLoad = _allSprites.OrderBy(_ => rng.Next()).Take(loadCount).ToList();
-        RunBatch(batchToLoad, 0, "EdgeCase_Load_1");
-
-        // 动态等待高水位突破
-        yield return new WaitUntil(() => _atlasManager.HasHitHighWatermark);
-        yield return new WaitForSeconds(0.5f);
-
-        Debug.Log("[EdgeCase] Phase 2: 瞬间卸载 80 张图片触发重排，并在同一帧立刻下达新的 50 张加载指令！");
-        for (int i = 20; i < loadCount; i++)
-        {
-            var item = batchToLoad[i];
-            ActiveStrategy.ReleaseSprite(item.atlas, item.sprite, _imagePool[i]);
-            _imagePool[i].sprite = null;
-            _simulatedCache.Remove($"{item.atlas}_{item.sprite}");
-        }
-
-        // 此时跌破低水位，由于立刻要求加载新图，制造拥堵
-        var edgeBatch = _allSprites.OrderBy(_ => rng.Next()).Skip(150).Take(50).ToList();
-        RunBatch(edgeBatch, 20, "EdgeCase_Load_2_DuringRepack");
-
-        Debug.Log("[EdgeCase] Phase 3: 观察 AtlasManager 是否成功将新请求挂起，并在重排完毕后安全恢复加载...");
-
-        // 监听重排阶段
-        float timeout = 0f;
-        while (!_atlasManager.IsRepacking && timeout < 3f) { yield return null; timeout += Time.deltaTime; }
-
-        if (_atlasManager.IsRepacking)
-        {
-            Debug.Log("[EdgeCase] 侦测到重排开始！这 50 张图的加载应被系统严格挂起...");
-            yield return new WaitWhile(() => _atlasManager.IsRepacking);
-            Debug.Log("[EdgeCase] 重排结束！系统应该即将恢复被挂起的 50 张图加载。");
-        }
-
-        yield return new WaitForSeconds(2.0f); // 预留时间观察挂起的任务是否被正常恢复装配
-
-        _atlasManager.HighWatermark = originHighWatermark;
-        _atlasManager.LowWatermark = originLowWatermark;
-        Debug.Log("[EdgeCase] 边界测试结束。");
     }
 
     // ==========================================
     // 核心探针框架
     // ==========================================
 
-    private void RunBatch(List<(string atlas, string sprite)> selectedSprites, int poolStartIndex, string testName)
+    private void RunBatch(List<(string atlas, string sprite)> selectedSprites, int poolStartIndex, string testName, Action onFinished = null)
     {
         if (selectedSprites.Count == 0) return;
 
@@ -544,6 +503,12 @@ public class AtlasManagerTest : MonoBehaviour
         {
             var item = selectedSprites[i];
             int imgIndex = (poolStartIndex + i) % IMAGE_POOL_SIZE;
+            var trackedCase = _case;
+            if (trackedCase != null)
+            {
+                _expectedViews[imgIndex] = item;
+                _pendingCallbacks++;
+            }
             var img = _imagePool[imgIndex];
             var txt = _imageNamePool[imgIndex];
 
@@ -565,6 +530,7 @@ public class AtlasManagerTest : MonoBehaviour
 
             Action onComplete = () =>
             {
+                if (trackedCase != null && trackedCase == _case) _pendingCallbacks--;
                 if (isNewForCallback && img != null && img.sprite != null)
                 {
                     float area = img.sprite.rect.width * img.sprite.rect.height;
@@ -578,6 +544,7 @@ public class AtlasManagerTest : MonoBehaviour
                 if (currentLoaded >= targetCount)
                 {
                     stopwatch.Stop();
+                    onFinished?.Invoke();
                     float areaMP = totalNewAreaPixels / 1000000f;
                     Debug.Log($"[{testName}] Batch Info: {targetCount} req. Time: {stopwatch.ElapsedMilliseconds} ms. Hits: {cachedSpriteCount}, Misses: {newSpriteCount}. NEW Area: {areaMP:F2} MP.");
                 }
@@ -853,7 +820,7 @@ public class AtlasManagerTest : MonoBehaviour
         btnImg.color = new Color(0.2f, 0.6f, 1f, 1f);
 
         Button btn = btnGo.AddComponent<Button>();
-        btn.onClick.AddListener(action);
+        btn.onClick.AddListener(() => { if (!SuiteRunning) action(); });
 
         GameObject txtGo = new GameObject("Text");
         txtGo.transform.SetParent(btnGo.transform, false);

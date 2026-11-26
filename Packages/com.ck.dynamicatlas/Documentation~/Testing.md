@@ -19,7 +19,7 @@
 ```json
 {
   "dependencies": {
-    "com.ck.dynamicatlas": "https://github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas"
+    "com.ck.dynamicatlas": "https://github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#UPM_Test"
   },
   "testables": ["com.ck.dynamicatlas"]
 }
@@ -27,6 +27,7 @@
 
 > 注意：这是宿主工程的设置，不在本包内。embedded / file: 本地安装时无需此项即可发现测试。
 > 保留宿主已有的其他 `testables` 条目，不要覆盖。
+> 包当前位于 `UPM_Test` 分支（默认 `main` 无包），正式发布前请保留 `#UPM_Test` 分支后缀；发布后改用固定 tag。
 
 ## 运行测试
 
@@ -37,7 +38,7 @@
 ### 命令行（CI / 批处理）
 
 ```powershell
-Unity.exe -batchmode -quit -projectPath <工程路径> `
+Unity.exe -batchmode -projectPath <工程路径> `
   -runTests -testPlatform EditMode `
   -testResults Logs\editmode-results.xml `
   -logFile Logs\test-run.log

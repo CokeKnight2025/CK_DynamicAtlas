@@ -5,15 +5,17 @@
 ## UnitySkills 技能的正确安装方式（不要再手动桥接）
 
 UnitySkills 包（`Packages/com.besty.unity-skills@*`）已被我们 **Embed 并扩展**：
-`Window > UnitySkills > AI Config` 面板里新增了 **VS Code Copilot** 卡片，点击
-**Install (Project)** 会把全部 74 个技能模板安装到 Copilot 官方识别的目录：
+`Window > UnitySkills > AI Config` 面板提供 **VS Code Copilot** 和 **Kimi Code** 卡片，点击
+**Install (Project)** 会把全部 74 个技能模板安装到对应工具识别的目录：
 
 ```
-.github/skills/unity-skills/    ← Copilot 从这里加载（项目级）
-~/.copilot/skills/unity-skills/ ← 点 Install (Global) 时装到用户级
+.github/skills/unity-skills/     ← Copilot 项目级
+~/.copilot/skills/unity-skills/  ← Copilot 用户级（Install Global）
+.kimi-code/skills/unity-skills/  ← Kimi Code 项目级
+~/.kimi-code/skills/unity-skills/ ← Kimi Code 用户级（Install Global）
 ```
 
-包更新后在面板上点 **Update (Project)** 即可同步最新模板。
+包更新后在对应卡片上点 **Update (Project)** 即可同步最新模板。
 
 ## 历史说明
 

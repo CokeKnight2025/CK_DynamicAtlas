@@ -968,6 +968,7 @@ namespace UnitySkills
         {
             ("claude", "ClaudeCode"), ("anthropic", "ClaudeCode"),
             ("codex", "Codex"), ("openai", "Codex"),
+            ("kimi", "KimiCode"),
             ("cursor", "Cursor"),
             ("trae", "Trae"), ("bytedance", "Trae"),
             ("antigravity", "Antigravity"),

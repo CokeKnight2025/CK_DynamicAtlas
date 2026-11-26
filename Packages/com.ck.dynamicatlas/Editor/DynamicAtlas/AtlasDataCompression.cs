@@ -224,22 +224,50 @@ namespace CK.DynamicAtlas.Editor
         /// <summary>
         /// 只删除本工具上一轮生成（旧索引列出）而本轮不再需要的条目文件及其 .meta；
         /// 不按扩展名扫描，不触碰用户文件与其他数据集产物。
+        /// 防护：旧索引可能被手工改坏——只接受生成器可产生的单级图集名
+        /// （不含目录分隔符、不含 ".."），且删除前确认规范化路径仍位于本数据集目录内，
+        /// "../sentinel" 之类的条目一律跳过并告警。
         /// </summary>
         private static void PruneStaleOutputs(string outputDir, List<string> previousAtlases, List<string> currentAtlases)
         {
             var current = new HashSet<string>(currentAtlases, StringComparer.OrdinalIgnoreCase);
+            // 补尾部目录分隔符，避免 "AtlasBackup" 等同前缀目录被误匹配。
+            string fullOutputRoot = Path.GetFullPath(outputDir).Replace("\\", "/").TrimEnd('/') + "/";
+
             foreach (string atlasName in previousAtlases)
             {
                 if (current.Contains(atlasName)) continue;
+
+                if (!IsGeneratorProducedAtlasName(atlasName))
+                {
+                    Debug.LogWarning($"[AtlasDataCompression] 跳过非法旧索引条目（非单级图集名，可能越出数据集）: {atlasName}");
+                    continue;
+                }
+
                 foreach (string ext in new[] { ".txt", ".sasdata" })
                 {
                     string path = Path.Combine(outputDir, atlasName + ext);
+                    string fullPath = Path.GetFullPath(path).Replace("\\", "/");
+                    if (!fullPath.StartsWith(fullOutputRoot, StringComparison.OrdinalIgnoreCase))
+                    {
+                        Debug.LogWarning($"[AtlasDataCompression] 跳过路径逃逸的旧条目: {path}");
+                        continue;
+                    }
                     if (File.Exists(path)) File.Delete(path);
                     string meta = path + ".meta";
                     if (File.Exists(meta)) File.Delete(meta);
                 }
                 Debug.Log($"[AtlasDataCompression] 清理本工具过期条目: {atlasName}");
             }
+        }
+
+        /// <summary>只接受生成器可产生的单级图集名：非空、无目录分隔符、无 ".."，且不含非法文件名字符。</summary>
+        private static bool IsGeneratorProducedAtlasName(string atlasName)
+        {
+            if (string.IsNullOrWhiteSpace(atlasName)) return false;
+            if (atlasName.IndexOf('/') >= 0 || atlasName.IndexOf('\\') >= 0) return false;
+            if (atlasName.Contains("..")) return false;
+            return atlasName.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
         }
 
         /// <summary>
@@ -417,54 +445,48 @@ namespace CK.DynamicAtlas.Editor
                     Texture2D sourceTex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
                     if (sourceTex == null) continue;
 
-                    if (!IsSupportedFormat(sourceTex.format))
-                    {
-                        errors.Add($"{subDir.Name}/{sourceTex.name}: 不支持的纹理格式 {sourceTex.format}（支持 DXT5/ETC2_RGBA8/BC7/ASTC_4x4）");
-                        continue;
-                    }
-
-                    // 源纹理真实格式必须与目标平台格式一致，否则打包后像素错误。
-                    // 不实施转码——要求源纹理已导入为目标格式。
-                    TextureFormat targetFormat = cfg.GetPlatformTextureFormat();
-                    if (sourceTex.format != targetFormat)
-                    {
-                        errors.Add($"{subDir.Name}/{sourceTex.name}: 源格式 {sourceTex.format} ≠ 目标格式 {targetFormat}，请将纹理导入设置改为目标格式后重试");
-                        continue;
-                    }
-
                     if (sourceTex.width > maxTextureSize - Padding * 2 || sourceTex.height > maxTextureSize - Padding * 2)
                     {
                         errors.Add($"{subDir.Name}/{sourceTex.name}: 尺寸 {sourceTex.width}x{sourceTex.height} 超过限制（最大 {maxTextureSize - Padding * 2}，含 padding {Padding * 2}）");
                         continue;
                     }
 
-                    byte[] paddedData = GetPaddedCompressedDataCPU(sourceTex);
-
-                    if (paddedData != null && paddedData.Length > 0)
+                    TextureFormat targetFormat = cfg.GetPlatformTextureFormat();
+                    byte[] blocks = ReadCompressedBlocks(sourceTex, path, targetFormat);
+                    if (blocks == null)
                     {
-                        if (cfg.useLZ4Compression)
-                        {
-                            // 使用 K4os.Compression.LZ4 压缩 paddedData
-                            int maxTargetSize = K4os.Compression.LZ4.LZ4Codec.MaximumOutputSize(paddedData.Length);
-                            byte[] lz4Buffer = new byte[maxTargetSize];
-                            int compressedLength = K4os.Compression.LZ4.LZ4Codec.Encode(
-                                paddedData, 0, paddedData.Length,
-                                lz4Buffer, 0, lz4Buffer.Length,
-                                K4os.Compression.LZ4.LZ4Level.L00_FAST
-                            );
-
-                            fs.Write(lz4Buffer, 0, compressedLength);
-                            // 格式扩展：在末尾追加压缩后的尺寸
-                            sw.WriteLine($"{Path.GetFileNameWithoutExtension(path)},{sourceTex.width},{sourceTex.height},{compressedLength}");
-                        }
-                        else
-                        {
-                            // 原始未压缩路径
-                            fs.Write(paddedData, 0, paddedData.Length);
-                            sw.WriteLine($"{Path.GetFileNameWithoutExtension(path)},{sourceTex.width},{sourceTex.height}");
-                        }
-                        entries++;
+                        errors.Add($"{subDir.Name}/{sourceTex.name}: 无法从源格式 {sourceTex.format} 生成目标格式 {targetFormat}，请检查平台导入设置");
+                        continue;
                     }
+                    byte[] paddedData = GetPaddedCompressedDataCPU(sourceTex, targetFormat, blocks);
+                    if (paddedData == null)
+                    {
+                        errors.Add($"{subDir.Name}/{sourceTex.name}: 压缩数据长度与纹理尺寸不匹配");
+                        continue;
+                    }
+
+                    if (cfg.useLZ4Compression)
+                    {
+                        // 使用 K4os.Compression.LZ4 压缩 paddedData
+                        int maxTargetSize = K4os.Compression.LZ4.LZ4Codec.MaximumOutputSize(paddedData.Length);
+                        byte[] lz4Buffer = new byte[maxTargetSize];
+                        int compressedLength = K4os.Compression.LZ4.LZ4Codec.Encode(
+                            paddedData, 0, paddedData.Length,
+                            lz4Buffer, 0, lz4Buffer.Length,
+                            K4os.Compression.LZ4.LZ4Level.L00_FAST
+                        );
+
+                        fs.Write(lz4Buffer, 0, compressedLength);
+                        // 格式扩展：在末尾追加压缩后的尺寸
+                        sw.WriteLine($"{Path.GetFileNameWithoutExtension(path)},{sourceTex.width},{sourceTex.height},{compressedLength}");
+                    }
+                    else
+                    {
+                        // 原始未压缩路径
+                        fs.Write(paddedData, 0, paddedData.Length);
+                        sw.WriteLine($"{Path.GetFileNameWithoutExtension(path)},{sourceTex.width},{sourceTex.height}");
+                    }
+                    entries++;
                 }
             }
 
@@ -491,14 +513,52 @@ namespace CK.DynamicAtlas.Editor
             }
         }
 
-        private static byte[] GetPaddedCompressedDataCPU(Texture2D source)
+        private static byte[] ReadCompressedBlocks(Texture2D source, string path, TextureFormat targetFormat)
         {
-            if (!IsSupportedFormat(source.format))
-            {
-                Debug.LogError(LocalizationText.Instance.GetFormat(LogKeys.FormatNotSupported, source.name, source.format));
-                return null;
-            }
+            if (!IsSupportedFormat(targetFormat)) return null;
+            if (source.format == targetFormat) return source.GetRawTextureData();
 
+            // Unity may fall back to RGB(A) for a Sprite whose dimensions are not block-aligned.
+            // Preserve the Sprite subasset and its logical dimensions; align only the export buffer.
+            if ((source.width % 4 == 0 && source.height % 4 == 0) ||
+                (source.format != TextureFormat.RGBA32 && source.format != TextureFormat.RGB24 &&
+                 source.format != TextureFormat.ARGB32))
+                return null;
+
+            var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (importer == null || importer.textureType != TextureImporterType.Sprite) return null;
+            var group = BuildPipeline.GetBuildTargetGroup(EditorUserBuildSettings.activeBuildTarget);
+            string platform = group == BuildTargetGroup.iOS ? "iPhone" : group.ToString();
+            var settings = importer.GetPlatformTextureSettings(platform);
+            if (!settings.overridden || (int)settings.format != (int)targetFormat) return null;
+
+            int width = (source.width + 3) & ~3;
+            int height = (source.height + 3) & ~3;
+            // Read the imported mip-zero bytes just as for the compressed fast path.
+            // This avoids enabling Read/Write on the user's Sprite or reimporting it.
+            byte[] raw = source.GetRawTextureData();
+            int bytesPerPixel = source.format == TextureFormat.RGB24 ? 3 : 4;
+            int rowBytes = source.width * bytesPerPixel;
+            if (raw.Length < rowBytes * source.height) return null;
+            var aligned = new Texture2D(width, height, source.format, false);
+            try
+            {
+                var alignedPixels = new byte[width * height * bytesPerPixel];
+                for (int y = 0; y < source.height; y++)
+                    Buffer.BlockCopy(raw, y * rowBytes, alignedPixels, y * width * bytesPerPixel, rowBytes);
+                aligned.LoadRawTextureData(alignedPixels);
+                aligned.Apply(false);
+                EditorUtility.CompressTexture(aligned, targetFormat, TextureCompressionQuality.Normal);
+                return aligned.format == targetFormat ? aligned.GetRawTextureData() : null;
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(aligned);
+            }
+        }
+
+        private static byte[] GetPaddedCompressedDataCPU(Texture2D source, TextureFormat format, byte[] srcData)
+        {
             const int BlockBytes = 16;
             const int BlockSize = 4;
 
@@ -517,8 +577,6 @@ namespace CK.DynamicAtlas.Editor
             int destH = physicalSrcH + Padding * 2;
             int destBlocksPerRow = destW / BlockSize;
 
-            byte[] srcData = source.GetRawTextureData();
-
             int expectedSrcBytes = srcBlocksPerRow * srcBlockRows * BlockBytes;
             if (srcData.Length != expectedSrcBytes)
             {
@@ -530,7 +588,7 @@ namespace CK.DynamicAtlas.Editor
 
             byte[] transparentBlock = null;
 
-            switch (source.format)
+            switch (format)
             {
                 case TextureFormat.DXT5:
                     transparentBlock = new byte[] {

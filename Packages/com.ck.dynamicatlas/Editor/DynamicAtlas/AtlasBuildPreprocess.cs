@@ -86,8 +86,13 @@ namespace CK.DynamicAtlas.Editor
                 throw new BuildFailedException("Android SAS 转换失败：本次没有生成任何图集数据。");
 
             // CO-03 修复：只回收「本工具上一次生成的、但本次未生成」的文件。
-            // 追踪文件记录上一次生成的完整路径列表，避免按后缀匹配误删非管线产物。
-            string trackingFile = Path.Combine(managedPath, ".ck_last_generated.txt");
+            // 追踪文件按数据集隔离（文件名带数据集目录名），避免 A/B 数据集依次生成时
+            // 把另一数据集的产物误判为过期。追踪文件记录上一次生成的完整路径列表，
+            // 避免按后缀匹配误删非管线产物。
+            // 迁移说明：旧版共享追踪文件 .ck_last_generated.txt 可能误伤其他数据集产物；
+            // 升级后请对每个数据集各执行一次完整生成，旧的共享追踪文件可人工删除。
+            string datasetKey = SanitizeDatasetKey(DynamicAtlasConfig.Default.compressionOutputDirectory);
+            string trackingFile = Path.Combine(managedPath, $".ck_last_generated_{datasetKey}.txt");
             var lastGenerated = File.Exists(trackingFile)
                 ? new HashSet<string>(File.ReadAllLines(trackingFile), StringComparer.OrdinalIgnoreCase)
                 : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -152,6 +157,21 @@ namespace CK.DynamicAtlas.Editor
             var dst = new FileInfo(destinationPath);
             return src.Length == dst.Length
                 && src.LastWriteTimeUtc == dst.LastWriteTimeUtc;
+        }
+
+        /// <summary>
+        /// 把数据集输出目录（如 "Atlas"、"QuickStartAtlas"）转成追踪文件名可用的稳定键：
+        /// 目录分隔符与非法文件名字符替换为 '_'，保证每个数据集一份独立追踪文件。
+        /// </summary>
+        private static string SanitizeDatasetKey(string outputSubDir)
+        {
+            if (string.IsNullOrEmpty(outputSubDir)) return "default";
+            var chars = outputSubDir.Replace('\\', '/').ToCharArray();
+            var invalid = Path.GetInvalidFileNameChars();
+            for (int i = 0; i < chars.Length; i++)
+                if (chars[i] == '/' || Array.IndexOf(invalid, chars[i]) >= 0)
+                    chars[i] = '_';
+            return new string(chars);
         }
     }
 }

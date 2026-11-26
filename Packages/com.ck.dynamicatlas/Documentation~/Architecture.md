@@ -30,6 +30,7 @@ graph TD
             DDS[DynamicAtlasDemoSkills<br/>REST 自动化]
         end
         subgraph SMP[Samples~]
+            QS[Quick Start]
             DEMO[DynamicAtlasDemo]
             BENCH[PackerBenchmark]
         end
@@ -46,6 +47,7 @@ graph TD
     ADC --> SAS
     DDS -.反射.-> DEMO
     DDS -.反射.-> BENCH
+    QS --> AM
     DEMO --> AM
     BENCH --> RP
 ```
@@ -58,7 +60,7 @@ graph TD
 | `CK.RuntimePacker` | `CK.RuntimePacker` | 全平台 | 纯装箱算法（Burst/Collections/Mathematics） |
 | `CK.Helper.Runtime` | `CK.Helper` | 全平台 | Logger、StreamingAssets 读取 |
 | `CK.SAS.Runtime` | `CK.SAS` | 全平台 | `Stream` 抽象；Android 走 JNI 原生 |
-| `CK.DynamicAtlas.Editor` | `CK.DynamicAtlas.Editor` | Editor | 压缩管线、Editor 配置、REST skills |
+| `CK.DynamicAtlas.Editor` | `CK.DynamicAtlas.Editor` | Editor | 压缩管线、Editor 配置与数据检查 |
 | `CK.SAS.Editor` | `CK.SAS.Editor` | Editor | `.sasdata` 数据构建 |
 | `CK.DynamicAtlas.Demo`(.Editor) | `CK.DynamicAtlas.Demo` | 全平台/Editor | Demo 对比与工具（Sample） |
 | `CK.RuntimePacker.Benchmark` | `CK.RuntimePacker.Benchmark` | 全平台 | 装箱基准（Sample） |
@@ -112,7 +114,7 @@ Sprite（pivot=0.5，PPU=defaultPixelsPerUnit）
 
 ## 6. 自动化（REST / MCP）
 
-- 4 个自定义 UnitySkills REST skill（`DynamicAtlasDemoSkills`）经**反射**调用 Sample 入口，Editor 程序集不硬依赖 Sample。详见 [LLMEntrance.md](LLMEntrance.md)。
+- 可选的 `CK.DynamicAtlas.Editor.UnitySkillsBridge` 提供安装与生成操作，并通过反射启动 Sample 或查询用例结果。详见 [LLMEntrance.md](LLMEntrance.md)。
 - 公开 API 详见 [API.md](API.md)。
 
 ## 7. 设计约束（不可破坏）

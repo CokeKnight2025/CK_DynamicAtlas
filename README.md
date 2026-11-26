@@ -2,110 +2,54 @@
 
 # CK Dynamic Atlas
 
-**Unity 运行时动态图集系统** — 加载时把 Sprite 动态打包进共享运行时图集，水位驱动异步重排，双模式流式 IO。
+**让背包、商店和图鉴按需加载图标。** 游戏把当前要显示的图片放进一张共享纹理，界面关闭后可以把空间还回去。
 
 [![Unity](https://img.shields.io/badge/Unity-2022.3%2B-black?logo=unity)](Packages/com.ck.dynamicatlas/package.json)
 [![License](https://img.shields.io/badge/License-MulanPSL--2.0-blue)](LICENSE)
 [![UPM](https://img.shields.io/badge/UPM-ready-green)](Packages/com.ck.dynamicatlas)
 [![UnitySkills](https://img.shields.io/badge/UnitySkills-REST-orange)](Packages/com.ck.dynamicatlas/Documentation~/LLMEntrance.md)
 
-[English](README.md) · 中文 · [包文档](Packages/com.ck.dynamicatlas/README.md) · [架构](Packages/com.ck.dynamicatlas/Documentation~/Architecture.md) · [API](Packages/com.ck.dynamicatlas/Documentation~/API.md) · [📚 项目文档](#-项目文档)
+[包文档](Packages/com.ck.dynamicatlas/README.md) · [架构](Packages/com.ck.dynamicatlas/Documentation~/Architecture.md) · [API](Packages/com.ck.dynamicatlas/Documentation~/API.md) · [项目文档](#项目文档)
 
 </div>
 
 ---
 
-## ✨ 特性
+## 让 AI 帮你安装
 
-- 🗜️ **运行时动态打包** — Sprite 按需装入共享 `Texture2D`，减少 Draw Call 与内存碎片
-- 💧 **水位驱动异步重排** — 高/低水位触发双缓冲后台重排，保持图集利用率
-- 🚀 **双模式 IO** — 大图集异步流式 + LZ4 解压；小图集常驻内存、空闲自动释放
-- ⚡ **高性能装箱** — SIMD 化 Guillotine / 位图 Rect 装箱（Burst + Collections + Mathematics）
-- 📱 **跨平台** — Android 走 JNI 原生 AssetManager，其余平台 FileStream
-- ⚙️ **全配置化** — 运行时 / 编辑器 / Demo 三层 ScriptableObject，默认值即原行为
-- 🤖 **AI 自动化就绪** — 内置 7 个 UnitySkills REST skill，LLM 可接入自检与驱动 Demo/Benchmark（MCP 薄封装未实现，当前仅 REST）
+打开要使用图集的 Unity 工程，把下面这段话发给能操作该工程的 AI 助手。安装需要 Unity 2022.3 或更高版本，以及 Unity 能调用的 Git。
 
-## 📦 安装（UPM）
+> 请在当前 Unity 工程安装 CK Dynamic Atlas。包名是 `com.ck.dynamicatlas`，Git 地址是 `https://github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#UPM_Test`。如果当前账号用 SSH 访问这个仓库，请改用 `ssh://git@github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#UPM_Test`。先检查是否已安装，保留现有依赖和本地包。用 Unity 包管理器添加；如果只能编辑文件，就把包名和地址加到 `Packages/manifest.json` 的 `dependencies` 里。等 Unity 下载、编译完成后，告诉我实际安装的版本。有报错就给我原文。
 
-Package Manager → `+` → **Add package from git URL…**：
-
-```
-https://github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas
-```
-
-或本地嵌入式：`Packages/com.ck.dynamicatlas` → 在 `manifest.json` 加 `"com.ck.dynamicatlas": "file:com.ck.dynamicatlas"`。
-
-## 🚀 快速上手
-
-最小可编译示例（加载 → 拿到可显示 Sprite → 重排响应 → 释放销毁的完整闭环）：
+仓库设为私有时，运行 Unity 的账号需要有读取权限。能在 Unity 编辑器里执行 C# 的助手也可以直接调用下面这一行。调用返回后，等 Package Manager 的 **In Project** 列表出现 **CK Dynamic Atlas**，再确认 Console 没有编译错误。
 
 ```csharp
-using UnityEngine;
-using CK.DynamicAtlas.Runtime;   // AtlasManager / DynamicAtlasConfig / IDynamicAtlasHandler
-
-public class Demo : MonoBehaviour, IDynamicAtlasHandler
-{
-    private AtlasManager _manager;
-    private SpriteRenderer _renderer;
-
-    void Start()
-    {
-        _manager = gameObject.AddComponent<AtlasManager>();
-        _manager.Init(DynamicAtlasConfig.Default);
-        _manager.Handler = this;
-
-        _renderer = new GameObject("SpriteView").AddComponent<SpriteRenderer>();
-
-        // 加载成功回调是 bool；真正的 Sprite 在 OnDataLoaded 里给你
-        _manager.EnsureRegionLoaded("ui", "icon_home", ok =>
-            Debug.Log($"加载{(ok ? "成功" : "失败")}"));
-    }
-
-    // 区域已装入图集：用图集纹理 + 像素矩形创建可显示 Sprite
-    public void OnDataLoaded(string atlasName, string spriteName, Texture2D atlasTexture, Rect pixelRect)
-    {
-        _renderer.sprite = Sprite.Create(atlasTexture, pixelRect,
-            new Vector2(0.5f, 0.5f), DynamicAtlasConfig.Default.defaultPixelsPerUnit);
-    }
-
-    // 异步重排后图集纹理/位置变了：重建 Sprite 指向新位置
-    public void OnDataRepacked(string atlasName, string spriteName, Texture2D newAtlasTexture, Rect newPixelRect)
-    {
-        _renderer.sprite = Sprite.Create(newAtlasTexture, newPixelRect,
-            new Vector2(0.5f, 0.5f), DynamicAtlasConfig.Default.defaultPixelsPerUnit);
-    }
-
-    public void OnDataReleased(string atlasName, string spriteName) { }
-
-    void OnDestroy()
-    {
-        if (_renderer != null && _renderer.sprite != null) Destroy(_renderer.sprite);
-        _manager?.UnloadRegion("ui", "icon_home");   // 引用计数归零后区域被回收
-    }
-}
+UnityEditor.PackageManager.Client.Add("ssh://git@github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#UPM_Test");
 ```
 
-**源图约定**：把原始 PNG 放到分组子目录 `Assets/Atlas/<atlasName>/`（本例即 `Assets/Atlas/ui/icon_home.png`），导入格式设为块压缩（Standalone 选 BC7 / 移动选 ASTC_4x4，`isReadable` 可不勾，构建时经 `AtlasBuildPreprocess` 转码）；菜单 `Tools/CK/DynamicAtlas/Compress Atlas Data` 生成 `StreamingAssets` 下的 `.sasdata`+`.txt`。`atlasName` 就是子目录名，`spriteName` 就是 PNG 文件名（不含扩展名）。
+手动安装时，打开 **Window → Package Manager → + → Add package from git URL…**，粘贴上面的 Git 地址即可。安装核心包无需先装 UnitySkills 或 MCP。
 
-导入示例：Package Manager 选中本包 → **Samples** → 导入 `Dynamic Atlas Demo` / `Packer Benchmark`。
-完整步骤见 [包 README](Packages/com.ck.dynamicatlas/README.md)。
+## 适用场景与设计取舍
 
-## 🤖 MCP / 自动化
+背包、商店、图鉴各有数千张图标，而一个界面只显示几十张。资源可以预先生成，显示组合则由运行时决定。业务用图集名和图片名请求区域，释放后留下的碎片由水位机制触发重排。重排短时需要第二张图集纹理，显示层也要把仍在使用的 Sprite 切换到新位置。源图固定成组、整组常驻的界面，可直接用 Full Demo 的传统 SpriteAtlas 路径作对照。
 
-本包是 **Skill Ready**（UnitySkills REST，7 个 skill；MCP 薄封装未实现，当前仅 REST 形式可用）。接入带 UnitySkills 的工程后，AI 可自检并驱动 Demo/Benchmark：
-
-```text
-POST /skill/dynamicatlas_verify_install   {}          # 就绪自检
-POST /skill/dynamicatlas_demo_run_test    {testName}  # 触发 Demo 测试
-POST /skill/dynamicatlas_benchmark_run    {}          # 触发装箱基准
+```mermaid
+flowchart LR
+    A[业务请求图片] --> B[读取压缩数据与分配区域]
+    B --> C[写入共享纹理]
+    C --> D[视图显示 Sprite]
+    D --> E[释放区域]
+    E -->|水位触发重排| F[复制到新图集]
+    F -->|通知活跃视图更新| D
 ```
 
-**自然语言命令**（接入后对 AI 直接说）：
-- “帮我搭建 CK_DynamicAtlas 的 Demo 测试环境” → 自动导入 Sample、生成图集数据、（经确认后）打开场景并运行
-- “帮我跑 CK_DynamicAtlas 的 Benchmark” → 自动打开 Benchmark 场景并触发三件套
+## 装好后试一试
 
-> 自动化聚焦**正确性/冒烟**；**性能数字**需人工全速 Game View 运行。
-> 完整接入指南：[LLM Entrance](Packages/com.ck.dynamicatlas/Documentation~/LLMEntrance.md)
+1. 在包的 **Samples** 页导入 **Quick Start**，执行 **Tools → CK → DynamicAtlas → Samples → QuickStart → Generate Data**，打开 `QuickStart.unity` 并 Play。Console 应有加载、显示、释放三项通过。
+2. [换成自己的金币图标](Packages/com.ck.dynamicatlas/Documentation~/FirstIntegration.md)，让两个视图共享它，关闭一个后触发重排，再关闭最后一个。
+3. 要比较两种图集的加载表现，再按[包 README](Packages/com.ck.dynamicatlas/README.md)生成 Full Demo 的数据和传统 Bundle。要验证纯装箱算法，打开 Packer Benchmark。
+
+使用 LLM 接入时，从[Harness 操作手册](Packages/com.ck.dynamicatlas/Documentation~/LLMEntrance.md)开始。UnitySkills 可启动并查询整套用例；也可以用 Unity 菜单、Play Mode 和日志完成验证。
 
 ## 🏗️ 技术栈
 
@@ -126,18 +70,7 @@ POST /skill/dynamicatlas_benchmark_run    {}          # 触发装箱基准
 | [K4os.Compression.LZ4](https://github.com/MiloszKrajewski/K4os.Compression.LZ4) | MIT | LZ4 压缩 |
 | [Kenney Game Assets](https://kenney.nl/assets) | CC0 | Demo 示例图集素材（仅 Sample） |
 
-## 🧰 技术细节（待补充）
-
-> 本节由作者撰写。建议大纲：
->
-> 1. **问题与动机** — 传统 SpriteAtlas 的痛点（构建期固定、内存碎片、加载卡顿）
-> 2. **总体设计** — 协调器 + 装箱 + 双流的职责切分（配 [Architecture.md](Packages/com.ck.dynamicatlas/Documentation~/Architecture.md) 图）
-> 3. **装箱算法** — Guillotine 空闲链表分桶 / Rect 位图跳跃表、双缓冲重排
-> 4. **IO 与内存** — 块压缩布局、常驻阈值、容器池、零 GC 设计
-> 5. **性能数据** — Benchmark 跑分（耗时/利用率）对比表
-> 6. **权衡与限制** — 适用场景、已知边界
-
-## � 项目文档
+## 项目文档
 
 > 本 README 是文档总路由起点。开发过程文档统一归档在 [`MD/`](MD/)，按功能分组：
 
@@ -168,6 +101,7 @@ POST /skill/dynamicatlas_benchmark_run    {}          # 触发装箱基准
 
 - 包使用文档：[包 README](Packages/com.ck.dynamicatlas/README.md) · [架构](Packages/com.ck.dynamicatlas/Documentation~/Architecture.md) · [API](Packages/com.ck.dynamicatlas/Documentation~/API.md) · [测试](Packages/com.ck.dynamicatlas/Documentation~/Testing.md) · [LLM 接入](Packages/com.ck.dynamicatlas/Documentation~/LLMEntrance.md)
 - 第三方声明：[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
+- [Android 怎么读取图集文件](Packages/com.ck.dynamicatlas/Documentation~/AndroidAssetStream.md) 说明了两个自研 Android 库的用途，以及以后怎样补写和验证。
 
 ## 📂 仓库结构
 
@@ -183,8 +117,9 @@ CK_DynamicAtlas/                      ← 完整 Unity 工程（包的开发/测
 ## 🗺️ 路线图
 
 - [ ] MCP tool 薄封装（复用现有 static 入口）
-- [ ] 干净工程端到端安装验证
-- [ ] Standalone / Android Player 构建冒烟
+- [x] 在空白 Unity 工程安装并运行示例
+- [x] Windows Player 构建并运行 Quick Start
+- [ ] Android 真机验证读取与显示
 - [ ] RectPacker 路径启用（`packerGridSize`/`packerBuckets` 预留）
 
 ## 🤝 贡献

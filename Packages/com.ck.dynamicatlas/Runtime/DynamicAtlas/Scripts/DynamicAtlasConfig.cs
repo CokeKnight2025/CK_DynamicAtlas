@@ -126,8 +126,8 @@ namespace CK.DynamicAtlas.Runtime
         [Tooltip("压缩后输出目录（相对于 StreamingAssets）")]
         public string compressionOutputDirectory = "Atlas";
 
-        [Tooltip("压缩时单张图片最大允许边长（像素）")]
-        public int compressionMaxTextureSize = 512;
+        [Tooltip("压缩时单张图片最大允许边长（像素，含两侧 Padding；默认 520 可容纳 512 像素源图及默认 Padding）")]
+        public int compressionMaxTextureSize = 520;
 
         [Tooltip("是否启用 LZ4 压缩（减小 StreamingAssets 体积，运行时自动解压）")]
         public bool useLZ4Compression = true;

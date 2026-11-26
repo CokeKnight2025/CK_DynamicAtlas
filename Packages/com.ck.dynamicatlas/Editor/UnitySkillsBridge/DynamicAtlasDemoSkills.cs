@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Reflection;
 using CK.DynamicAtlas.Editor;
 using UnityEditor;
@@ -32,7 +31,7 @@ namespace CK.DynamicAtlas.Editor.UnitySkillsBridge
             return null;
         }
 
-        private static object InvokeStaticBool(string typeName, string methodName, object[] args, out string error)
+        private static object InvokeStatic(string typeName, string methodName, object[] args, out string error)
         {
             error = null;
             var t = FindType(typeName);
@@ -83,7 +82,7 @@ namespace CK.DynamicAtlas.Editor.UnitySkillsBridge
             var notPlaying = NotPlayingHint();
             if (notPlaying != null) return notPlaying;
 
-            var result = InvokeStaticBool(DemoTypeName, "RunTest", new object[] { testName }, out var error);
+            var result = InvokeStatic(DemoTypeName, "RunTest", new object[] { testName }, out var error);
             if (result == null) return new { success = false, error };
 
             bool triggered = result is bool b && b;
@@ -99,40 +98,32 @@ namespace CK.DynamicAtlas.Editor.UnitySkillsBridge
         }
 
         [UnitySkill("dynamicatlas_demo_run_all",
-            "Run all DynamicAtlas Demo tests sequentially in Play Mode (triggers each by name). Returns per-test triggered flags. Performance timing is NOT measured here; use it for correctness/smoke verification.",
+            "Start the sequential Demo suite in Play Mode. mode: current, Dynamic or Traditional. Poll dynamicatlas_demo_get_status with the returned runId.",
             Category = SkillCategory.Test, Operation = SkillOperation.Execute,
-            Tags = new[] { "dynamicatlas", "demo", "test", "all", "smoke" },
-            Outputs = new[] { "total", "triggeredCount", "results" },
-            MayEnterPlayMode = false, SupportsDryRun = true)]
-        public static object DemoRunAll()
+            Tags = new[] { "dynamicatlas", "demo", "test", "all" },
+            Outputs = new[] { "success", "runId", "state", "mode", "results" }, SupportsDryRun = true)]
+        public static object DemoRunAll(string mode = "current")
         {
-            var notPlaying = NotPlayingHint();
-            if (notPlaying != null) return notPlaying;
+            return SuiteResponse("StartSuite", mode, "Scene not ready, invalid mode, or suite already running.");
+        }
 
-            var type = FindType(DemoTypeName);
-            if (type == null)
-                return new { success = false, error = $"未找到类型 {DemoTypeName}。请确认已导入 Dynamic Atlas Demo Sample。" };
+        [UnitySkill("dynamicatlas_demo_get_status",
+            "Poll a Demo suite by runId. Terminal states: passed, failed, timedOut. Each result includes expectedBindings, actualBindings and reason.",
+            Category = SkillCategory.Test, Operation = SkillOperation.Query, ReadOnly = true,
+            Tags = new[] { "dynamicatlas", "demo", "test", "status" },
+            Outputs = new[] { "success", "runId", "state", "mode", "results" })]
+        public static object DemoGetStatus(string runId)
+        {
+            return SuiteResponse("GetSuiteStatus", runId, "Unknown or expired runId.");
+        }
 
-            var testsField = type.GetField("AvailableTests", BindingFlags.Public | BindingFlags.Static);
-            var names = testsField?.GetValue(null) as string[] ?? Array.Empty<string>();
-
-            var results = new List<object>();
-            int ok = 0;
-            foreach (var n in names)
-            {
-                var r = InvokeStaticBool(DemoTypeName, "RunTest", new object[] { n }, out var err);
-                bool triggered = r is bool bb && bb;
-                if (triggered) ok++;
-                results.Add(new { testName = n, triggered, error = err });
-            }
-            return new
-            {
-                success = ok == names.Length,
-                total = names.Length,
-                triggeredCount = ok,
-                results,
-                message = "逐个触发完成。性能数字请以人工全速 Play 的 Benchmark 为准。"
-            };
+        private static object SuiteResponse(string method, string argument, string unavailable)
+        {
+            var hint = NotPlayingHint();
+            if (hint != null) return hint;
+            var snapshot = InvokeStatic(DemoTypeName, method, new object[] { argument }, out var error);
+            if (snapshot == null) return new { success = false, error = error ?? unavailable };
+            return snapshot;
         }
 
         [UnitySkill("dynamicatlas_benchmark_run",
@@ -146,7 +137,7 @@ namespace CK.DynamicAtlas.Editor.UnitySkillsBridge
             var notPlaying = NotPlayingHint();
             if (notPlaying != null) return notPlaying;
 
-            var result = InvokeStaticBool(BenchmarkTypeName, "StartAllBenchmarks", null, out var error);
+            var result = InvokeStatic(BenchmarkTypeName, "StartAllBenchmarks", null, out var error);
             if (result == null) return new { success = false, error };
 
             bool triggered = result is bool b && b;
@@ -161,15 +152,23 @@ namespace CK.DynamicAtlas.Editor.UnitySkillsBridge
         }
 
         [UnitySkill("dynamicatlas_verify_install",
-            "Verify the DynamicAtlas package is ready: package resolvable via PackageInfo (name/version/source/revision), core assemblies present, atlas streaming data present under StreamingAssets, and which samples are imported. Read-only; use before running demo/benchmark skills.",
+            "Verify the DynamicAtlas package is ready: package resolvable via PackageInfo (name/version/source/revision), core assemblies present, atlas streaming data present under StreamingAssets, and which samples are imported. dataset (optional) selects which atlas dataset to check: empty = default 'Atlas', 'quickstart' = QuickStartAtlas. Data-ready requires manifest + data files + NO leftover .incomplete marker. Read-only; use before running demo/benchmark skills.",
             Category = SkillCategory.Test, Operation = SkillOperation.Query,
-            Tags = new[] { "dynamicatlas", "verify", "install", "check", "ready" },
-            Outputs = new[] { "packageInstalled", "packageVersion", "assemblies", "streamingDataReady", "samplesImported", "ready" },
+            Tags = new[] { "dynamicatlas", "verify", "install", "check", "ready", "quickstart" },
+            Outputs = new[] { "packageInstalled", "packageVersion", "assemblies", "dataset", "streamingDataReady", "incompleteMarkerFound", "samplesImported", "ready" },
             ReadOnly = true, Mode = SkillMode.SemiAuto)]
-        public static object VerifyInstall()
+        public static object VerifyInstall(string dataset = null)
         {
-            var v = DynamicAtlasEditorService.VerifyInstall();
+            var v = DynamicAtlasEditorService.VerifyInstall(dataset);
             bool ready = v.PackageReady && v.DataReady;
+
+            string message;
+            if (ready)
+                message = $"包已就绪（{v.PackageName}@{v.PackageVersion}，{v.PackageSource}）：核心程序集与数据集 {v.Dataset} 图集数据齐备。";
+            else if (v.PackageReady && v.IncompleteMarkerFound)
+                message = $"数据集 {v.Dataset} 存在未完成标记（上次生成未完整提交）：请重新生成图集数据后再使用。";
+            else
+                message = $"包未完全就绪：packageReady={v.PackageReady}, dataReady={v.DataReady}（dataset={v.Dataset}）。请检查程序集与 StreamingAssets 图集数据（可先调用 dynamicatlas_generate_atlas_data）。";
 
             return new
             {
@@ -177,15 +176,15 @@ namespace CK.DynamicAtlas.Editor.UnitySkillsBridge
                 packageInstalled = v.PackageReady,
                 package = new { name = v.PackageName, version = v.PackageVersion, source = v.PackageSource, resolvedPath = v.ResolvedPath },
                 assemblies = v.Assemblies,
+                dataset = v.Dataset,
                 streamingDataReady = v.DataReady,
                 manifestPath = v.ManifestPath,
                 manifestFound = v.ManifestFound,
                 sasDataFileCount = v.SasDataFileCount,
-                samplesImported = new { dynamicAtlasDemo = v.DemoImported, packerBenchmark = v.BenchmarkImported },
+                incompleteMarkerFound = v.IncompleteMarkerFound,
+                samplesImported = new { dynamicAtlasDemo = v.DemoImported, packerBenchmark = v.BenchmarkImported, quickStart = v.QuickStartImported },
                 ready,
-                message = ready
-                    ? $"包已就绪（{v.PackageName}@{v.PackageVersion}，{v.PackageSource}）：核心程序集与图集流式数据齐备。"
-                    : $"包未完全就绪：packageReady={v.PackageReady}, dataReady={v.DataReady}。请检查程序集与 StreamingAssets 图集数据（可先调用 dynamicatlas_generate_atlas_data）。"
+                message
             };
         }
     }

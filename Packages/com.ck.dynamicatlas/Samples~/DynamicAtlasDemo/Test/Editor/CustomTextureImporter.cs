@@ -1,3 +1,4 @@
+using System;
 using UnityEditor;
 using UnityEngine;
 
@@ -5,22 +6,32 @@ namespace CK.DynamicAtlas.Demo.Editor
 {
 public class CustomTextureImporter : AssetPostprocessor
 {
+    public override uint GetVersion() => 1;
+
     // 目标文件夹从 Editor 配置读取（默认 "Assets/Atlas"，须以 "Assets/" 开头、用正斜杠）
     private static string TargetFolder => CK.DynamicAtlas.Editor.DynamicAtlasEditorConfig.Default.textureImporterTargetFolder;
 
     void OnPreprocessTexture()
     {
-        // 1. 检查导入的资源路径是否以目标文件夹开头
-        if (!assetPath.StartsWith(TargetFolder))
+        // 同时覆盖用户图集目录和两种 Package Manager Sample 导入布局。
+        bool isConfiguredTarget = assetPath.StartsWith(TargetFolder, StringComparison.Ordinal);
+        bool isSampleTarget = assetPath.IndexOf("/DynamicAtlasDemo/Atlas/", StringComparison.Ordinal) >= 0 ||
+                              assetPath.IndexOf("/Dynamic Atlas Demo/Atlas/", StringComparison.Ordinal) >= 0;
+        if (!isConfiguredTarget && !isSampleTarget)
         {
-            return; // 如果不在目标文件夹内，则不进行处理
+            return;
         }
 
         // 获取当前的 TextureImporter
         TextureImporter importer = (TextureImporter)assetImporter;
         if (importer == null) return;
 
-        // 2. 根据平台设置不同的压缩格式
+        // Unity 仅在关闭 NPOT 缩放时为非二次幂 Sprite 保留可供 SpriteAtlas 引用的子资源。
+        importer.npotScale = importer.textureType == TextureImporterType.Sprite
+            ? TextureImporterNPOTScale.None
+            : TextureImporterNPOTScale.ToNearest;
+
+        // 根据平台设置不同的压缩格式
 
         // Standalone (PC/Mac/Linux) -> DXT5
         SetPlatformTextureSettings(importer, "Standalone", TextureImporterFormat.DXT5);

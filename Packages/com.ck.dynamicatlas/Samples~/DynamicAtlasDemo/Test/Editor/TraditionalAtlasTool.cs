@@ -193,8 +193,7 @@ public class TraditionalAtlasTool
         AssetImporter atlasImporter = AssetImporter.GetAtPath(atlasPath);
         if (atlasImporter != null)
         {
-            string relativeName = folderPath.Replace("Assets/", "").Replace("/", "_").ToLower();
-            string abName = $"test_atlas_{relativeName}";
+            string abName = $"test_atlas_atlas_{folderName.ToLowerInvariant()}";
 
             atlasImporter.assetBundleName = abName;
             atlasImporter.assetBundleVariant = "bundle";

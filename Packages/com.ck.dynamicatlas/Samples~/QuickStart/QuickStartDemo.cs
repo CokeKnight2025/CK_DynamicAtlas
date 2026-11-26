@@ -50,6 +50,7 @@ namespace CK.DynamicAtlas.Samples.QuickStart
 
         private AtlasManager _manager;
         private DynamicAtlasConfig _cfg;
+        private GameObject _runtimeHost; // 承载 Manager 及其依赖组件的专用子 GameObject
         private readonly Dictionary<string, SpriteRenderer> _views = new Dictionary<string, SpriteRenderer>();
         private float _usageBeforeRelease;
 
@@ -67,7 +68,11 @@ namespace CK.DynamicAtlas.Samples.QuickStart
             StartCoroutine(Co_RunDemo());
         }
 
-        /// <summary>释放上一轮 Manager/Sprite/配置，保证重复运行从干净状态开始。</summary>
+        /// <summary>
+        /// 释放上一轮运行时宿主（Manager 及其依赖组件所在的专用子 GameObject）、
+        /// Sprite 视图与配置，保证重复运行从干净状态开始——
+        /// 整体销毁子对象可避免在同一 GameObject 上残留已初始化的 Packer/Streamer 依赖组件。
+        /// </summary>
         private void ResetState()
         {
             foreach (var kv in _views)
@@ -81,10 +86,17 @@ namespace CK.DynamicAtlas.Samples.QuickStart
             _usagePercent = 0f;
             _usageBeforeRelease = 0f;
 
-            if (_manager != null)
+            if (_runtimeHost != null)
             {
-                _manager.FreeAll(); // 释放池化容器与已加载区域（组件销毁由 OnDestroy 收尾）
-                Destroy(_manager);
+                var manager = _runtimeHost.GetComponent<AtlasManager>();
+                if (manager != null) manager.FreeAll(); // 释放池化容器与已加载区域（组件销毁由 Destroy 收尾）
+                Destroy(_runtimeHost);
+                _runtimeHost = null;
+                _manager = null;
+            }
+            else if (_manager != null)
+            {
+                _manager.FreeAll();
                 _manager = null;
             }
             if (_cfg != null)
@@ -101,12 +113,15 @@ namespace CK.DynamicAtlas.Samples.QuickStart
 
             yield return null; // 等待上一轮 AtlasManager 组件销毁收尾（重复运行场景）
 
-            // 1) 初始化
+            // 1) 初始化：Manager 及依赖组件放到专用子 GameObject，重复运行时整体销毁重建。
+            // 宿主对象当帧即生效（不等 Destroy 收尾），保证后续 Init/EnsureRegionLoaded 拿到的是新实例。
             _cfg = ScriptableObject.CreateInstance<DynamicAtlasConfig>();
             _cfg.atlasSize = atlasSize;
             _cfg.atlasBaseDirectory = AtlasBaseDir;
             _cfg.enableDebugCanvas = false;
-            _manager = gameObject.AddComponent<AtlasManager>();
+            _runtimeHost = new GameObject("AtlasRuntime");
+            _runtimeHost.transform.SetParent(transform, false);
+            _manager = _runtimeHost.AddComponent<AtlasManager>();
             _manager.Init(_cfg);
             _manager.Handler = this;
             Log($"已初始化 AtlasManager（atlasSize={atlasSize}, base={AtlasBaseDir}, format={_cfg.GetPlatformTextureFormat()}）");
@@ -168,7 +183,11 @@ namespace CK.DynamicAtlas.Samples.QuickStart
         {
             // 重排已由 Full Demo/Tests 验证；此处仅保持已显示 Sprite 与新布局同步
             if (_views.TryGetValue($"{atlasName}/{spriteName}", out var sr) && sr != null)
+            {
+                var old = sr.sprite;
                 sr.sprite = Sprite.Create(newAtlasTexture, newPixelRect, new Vector2(0.5f, 0.5f), _cfg.defaultPixelsPerUnit);
+                if (old != null) Destroy(old);
+            }
         }
 
         public void OnDataReleased(string atlasName, string spriteName)
@@ -187,6 +206,15 @@ namespace CK.DynamicAtlas.Samples.QuickStart
             foreach (var kv in _views)
                 if (kv.Value != null && kv.Value.sprite != null) Destroy(kv.Value.sprite);
             _views.Clear();
+            // 运行时宿主是本组件创建的子对象；随本对象销毁一并清理（避免残留后台任务）。
+            if (_runtimeHost != null)
+            {
+                if (Application.isPlaying) Destroy(_runtimeHost);
+#if UNITY_EDITOR
+                else DestroyImmediate(_runtimeHost);
+#endif
+                _runtimeHost = null;
+            }
             if (_cfg != null)
             {
 #if UNITY_EDITOR

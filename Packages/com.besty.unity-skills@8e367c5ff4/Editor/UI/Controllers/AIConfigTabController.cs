@@ -8,7 +8,7 @@ namespace UnitySkills
 {
     /// <summary>
     /// AI Config Tab — one card per supported Agent (Claude Code / VS Code Copilot /
-    /// Codex / Antigravity / Cursor / OpenCode) plus a Custom Agent card.
+    /// Kimi Code / Codex / Antigravity / Cursor / OpenCode) plus a Custom Agent card.
     /// Cards are built dynamically so adding a new agent only requires one
     /// entry in _agentConfigs.
     /// </summary>
@@ -86,6 +86,14 @@ namespace UnitySkills
                 },
                 new AgentConfig
                 {
+                    nameDisplay = "Kimi Code",
+                    isProjInstalled = () => SkillInstaller.IsKimiProjectInstalled,
+                    isGlobInstalled = () => SkillInstaller.IsKimiGlobalInstalled,
+                    installFunc = SkillInstaller.InstallKimi,
+                    uninstallFunc = SkillInstaller.UninstallKimi
+                },
+                new AgentConfig
+                {
                     id = "codex", brandClass = "brand-codex",
                     nameDisplay = "Codex",
                     isProjInstalled = () => SkillInstaller.IsCodexProjectInstalled,
@@ -154,18 +162,18 @@ namespace UnitySkills
             head.style.flexDirection = FlexDirection.Row;
             head.style.alignItems = Align.Center;
 
-            var icon = new VisualElement();
-            icon.AddToClassList("agent-icon");
-            icon.AddToClassList(cfg.brandClass);
-            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>($"{IconsFolder}/{cfg.id}.png");
+            var tex = cfg.id == null ? null : AssetDatabase.LoadAssetAtPath<Texture2D>($"{IconsFolder}/{cfg.id}.png");
             if (tex != null)
             {
+                var icon = new VisualElement();
+                icon.AddToClassList("agent-icon");
+                icon.AddToClassList(cfg.brandClass);
                 // Use backgroundImage instead of Image.image — more reliable in
                 // Editor windows under UI Toolkit 2022.3+. Also lets USS tint.
                 icon.style.backgroundImage = new StyleBackground(tex);
                 icon.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+                head.Add(icon);
             }
-            head.Add(icon);
 
             var nameLabel = new Label(cfg.nameDisplay);
             nameLabel.AddToClassList("agent-name");

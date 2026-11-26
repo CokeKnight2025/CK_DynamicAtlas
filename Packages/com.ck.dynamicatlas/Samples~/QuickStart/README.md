@@ -15,7 +15,7 @@
 1. **生成数据**（Editor）：菜单 `Tools/CK/DynamicAtlas/Samples/QuickStart/Generate Data`
    - 把 `Emotes/` 素材按固定清单复制成分组源图 → 调用核心压缩管线 → 覆盖生成到 `StreamingAssets/QuickStartAtlas/`（固定目录，不影响其他数据集）。导入格式与运行时默认配置一致（Standalone=DXT5、Android=ASTC_4x4），无需手工调整。
 2. **运行**：打开随附的 `QuickStart.unity` 场景直接 Play（`QuickStartDemo` 组件已挂好并勾选 `autoRun`）。
-   - 也可在自己的场景里手动挂 `QuickStartDemo` 组件；Inspector 右键组件标题选 `Run Demo` 可手动触发（重复运行前会自动释放上一轮状态）。
+   - 也可在自己的场景里手动挂 `QuickStartDemo` 组件；Inspector 右键组件标题选 `Run Demo` 可手动触发。重复运行时，上一轮承载 `AtlasManager` 及其依赖组件的专用子对象（`AtlasRuntime`）会被整体销毁重建，不留重复依赖组件或后台任务。
 3. **看结果**：Console 输出 3 项判定——
    - `[判定1]` 全部加载成功且图集占用 > 0
    - `[判定2]` 已创建可显示 Sprite
