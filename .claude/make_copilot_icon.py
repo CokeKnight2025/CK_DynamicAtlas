@@ -1,6 +1,8 @@
 # GitHub Copilot-style icon v2 for the UnitySkills AI Config panel.
 # Cleaner glyph: two interlocking rings + spark accents.
 
+from pathlib import Path
+
 from PIL import Image, ImageDraw
 
 SIZE = 128
@@ -32,7 +34,9 @@ def main():
         d.ellipse([cx + dx - rr, cy + dy - rr, cx + dx + rr, cy + dy + rr],
                   fill=(255, 205, 90, 255))
 
-    img.save(r"Packages/com.besty.unity-skills@8e367c5ff4/Editor/UI/Icons/copilot.png")
+    repo_root = Path(__file__).resolve().parents[1]
+    icons = repo_root / "Packages/com.besty.unity-skills@8e367c5ff4/Editor/UI/Icons"
+    img.save(icons / "copilot.png")
     print("saved copilot.png v2")
 
 

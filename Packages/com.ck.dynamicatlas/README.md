@@ -30,6 +30,8 @@ UnityEditor.PackageManager.Client.Add("ssh://git@github.com/CokeKnight2025/CK_Dy
 
 ## 快速上手
 
+Quick Start 和 Full Demo 随包提供的测试图片来自 [Kenney Game Assets](https://kenney.nl/assets)，采用 CC0。Quick Start 使用其中的 [Emotes Pack](https://kenney.nl/assets/emotes-pack)。[素材来源与许可](THIRD-PARTY-NOTICES.md#3-kenney-game-assets-demo-sample-sprites)
+
 1. 在 Package Manager 选中 CK Dynamic Atlas，打开 **Samples → Quick Start → Import**。
 2. 在编辑模式执行 **Tools → CK → DynamicAtlas → Samples → QuickStart → Generate Data**。示例将 30 张自带素材生成到 `StreamingAssets/QuickStartAtlas` 的三个图集。
 3. 打开导入的 `QuickStart.unity` 并 Play。默认加载 15 张、创建 15 个视图，释放第一组后保留 10 张。Console 中三项判定和最终 PASS 表示闭环完成。
@@ -43,6 +45,8 @@ UnityEditor.PackageManager.Client.Add("ssh://git@github.com/CokeKnight2025/CK_Dy
 **装箱基准**：导入 Packer Benchmark，打开 `Benchmark.unity` 并 Play，点击“开始全套测试”。它独立运行常规插拔、极端插拔与饱和填充。
 
 ## Android 真机实践
+
+iOS 尚未做 Player 构建和真机验证。下文的 Android 结果来自单台设备，无法保证其他机型、系统版本或 GPU 的兼容性。接入前请在目标设备上验证打包、图集读取和显示。
 
 在一个接入本包的游戏项目中，我们用同一台 Android 真机、相同账号进度，以高画质和目标 30 FPS 遍历了 33 个 UI 页面或页签。整体体验令人满意。两次独立重启后，主界面和侧栏面板的图标均正常显示。
 
@@ -162,7 +166,7 @@ StreamingAssets/Atlas/
 
 ## 平台支持
 
-- Standalone / Android / iOS（Unity 2022.3+，URP 无关，核心仅依赖 ugui 与标准模块）。
+- 需要 Unity 2022.3 或更高版本。已验证 Windows Player 和一台 Android 真机，iOS 待验证。核心包与 URP 无关，依赖 ugui 与标准模块。
 - Android 需 `com.unity.modules.androidjni`（已在 `package.json` 声明）。
 
 ## 许可证

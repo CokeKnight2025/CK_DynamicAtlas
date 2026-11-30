@@ -2,6 +2,8 @@
 # Unity-style hexagon + spark/bolt, on transparent + dark variants.
 
 import math
+from pathlib import Path
+
 from PIL import Image, ImageDraw
 
 SIZE = 1024
@@ -91,5 +93,6 @@ def make_logo(path, bg_style="gradient", size=SIZE):
     print("saved", path)
 
 
-make_logo(r".claude/unity-skills-logo.png", "gradient")
-make_logo(r".claude/unity-skills-logo-flat.png", "flat")
+output_dir = Path(__file__).resolve().parent
+make_logo(output_dir / "unity-skills-logo.png", "gradient")
+make_logo(output_dir / "unity-skills-logo-flat.png", "flat")

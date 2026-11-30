@@ -20,6 +20,8 @@ For local development, embed the package folder at `Packages/com.ck.dynamicatlas
 
 ## Quick Start
 
+The test images bundled with Quick Start and Full Demo come from [Kenney Game Assets](https://kenney.nl/assets) under CC0. Quick Start uses the [Emotes Pack](https://kenney.nl/assets/emotes-pack). [Asset credits](THIRD-PARTY-NOTICES_EN.md#3-kenney-game-assets-demo-sample-sprites)
+
 1. In Package Manager select **CK Dynamic Atlas → Samples → Quick Start → Import**.
 2. In Edit mode, run **Tools → CK → DynamicAtlas → Samples → QuickStart → Generate Data**. This prepares three groups from 30 included images under `StreamingAssets/QuickStartAtlas`.
 3. Open `QuickStart.unity` and enter Play mode. With defaults, the sample loads 15 icons, creates 15 views and releases five icons. The Console reports three checks followed by PASS.
@@ -33,6 +35,8 @@ For a side-by-side comparison, import **Dynamic Atlas Demo** and run **Tools →
 For the allocator alone, import **Packer Benchmark**, open `Benchmark.unity`, enter Play mode and click **开始全套测试** (run the full suite). It exercises normal and extreme allocation/free patterns and saturation.
 
 ## Android device results
+
+iOS still needs Player build and on-device validation. The Android results below cover one device. Compatibility across other devices, OS versions and GPUs cannot be guaranteed. Verify packaging, atlas reads and rendering on your target devices before adopting the package.
 
 In an integrated game, we visited 33 screens or tabs on one Android device with the same account progression, high graphics quality and a 30 FPS target. We were pleased with the experience. Icons on the main screen and side panel displayed correctly after two independent restarts.
 
@@ -116,4 +120,4 @@ Generation validates inputs and outputs before replacement. A successful run rep
 
 ## Platforms and license
 
-Targets include Standalone, Android and iOS with Unity 2022.3 or later. The core is independent of URP. The package manifest includes Android JNI support. Distributed under [Mulan PSL v2](LICENSE_EN.md). See the [third-party notices](THIRD-PARTY-NOTICES_EN.md) and [component inventory](Documentation~/ThirdParty_EN.md).
+The package requires Unity 2022.3 or later. Windows Player and one Android integration have been verified. iOS verification is pending. The core is independent of URP. The package manifest includes Android JNI support. Distributed under [Mulan PSL v2](LICENSE_EN.md). See the [third-party notices](THIRD-PARTY-NOTICES_EN.md) and [component inventory](Documentation~/ThirdParty_EN.md).

@@ -50,11 +50,15 @@ flowchart LR
 
 ## Android device results
 
+iOS still needs Player build and on-device validation. The Android results below cover one device. Compatibility across other devices, OS versions and GPUs cannot be guaranteed. Verify packaging, atlas reads and rendering on your target devices before adopting the package.
+
 We visited 33 screens or tabs in an integrated game on one Android device at high quality with a 30 FPS target. We were pleased with the experience. The tester noticed no obvious stutter. After two independent restarts, icons appeared correctly on both the main screen and the side panel. Across five panel openings, all 550 Sprite requests succeeded. Median panel-ready time was 193.4 ms.
 
 The largest difference in Canvas draw batches was on the side panel. The conventional build recorded **72 batches**, and the dynamic build recorded **55 in each of three captures**. Two other panels differed by one batch and zero batches. The builds and capture conditions differed. Resident dynamic page counts were unavailable, so the actual GPU memory saving remains unmeasured. The integrated game also used its own page management and tied icon references to panel lifetimes. [Measurements, memory assumptions and integration details](Packages/com.ck.dynamicatlas/README_EN.md#android-device-results)
 
 ## Try it
+
+The test images bundled with Quick Start and Full Demo come from [Kenney Game Assets](https://kenney.nl/assets) under CC0. Quick Start uses the [Emotes Pack](https://kenney.nl/assets/emotes-pack). [Asset credits](Packages/com.ck.dynamicatlas/THIRD-PARTY-NOTICES_EN.md#3-kenney-game-assets-demo-sample-sprites)
 
 1. In Package Manager, import **Samples → Quick Start**. Select **Tools → CK → DynamicAtlas → Samples → QuickStart → Generate Data**, open `QuickStart.unity` and enter Play mode. Look for the load, display and release checks followed by PASS. [Quick Start guide](Packages/com.ck.dynamicatlas/Samples~/QuickStart/README_EN.md)
 2. Bind your own coin icon to two views. Close one, repack while the other is visible, then close the last view. [First integration](Packages/com.ck.dynamicatlas/Documentation~/FirstIntegration_EN.md)

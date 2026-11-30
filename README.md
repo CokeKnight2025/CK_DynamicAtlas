@@ -57,11 +57,15 @@ flowchart LR
 
 ## Android 真机实践
 
+iOS 尚未做 Player 构建和真机验证。下文的 Android 结果来自单台设备，无法保证其他机型、系统版本或 GPU 的兼容性。接入前请在目标设备上验证打包、图集读取和显示。
+
 我们在实际游戏项目中用一台 Android 真机，以高画质、目标 30 FPS 遍历了 33 个 UI 页面或页签。整体体验令人满意，测试者在这台设备上没有感到明显卡顿。两次重启后，主界面和侧栏面板的图标均正常显示。五次打开侧栏共请求 Sprite 550 次，全部成功，整窗就绪时间的中位数为 193.4 ms。
 
 同机抓帧时，侧栏面板的 Canvas 绘制批次差距最大，普通图集包为 **72 批**，DynamicAtlas 包三次抓帧均为 **55 批**。另外两个面板分别相差 1 批和 0 批。本轮没有采到动态图集的实际驻留页数，显存收益仍需在相同画面下验证。接入项目还统一了 UI 图标的加载入口，由界面管理所持引用。[查看接入方式与详细数据](Packages/com.ck.dynamicatlas/README.md#android-真机实践)
 
 ## 装好后试一试
+
+Quick Start 和 Full Demo 随包提供的测试图片来自 [Kenney Game Assets](https://kenney.nl/assets)，采用 CC0。Quick Start 使用其中的 [Emotes Pack](https://kenney.nl/assets/emotes-pack)。[素材来源与许可](Packages/com.ck.dynamicatlas/THIRD-PARTY-NOTICES.md#3-kenney-game-assets-demo-sample-sprites)
 
 1. 在包的 **Samples** 页导入 **Quick Start**，执行 **Tools → CK → DynamicAtlas → Samples → QuickStart → Generate Data**，打开 `QuickStart.unity` 并 Play。Console 应有加载、显示、释放三项通过。
 2. [换成自己的金币图标](Packages/com.ck.dynamicatlas/Documentation~/FirstIntegration.md)，让两个视图共享它，关闭一个后触发重排，再关闭最后一个。
