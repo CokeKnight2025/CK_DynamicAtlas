@@ -2,6 +2,8 @@
 
 # CK Dynamic Atlas
 
+中文 · [English](README_EN.md)
+
 **让背包、商店和图鉴按需加载图标。** 游戏把当前要显示的图片放进一张共享纹理，界面关闭后可以把空间还回去。
 
 [![Unity](https://img.shields.io/badge/Unity-2022.3%2B-black?logo=unity)](Packages/com.ck.dynamicatlas/package.json)
@@ -9,7 +11,9 @@
 [![UPM](https://img.shields.io/badge/UPM-ready-green)](Packages/com.ck.dynamicatlas)
 [![UnitySkills](https://img.shields.io/badge/UnitySkills-REST-orange)](Packages/com.ck.dynamicatlas/Documentation~/LLMEntrance.md)
 
-[包文档](Packages/com.ck.dynamicatlas/README.md) · [架构](Packages/com.ck.dynamicatlas/Documentation~/Architecture.md) · [API](Packages/com.ck.dynamicatlas/Documentation~/API.md) · [项目文档](#项目文档)
+[适用场景](#适用场景与设计取舍) · [Android 真机结果](#android-真机实践) · [文档导航](#项目文档)
+
+[安装](#让-ai-帮你安装) · [接入第一张图](Packages/com.ck.dynamicatlas/Documentation~/FirstIntegration.md) · [LLM / Harness](Packages/com.ck.dynamicatlas/Documentation~/LLMEntrance.md)
 
 </div>
 
@@ -31,7 +35,15 @@ UnityEditor.PackageManager.Client.Add("ssh://git@github.com/CokeKnight2025/CK_Dy
 
 ## 适用场景与设计取舍
 
-背包、商店、图鉴各有数千张图标，而一个界面只显示几十张。资源可以预先生成，显示组合则由运行时决定。业务用图集名和图片名请求区域，释放后留下的碎片由水位机制触发重排。重排短时需要第二张图集纹理，显示层也要把仍在使用的 Sprite 切换到新位置。源图固定成组、整组常驻的界面，可直接用 Full Demo 的传统 SpriteAtlas 路径作对照。
+比如图鉴有几千张图标，玩家筛选后只看到几十张。可以在构建前准备好每张图的数据，运行时再按当前列表把需要的图放进共享纹理。两个视图用到同一图标时可以共享区域，最后一个视图归还引用后，这块空间就能留给下一张图。
+
+| 你的界面有什么特点 | 选型时看什么 |
+| --- | --- |
+| 图标多，同时可见的少，组合经常变化 | 按需装入可以复用图集空间。来自不同源图集的图标也有机会合批，实际批次取决于画面的材质和绘制顺序。 |
+| 素材总是一起出现、一起驻留 | 传统 SpriteAtlas 可以在构建时排好，运行时省去请求、装箱和重排，更简单。 |
+| 首开时必须立即显示全部图标，或显存峰值很紧 | 动态加载要等读取和上传，重排时新旧纹理会短暂共存。选型时优先对照目标机的首开耗时和峰值显存。 |
+
+接到已有项目时，可以沿用原来的 UI 图标入口。图集层负责加载和移动区域，UI 层记录哪些视图仍在用它，并在重排后更新这些视图的 Sprite。[用一张图验证这套分工](Packages/com.ck.dynamicatlas/Documentation~/FirstIntegration.md)
 
 ```mermaid
 flowchart LR
@@ -42,6 +54,12 @@ flowchart LR
     E -->|水位触发重排| F[复制到新图集]
     F -->|通知活跃视图更新| D
 ```
+
+## Android 真机实践
+
+我们在实际游戏项目中用一台 Android 真机，以高画质、目标 30 FPS 遍历了 33 个 UI 页面或页签。整体体验令人满意，测试者在这台设备上没有感到明显卡顿。两次重启后，主界面和侧栏面板的图标均正常显示。五次打开侧栏共请求 Sprite 550 次，全部成功，整窗就绪时间的中位数为 193.4 ms。
+
+同机抓帧时，侧栏面板的 Canvas 绘制批次差距最大，普通图集包为 **72 批**，DynamicAtlas 包三次抓帧均为 **55 批**。另外两个面板分别相差 1 批和 0 批。本轮没有采到动态图集的实际驻留页数，显存收益仍需在相同画面下验证。接入项目还统一了 UI 图标的加载入口，由界面管理所持引用。[查看接入方式与详细数据](Packages/com.ck.dynamicatlas/README.md#android-真机实践)
 
 ## 装好后试一试
 
@@ -56,6 +74,7 @@ flowchart LR
 > 以下为用到的技术与开源引用。详细架构见 [Architecture.md](Packages/com.ck.dynamicatlas/Documentation~/Architecture.md)。
 
 ### 核心技术
+
 - **Unity 2022.3+**（UPM 包，`Runtime`/`Editor`/`Samples~` 标准布局）
 - **Unity Burst / Collections / Mathematics** — 装箱算法原生容器与 SIMD 加速
 - **C# `unsafe` / 固定指针** — 零 GC 流式读取
@@ -64,6 +83,7 @@ flowchart LR
 - **UnitySkills REST** — AI 编辑器自动化（MCP 薄封装未实现，当前仅 REST）
 
 ### 开源引用（见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)）
+
 | 组件 | 许可 | 用途 |
 |---|---|---|
 | [guillotiere](https://github.com/nical/guillotiere)（Nicolas Silva） | MIT | Guillotine 装箱算法 Rust 原作参考 |
@@ -72,7 +92,23 @@ flowchart LR
 
 ## 项目文档
 
-> 本 README 是文档总路由起点。开发过程文档统一归档在 [`MD/`](MD/)，按功能分组：
+### 包内文档
+
+- **上手** · [包使用手册](Packages/com.ck.dynamicatlas/README.md) · [Quick Start 示例](Packages/com.ck.dynamicatlas/Samples~/QuickStart/README.md) · [接入第一张图](Packages/com.ck.dynamicatlas/Documentation~/FirstIntegration.md)
+- **集成与验证** · [LLM / Harness 指南](Packages/com.ck.dynamicatlas/Documentation~/LLMEntrance.md) · [架构](Packages/com.ck.dynamicatlas/Documentation~/Architecture.md) · [API](Packages/com.ck.dynamicatlas/Documentation~/API.md) · [测试](Packages/com.ck.dynamicatlas/Documentation~/Testing.md)
+- **平台与版本** · [Android 图集文件读取](Packages/com.ck.dynamicatlas/Documentation~/AndroidAssetStream.md) · [更新日志](Packages/com.ck.dynamicatlas/CHANGELOG.md) · [第三方声明](THIRD-PARTY-NOTICES.md)
+
+### English documentation
+
+- **Overview** · [English README](README_EN.md) · [Package manual](Packages/com.ck.dynamicatlas/README_EN.md) · [Android device results](Packages/com.ck.dynamicatlas/README_EN.md#android-device-results)
+- **Integration** · [Quick Start](Packages/com.ck.dynamicatlas/Samples~/QuickStart/README_EN.md) · [Your first icon](Packages/com.ck.dynamicatlas/Documentation~/FirstIntegration_EN.md) · [LLM / harness guide](Packages/com.ck.dynamicatlas/Documentation~/LLMEntrance_EN.md)
+- **Reference** · [Architecture](Packages/com.ck.dynamicatlas/Documentation~/Architecture_EN.md) · [API](Packages/com.ck.dynamicatlas/Documentation~/API_EN.md) · [Testing](Packages/com.ck.dynamicatlas/Documentation~/Testing_EN.md) · [Android asset reader](Packages/com.ck.dynamicatlas/Documentation~/AndroidAssetStream_EN.md)
+- **Project** · [Changelog](Packages/com.ck.dynamicatlas/CHANGELOG_EN.md) · [Project history](README_EN.md#project-history) · [License](LICENSE_EN) · [Third-party notices](THIRD-PARTY-NOTICES_EN.md)
+
+<details>
+<summary>开发记录（评估、协同与验收）</summary>
+
+开发记录按主题归档在 [MD/](MD/)。
 
 ### 01 · 评估与规划 — [`MD/01-评估与规划/`](MD/01-评估与规划/)
 
@@ -97,11 +133,7 @@ flowchart LR
 | [2026-09-09 验收实测证据](MD/03-验收与修复/2026-09-09-ContractorOwner验收实测证据.md) | 验收阻断项的可复现实测证据 |
 | [2026-09-10 修复完成报告](MD/03-验收与修复/2026-09-10-修复完成报告.md) | CO-01~CO-10 缺陷修复闭环报告 |
 
-### 包内文档
-
-- 包使用文档：[包 README](Packages/com.ck.dynamicatlas/README.md) · [架构](Packages/com.ck.dynamicatlas/Documentation~/Architecture.md) · [API](Packages/com.ck.dynamicatlas/Documentation~/API.md) · [测试](Packages/com.ck.dynamicatlas/Documentation~/Testing.md) · [LLM 接入](Packages/com.ck.dynamicatlas/Documentation~/LLMEntrance.md)
-- 第三方声明：[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
-- [Android 怎么读取图集文件](Packages/com.ck.dynamicatlas/Documentation~/AndroidAssetStream.md) 说明了两个自研 Android 库的用途，以及以后怎样补写和验证。
+</details>
 
 ## 📂 仓库结构
 
@@ -119,7 +151,7 @@ CK_DynamicAtlas/                      ← 完整 Unity 工程（包的开发/测
 - [ ] MCP tool 薄封装（复用现有 static 入口）
 - [x] 在空白 Unity 工程安装并运行示例
 - [x] Windows Player 构建并运行 Quick Start
-- [ ] Android 真机验证读取与显示
+- [x] 在接入项目的 Android 开发包中验证主界面与侧栏面板的图集读取和显示
 - [ ] RectPacker 路径启用（`packerGridSize`/`packerBuckets` 预留）
 
 ## 🤝 贡献

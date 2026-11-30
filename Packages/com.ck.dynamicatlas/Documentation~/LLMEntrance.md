@@ -12,7 +12,11 @@
 | 运行 | `dynamicatlas_open_sample_scene {"sample":"quickstart"}`，然后 `editor_play` | 打开 QuickStart.unity 并 Play。若当前场景含未保存修改，先让用户决定如何处理。 |
 | 验收 | 读取本轮 `console_get_logs` | 等本轮 Quick Start 结束，确认加载 15/15、创建 15 个视图、释放后占用回落及最终 PASS。 |
 
-接入宿主业务时，继续按[自有 PNG 与两个视图](FirstIntegration.md)验证文件名映射、共享区域所有权、重排与释放。将纹理导入格式设为与运行时配置一致，默认桌面 DXT5、移动 ASTC 4×4。
+## 从示例接到已有 UI
+
+1. 找到宿主给视图赋图、替换图标和关闭视图的代码。选一个已有的图标加载入口和一张自有 PNG，让两个视图请求同一个键。纹理导入格式与运行时配置要一致，默认桌面 DXT5、移动 ASTC 4×4。[可运行的双视图示例](FirstIntegration.md)
+2. 在这个入口记录当前视图请求的键，再调用 `EnsureRegionLoaded`，缓存命中时回调可能同步执行。复用列表项时，只给仍在请求该键的视图赋图。共享引用由宿主管理，最后一个使用者归还后才调用 `UnloadRegion`。[运行时 API](API.md)
+3. 在 Play 中确认两个视图均显示图标。关闭第一个，第二个应继续显示。触发重排，检查第二个视图已绑定新纹理上的 Sprite。关闭最后一个，确认收到 `OnDataReleased`。跑通这条路径后，再把同一入口用于其他图标。[Full Demo 的绑定与释放实现](../Samples~/DynamicAtlasDemo/Test/SpriteHandler.cs)
 
 ## Full Demo 整套验收
 
