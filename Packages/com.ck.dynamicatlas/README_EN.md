@@ -9,10 +9,10 @@ CK Dynamic Atlas loads icons into a shared texture as views request them. It sui
 Use Unity 2022.3 or later and an installation of Git that Unity can find. In **Window → Package Manager → + → Add package from git URL…**, enter:
 
 ```text
-https://github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#UPM_Test
+https://github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#upm-baseline
 ```
 
-An assistant with access to the Editor can use the same URL with `UnityEditor.PackageManager.Client.Add`. For an account using SSH, supply `ssh://git@github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#UPM_Test`. A private repository requires read access. The package is installed when **CK Dynamic Atlas** appears under **In Project** and compilation finishes successfully.
+An assistant with access to the Editor can use the same URL with `UnityEditor.PackageManager.Client.Add`. For an account using SSH, supply `ssh://git@github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#upm-baseline`. A private repository requires read access. The package is installed when **CK Dynamic Atlas** appears under **In Project** and compilation finishes successfully.
 
 > Install com.ck.dynamicatlas in the current project using the Git URL above. Check for an existing installation and preserve embedded packages and existing dependencies. Use Package Manager if available, or add the entry under dependencies in Packages/manifest.json. Wait for resolution and compilation. Report the installed version or the original error.
 

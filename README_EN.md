@@ -13,13 +13,13 @@ Load icons on demand into a shared texture in Unity. An inventory might have tho
 Use Unity 2022.3 or later with Git available to the Editor. Open **Window → Package Manager → + → Add package from git URL…** and paste:
 
 ```text
-https://github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#UPM_Test
+https://github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#upm-baseline
 ```
 
 For SSH access, use the following Editor call or paste its URL in Package Manager. Private repositories require read access for the account running Unity.
 
 ```csharp
-UnityEditor.PackageManager.Client.Add("ssh://git@github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#UPM_Test");
+UnityEditor.PackageManager.Client.Add("ssh://git@github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#upm-baseline");
 ```
 
 To delegate installation to a coding assistant, open the target Unity project and give it this prompt together with the URL above:
@@ -74,7 +74,7 @@ The UPM package uses Unity Burst, Collections and Mathematics for packing. Its C
 
 ## Repository and documentation
 
-The repository is a Unity development and test host. `Packages/com.ck.dynamicatlas/` contains the distributable Runtime, Editor, Samples and documentation. `Assets/` contains the host project's scenes, render settings and StreamingAssets. The engineering history lives in `MD/`. Dates and results in those records refer to the revisions under review at the time.
+The repository is a Unity development and test host. `Packages/com.ck.dynamicatlas/` contains the distributable Runtime, Editor, Samples and documentation. `Assets/` contains the host project's scenes, render settings and StreamingAssets. The author built the original Unity project by hand through a series of conversations with an AI assistant. You can browse it at the [manual prototype tag](https://github.com/CokeKnight2025/CK_DynamicAtlas/tree/manual-prototype). Later engineering records live in `MD/`. Dates and results in those records refer to the revisions under review at the time.
 
 - **Getting started** · [Package manual](Packages/com.ck.dynamicatlas/README_EN.md) · [Quick Start sample](Packages/com.ck.dynamicatlas/Samples~/QuickStart/README_EN.md) · [Your first icon](Packages/com.ck.dynamicatlas/Documentation~/FirstIntegration_EN.md)
 - **Integration and testing** · [LLM / harness guide](Packages/com.ck.dynamicatlas/Documentation~/LLMEntrance_EN.md) · [Architecture](Packages/com.ck.dynamicatlas/Documentation~/Architecture_EN.md) · [API](Packages/com.ck.dynamicatlas/Documentation~/API_EN.md) · [Tests](Packages/com.ck.dynamicatlas/Documentation~/Testing_EN.md)

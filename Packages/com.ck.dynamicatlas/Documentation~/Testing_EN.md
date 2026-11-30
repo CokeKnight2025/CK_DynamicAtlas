@@ -12,12 +12,12 @@ The assemblies use `defineConstraints = UNITY_INCLUDE_TESTS` and `autoReferenced
 
 ## Discover tests in a Git-installed package
 
-Add the package to the host project's `Packages/manifest.json` under `testables`. Preserve other entries. Embedded and local file installations can discover tests directly. Use the package branch shown below until a suitable release tag is available.
+Add the package to the host project's `Packages/manifest.json` under `testables`. Preserve other entries. Embedded and local file installations can discover tests directly. The example pins the package to the `upm-baseline` tag so different hosts can test the same revision.
 
 ```json
 {
   "dependencies": {
-    "com.ck.dynamicatlas": "https://github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#UPM_Test"
+    "com.ck.dynamicatlas": "https://github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#upm-baseline"
   },
   "testables": ["com.ck.dynamicatlas"]
 }
