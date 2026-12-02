@@ -34,13 +34,6 @@
                     <ui:Label name="perm-mode-hint" class="setting-hint"
                               style="margin-left: 0; margin-bottom: 6px;" />
 
-                    <ui:VisualElement name="row-panel-approval"
-                                      style="flex-direction: column; display: none;">
-                        <ui:Toggle name="perm-panel-approval-toggle" />
-                        <ui:Label name="perm-panel-approval-hint" class="setting-hint"
-                                  style="margin-left: 18px;" />
-                    </ui:VisualElement>
-
                     <ui:VisualElement name="perm-pending-section"
                                       style="flex-direction: column; display: none; margin-top: 4px;">
                         <ui:Label name="perm-pending-title" class="bold-label"

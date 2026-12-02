@@ -2031,7 +2031,7 @@ namespace UnitySkills
                         retryStrategy: SkillErrorResponse.Abort);
 
                 case SkillsModeManager.AccessResult.NeedsGrant:
-                    var (token, ttl, channel) = SkillsModeManager.IssueGrantRequest(name, argsJson);
+                    var (token, ttl, channel) = SkillsModeManager.IssueGrantRequest(name, argsJson, requirePanel: true);
                     var channelWire = SkillsModeManager.ChannelToWire(channel);
                     var pendingSummary = SkillsModeManager.PeekPending(token);
                     SkillsAuditLog.Append("call", new

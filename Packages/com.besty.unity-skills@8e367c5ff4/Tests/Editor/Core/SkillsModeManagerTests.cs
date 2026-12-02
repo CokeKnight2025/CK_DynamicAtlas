@@ -47,6 +47,7 @@ namespace UnitySkills.Tests.Core
         [OneTimeSetUp]
         public void OneTimeSetUp()
         {
+            SkillsAuditLog.UseTestDirectory(true);
             _hadMode = EditorPrefs.HasKey(PrefKeyMode);
             _savedMode = EditorPrefs.GetString(PrefKeyMode, string.Empty);
             _hadPanelApproval = EditorPrefs.HasKey(PrefKeyPanelApproval);
@@ -69,6 +70,7 @@ namespace UnitySkills.Tests.Core
             RestoreString(PrefKeyLegacyGranted, _hadLegacyGranted, _savedLegacyGranted);
             SkillsModeManager.ExistingInstallOverrideForTests = null;
             ForceAllowlistReload();
+            SkillsAuditLog.UseTestDirectory(false);
         }
 
         [SetUp]
@@ -550,6 +552,19 @@ namespace UnitySkills.Tests.Core
             Assert.AreEqual(SkillsModeManager.AccessResult.Allowed,
                 SkillsModeManager.CheckAccess(MakeSkill("delete_thing", op: SkillOperation.Delete)));
         }
+        [Test]
+        public void LocalTransport_RequiresBearerAndRestrictsBrowserOrigin()
+        {
+            const string token = "test-credential";
+            Assert.IsFalse(SkillsHttpServer.MatchesAccessToken(null, token));
+            Assert.IsFalse(SkillsHttpServer.MatchesAccessToken("Bearer test-credenTial", token));
+            Assert.IsTrue(SkillsHttpServer.MatchesAccessToken("Bearer " + token, token));
+            Assert.IsTrue(SkillsHttpServer.IsAllowedOrigin(null, 8090));
+            Assert.IsTrue(SkillsHttpServer.IsAllowedOrigin("http://localhost:8090", 8090));
+            Assert.IsFalse(SkillsHttpServer.IsAllowedOrigin("http://localhost:8091", 8090));
+            Assert.IsFalse(SkillsHttpServer.IsAllowedOrigin("https://example.invalid", 8090));
+        }
+
 
         // ═════════════════════════════════════════════════════════════════
         //  Test matrix #20 — TryGrantAndReturnArgs（方案 B 一步执行）
@@ -559,11 +574,12 @@ namespace UnitySkills.Tests.Core
         public void TryGrantAndReturnArgs_OnGranted_ReturnsCachedArgsAndConsumesEntry()
         {
             SkillsModeManager.CurrentMode = SkillsOperatingMode.Approval;
-            SkillsModeManager.PanelApprovalRequired = false;
+            SkillsModeManager.PanelApprovalRequired = true;
             const string skillName = "smart_layout";
             const string args = "{\"target\":\"Cube\",\"value\":42}";
 
             var (token, _, _) = SkillsModeManager.IssueGrantRequest(skillName, args);
+            Assert.IsTrue(SkillsModeManager.Approve(token));
 
             var (outcome, returnedName, returnedArgs) =
                 SkillsModeManager.TryGrantAndReturnArgs(skillName, token, args);
@@ -585,11 +601,12 @@ namespace UnitySkills.Tests.Core
         public void TryGrantAndReturnArgs_PanelChannelBeforeApprove_ReturnsPendingApproval()
         {
             SkillsModeManager.CurrentMode = SkillsOperatingMode.Approval;
-            SkillsModeManager.PanelApprovalRequired = true;
+            SkillsModeManager.PanelApprovalRequired = false;
             const string skillName = "smart_layout";
             const string args = "{}";
 
-            var (token, _, _) = SkillsModeManager.IssueGrantRequest(skillName, args);
+            var (token, _, channel) = SkillsModeManager.IssueGrantRequest(skillName, args, requirePanel: true);
+            Assert.AreEqual(SkillsModeManager.ApprovalChannel.Panel, channel);
 
             var (outcome, returnedName, returnedArgs) =
                 SkillsModeManager.TryGrantAndReturnArgs(skillName, token, args);
@@ -613,6 +630,7 @@ namespace UnitySkills.Tests.Core
             const string args = "{}";
 
             var (token, _, _) = SkillsModeManager.IssueGrantRequest(skillName, args);
+            Assert.IsTrue(SkillsModeManager.Approve(token));
             var (outcome, _, _) = SkillsModeManager.TryGrantAndReturnArgs(skillName, token, args);
             Assert.AreEqual(GrantOutcome.Granted, outcome);
 
@@ -634,6 +652,7 @@ namespace UnitySkills.Tests.Core
             // 设置 one-shot 后名字不匹配也不消费
             SkillsModeManager.CurrentMode = SkillsOperatingMode.Approval;
             var (token, _, _) = SkillsModeManager.IssueGrantRequest("alpha", "{}");
+            Assert.IsTrue(SkillsModeManager.Approve(token));
             SkillsModeManager.TryGrantAndReturnArgs("alpha", token, "{}");
 
             Assert.IsFalse(SkillsModeManager.ConsumeOneShotBypass("beta"));

@@ -11,6 +11,8 @@
 
 > **⚠️ 重点提醒：本机服务器常在 8091 端口**（8090 经常被其他进程占用）。各 Session 最常见的问题就是只试 8090 找不到服务器——**8090 不通立刻试 8091**，不要直接判定服务器没开。
 
+在 Unity 中选择 **Tools → UnitySkills → Copy Access Token**，并在客户端进程中设置 `UNITY_SKILLS_TOKEN`。直连 REST 时，每个请求都要带 `Authorization: Bearer <token>`。在编辑器中批准待处理请求和修改白名单。
+
 ### 使用规则（重要）
 
 1. **先握手**：第一次调用前探测 `GET http://localhost:<端口>/health`，**按 8091 → 8090 → 8092–8100 的顺序依次尝试**（本机 8091 概率最高），读取 `currentMode`（approval / auto / bypass）。找到可用端口后记下来，本次会话后续请求都用它。

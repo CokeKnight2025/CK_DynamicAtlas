@@ -293,12 +293,12 @@ namespace UnitySkills
         /// 完整 argsJson 也缓存到 entry 中，供方案 B 一步执行回放。
         /// </summary>
         public static (string token, int ttlSeconds, ApprovalChannel channel)
-            IssueGrantRequest(string skillName, string argsJson)
+            IssueGrantRequest(string skillName, string argsJson, bool requirePanel = false)
         {
             CleanupExpired();
             EnforceCapacity();
 
-            var channel = PanelApprovalRequired ? ApprovalChannel.Panel : ApprovalChannel.Dialog;
+            var channel = (requirePanel || PanelApprovalRequired) ? ApprovalChannel.Panel : ApprovalChannel.Dialog;
             var nowUtc = DateTime.UtcNow;
             var entry = new GrantEntry
             {
@@ -500,7 +500,7 @@ namespace UnitySkills
             if (!string.Equals(entry.ArgsHash, HashArgs(argsJson), StringComparison.Ordinal))
                 return (GrantOutcome.Invalid, null, null);
 
-            if (entry.Channel == ApprovalChannel.Panel && !entry.ApprovedByPanel)
+            if (!entry.ApprovedByPanel)
                 return (GrantOutcome.PendingApproval, null, null);
 
             // Granted — 消费 entry、设置 one-shot、审计。语义上等价于 TryGrantDetailed Granted 分支。

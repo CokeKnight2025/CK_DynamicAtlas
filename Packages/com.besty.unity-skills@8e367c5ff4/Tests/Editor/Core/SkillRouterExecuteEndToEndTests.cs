@@ -30,6 +30,7 @@ namespace UnitySkills.Tests.Core
         [OneTimeSetUp]
         public void OneTimeSetUp()
         {
+            SkillsAuditLog.UseTestDirectory(true);
             _hadMode = EditorPrefs.HasKey(PrefKeyMode);
             _savedMode = EditorPrefs.GetString(PrefKeyMode, string.Empty);
             _hadPanelApproval = EditorPrefs.HasKey(PrefKeyPanelApproval);
@@ -43,6 +44,7 @@ namespace UnitySkills.Tests.Core
             else EditorPrefs.DeleteKey(PrefKeyMode);
             if (_hadPanelApproval) EditorPrefs.SetBool(PrefKeyPanelApproval, _savedPanelApproval);
             else EditorPrefs.DeleteKey(PrefKeyPanelApproval);
+            SkillsAuditLog.UseTestDirectory(false);
         }
 
         [SetUp]
@@ -103,6 +105,7 @@ namespace UnitySkills.Tests.Core
 
             Assert.That(json["status"]?.ToString(), Is.EqualTo("error"));
             Assert.That(json["errorCode"]?.ToString(), Is.EqualTo("MODE_RESTRICTED"));
+            Assert.That(json["details"]?["approvalChannel"]?.ToString(), Is.EqualTo("panel"));
             Assert.That(json["details"]?["grantRequestToken"]?.ToString(), Is.Not.Null.And.Not.Empty);
             Assert.That(GameObject.Find(objectName), Is.Null,
                 "A MODE_RESTRICTED response must mean the skill never actually ran.");

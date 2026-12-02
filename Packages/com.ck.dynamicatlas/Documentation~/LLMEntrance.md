@@ -2,6 +2,8 @@
 
 要在新工程安装，先用[包 README 的安装口令](../README.md#让-ai-帮你安装)。核心包可直接在 Unity Editor 或 batchmode 中使用。宿主安装并启动 UnitySkills 后，还可通过本机 REST 控制导入、生成和验收。通过宿主登记的端口访问 `/health`，确认工程名与版本，再用 `GET /skills?brief=1` 核对接口。以下请求体均为 JSON。
 
+使用本仓库内置的 UnitySkills 时，在 Unity 选择 **Tools → UnitySkills → Copy Access Token**，把凭据放入客户端进程的 `UNITY_SKILLS_TOKEN`。直接发 HTTP 请求时，包括 `/health` 在内都需要 `Authorization: Bearer <token>`。待处理请求的批准及白名单修改在 Unity 编辑器中完成。
+
 ## 第一条成功路径
 
 | 阶段 | 有 UnitySkills | 通用 Unity 操作与判定 |

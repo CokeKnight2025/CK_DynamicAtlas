@@ -201,19 +201,33 @@ namespace UnitySkills
             FlushPending();
         }
 
-        /// <summary>Internal: wipe the on-disk log (and rotated copies). Tests only.</summary>
+        private static string _testDirectory;
+
+        internal static void UseTestDirectory(bool enabled)
+        {
+            lock (_writeLock)
+            {
+                FlushPending();
+                _testDirectory = enabled
+                    ? Path.Combine(ResolveLibraryDir(), "UnitySkillsAuditTests", Guid.NewGuid().ToString("N"))
+                    : null;
+                _cachedDir = _testDirectory;
+                _cachedPath = _cachedDir == null ? null : Path.Combine(_cachedDir, LogFileName);
+            }
+        }
+
         internal static void ResetForTests()
         {
-            FlushPending();
-            try
+            lock (_writeLock)
             {
-                var dir = ResolveLibraryDir();
-                foreach (var f in Directory.EnumerateFiles(dir, "UnitySkillsAudit*.jsonl"))
-                {
-                    try { File.Delete(f); } catch { /* ignore */ }
-                }
+                if (_testDirectory == null)
+                    throw new InvalidOperationException("Set an isolated audit directory before running these tests.");
+                FlushPending();
+                if (!Directory.Exists(_testDirectory))
+                    return;
+                foreach (var file in Directory.EnumerateFiles(_testDirectory, "UnitySkillsAudit*.jsonl"))
+                    File.Delete(file);
             }
-            catch { /* ignore */ }
         }
 
         // ===== internals =====

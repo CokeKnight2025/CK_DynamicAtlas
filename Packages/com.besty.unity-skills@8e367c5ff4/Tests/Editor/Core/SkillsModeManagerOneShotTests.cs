@@ -29,6 +29,7 @@ namespace UnitySkills.Tests.Core
         [OneTimeSetUp]
         public void OneTimeSetUp()
         {
+            SkillsAuditLog.UseTestDirectory(true);
             _hadMode = EditorPrefs.HasKey(PrefKeyMode);
             _savedMode = EditorPrefs.GetString(PrefKeyMode, string.Empty);
             _hadPanelApproval = EditorPrefs.HasKey(PrefKeyPanelApproval);
@@ -42,6 +43,7 @@ namespace UnitySkills.Tests.Core
             else EditorPrefs.DeleteKey(PrefKeyMode);
             if (_hadPanelApproval) EditorPrefs.SetBool(PrefKeyPanelApproval, _savedPanelApproval);
             else EditorPrefs.DeleteKey(PrefKeyPanelApproval);
+            SkillsAuditLog.UseTestDirectory(false);
         }
 
         [SetUp]
@@ -83,6 +85,7 @@ namespace UnitySkills.Tests.Core
             const string skillName = "one_shot_clear_probe";
 
             var (token, _, _) = SkillsModeManager.IssueGrantRequest(skillName, "{}");
+            Assert.IsTrue(SkillsModeManager.Approve(token));
             var (outcome, _, _) = SkillsModeManager.TryGrantAndReturnArgs(skillName, token, "{}");
             Assert.AreEqual(GrantOutcome.Granted, outcome);
 
@@ -103,6 +106,7 @@ namespace UnitySkills.Tests.Core
             const string skillName = "one_shot_expiry_probe";
 
             var (token, _, _) = SkillsModeManager.IssueGrantRequest(skillName, "{}");
+            Assert.IsTrue(SkillsModeManager.Approve(token));
             var (outcome, _, _) = SkillsModeManager.TryGrantAndReturnArgs(skillName, token, "{}");
             Assert.AreEqual(GrantOutcome.Granted, outcome);
 
@@ -129,6 +133,7 @@ namespace UnitySkills.Tests.Core
             const string skillName = "one_shot_mismatch_probe";
 
             var (token, _, _) = SkillsModeManager.IssueGrantRequest(skillName, "{}");
+            Assert.IsTrue(SkillsModeManager.Approve(token));
             var (outcome, _, _) = SkillsModeManager.TryGrantAndReturnArgs(skillName, token, "{}");
             Assert.AreEqual(GrantOutcome.Granted, outcome);
 

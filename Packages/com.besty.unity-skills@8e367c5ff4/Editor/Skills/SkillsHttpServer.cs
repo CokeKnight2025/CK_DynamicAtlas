@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using UnityEditor;
@@ -30,6 +31,7 @@ namespace UnitySkills
     [InitializeOnLoad]
     public static class SkillsHttpServer
     {
+        private static readonly string _accessToken = LoadAccessToken();
         private static HttpListener _listener;
         private static Thread _listenerThread;
         private static Thread _keepAliveThread;
@@ -497,15 +499,67 @@ namespace UnitySkills
             catch { return new JObject { ["error"] = rawJson }; }
         }
 
+        private static string LoadAccessToken()
+        {
+            string key = "UnitySkills_AccessToken:" + Application.dataPath;
+            string token = EditorPrefs.GetString(key);
+            if (token.Length == 44)
+                return token;
+
+            byte[] random = new byte[32];
+            using (var rng = RandomNumberGenerator.Create())
+                rng.GetBytes(random);
+            token = Convert.ToBase64String(random);
+            EditorPrefs.SetString(key, token);
+            return token;
+        }
+
+        [MenuItem("Tools/UnitySkills/Copy Access Token")]
+        private static void CopyAccessToken()
+        {
+            EditorGUIUtility.systemCopyBuffer = _accessToken;
+        }
+
+        internal static bool IsAllowedOrigin(string origin, int port)
+        {
+            return origin == null ||
+                   string.Equals(origin, $"http://localhost:{port}", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(origin, $"http://127.0.0.1:{port}", StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal static bool MatchesAccessToken(string header, string token)
+        {
+            const string scheme = "Bearer ";
+            if (header == null || header.Length != scheme.Length + token.Length ||
+                !header.StartsWith(scheme, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            int difference = 0;
+            for (int i = 0; i < token.Length; i++)
+                difference |= header[scheme.Length + i] ^ token[i];
+            return difference == 0;
+        }
+
+        private static void AddCorsHeaders(HttpListenerResponse response, HttpListenerRequest request)
+        {
+            string origin = request.Headers["Origin"];
+            response.Headers.Add("Vary", "Origin, Authorization");
+            response.Headers.Add("Cache-Control", "private, no-cache");
+            if (origin == null || !IsAllowedOrigin(origin, _port))
+                return;
+
+            response.Headers.Add("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+            response.Headers.Add("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Agent-Id");
+            response.Headers.Add("Access-Control-Allow-Origin", origin);
+        }
+
         private static void SendImmediateJsonResponse(HttpListenerContext context, HttpListenerRequest request, int statusCode, object payload)
         {
             HttpListenerResponse response = null;
             try
             {
                 response = context.Response;
-                response.Headers.Add("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-                response.Headers.Add("Access-Control-Allow-Headers", "Content-Type, X-Agent-Id");
-                response.Headers.Add("Access-Control-Allow-Origin", "*");
+                AddCorsHeaders(response, request);
                 response.Headers.Add("X-Request-Id", $"req_{Interlocked.Increment(ref _requestIdCounter):X8}");
                 response.Headers.Add("X-Agent-Id", DetectAgent(request));
                 response.StatusCode = statusCode;
@@ -541,9 +595,7 @@ namespace UnitySkills
             try
             {
                 response = context.Response;
-                response.Headers.Add("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-                response.Headers.Add("Access-Control-Allow-Headers", "Content-Type, X-Agent-Id");
-                response.Headers.Add("Access-Control-Allow-Origin", "*");
+                AddCorsHeaders(response, request);
                 response.Headers.Add("X-Request-Id", $"req_{Interlocked.Increment(ref _requestIdCounter):X8}");
                 response.Headers.Add("X-Agent-Id", DetectAgent(request));
                 response.Headers.Add("X-Fast-Path", "true");
@@ -762,7 +814,7 @@ namespace UnitySkills
                     InstanceId = RegistryService.InstanceId,
                     ProjectName = RegistryService.ProjectName,
                     CurrentMode = SkillsModeManager.ModeToWire(SkillsModeManager.CurrentMode),
-                    PanelApprovalRequired = SkillsModeManager.PanelApprovalRequired,
+                    PanelApprovalRequired = true,
                     PendingCount = SkillsModeManager.PendingGrantRequests.Count,
                     AllowlistCount = SkillsModeManager.AllowlistSkills.Count,
                     // Qualified: the field names below shadow the enclosing class's
@@ -925,9 +977,7 @@ namespace UnitySkills
             try
             {
                 response = context.Response;
-                response.Headers.Add("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-                response.Headers.Add("Access-Control-Allow-Headers", "Content-Type, X-Agent-Id");
-                response.Headers.Add("Access-Control-Allow-Origin", "*");
+                AddCorsHeaders(response, request);
                 response.Headers.Add("X-Request-Id", $"req_{Interlocked.Increment(ref _requestIdCounter):X8}");
                 response.Headers.Add("X-Agent-Id", DetectAgent(request));
                 response.Headers.Add("X-Fast-Path", "true");
@@ -1550,6 +1600,25 @@ namespace UnitySkills
                 {
                     // Immediately capture raw data (no Unity API)
                     var request = context.Request;
+                    string origin = request.Headers["Origin"];
+                    if (!IsAllowedOrigin(origin, _port))
+                    {
+                        SendImmediateJsonResponse(context, request, 403, new { error = "Browser origin is not allowed." });
+                        continue;
+                    }
+                    if (request.HttpMethod == "OPTIONS" && origin != null)
+                    {
+                        AddCorsHeaders(context.Response, request);
+                        context.Response.StatusCode = 204;
+                        context.Response.Close();
+                        continue;
+                    }
+                    if (!MatchesAccessToken(request.Headers["Authorization"], _accessToken))
+                    {
+                        context.Response.Headers.Add("WWW-Authenticate", "Bearer");
+                        SendImmediateJsonResponse(context, request, 401, new { error = "UnitySkills access token is required." });
+                        continue;
+                    }
 
                     if (!CheckAdmissionRateLimit())
                     {
@@ -1814,9 +1883,7 @@ namespace UnitySkills
                 response = job.Context.Response;
 
                 // CORS headers
-                response.Headers.Add("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-                response.Headers.Add("Access-Control-Allow-Headers", "Content-Type, X-Agent-Id");
-                response.Headers.Add("Access-Control-Allow-Origin", "*");
+                AddCorsHeaders(response, job.Context.Request);
                 response.Headers.Add("X-Request-Id", job.RequestId);
                 response.Headers.Add("X-Agent-Id", job.AgentId);
 
@@ -2011,9 +2078,7 @@ namespace UnitySkills
             try
             {
                 response = poll.Context.Response;
-                response.Headers.Add("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-                response.Headers.Add("Access-Control-Allow-Headers", "Content-Type, X-Agent-Id");
-                response.Headers.Add("Access-Control-Allow-Origin", "*");
+                AddCorsHeaders(response, poll.Context.Request);
                 response.Headers.Add("X-Request-Id", poll.RequestId);
                 response.Headers.Add("X-Agent-Id", poll.AgentId);
                 response.StatusCode = statusCode;
@@ -2416,12 +2481,7 @@ namespace UnitySkills
                         "GET /analytics",
                         "GET /permission/status",
                         "POST /permission/grant",
-                        "POST /permission/approve",
-                        "POST /permission/deny",
                         "GET /permission/allowlist",
-                        "POST /permission/allowlist/add",
-                        "POST /permission/allowlist/remove",
-                        "POST /permission/revoke",
                         "GET /permission/audit"
                     }
                 },
@@ -3952,39 +4012,10 @@ namespace UnitySkills
                 return;
             }
 
-            if (job.HttpMethod == "POST")
+            if (job.HttpMethod == "POST" && string.Equals(path, "/permission/grant", StringComparison.OrdinalIgnoreCase))
             {
-                if (string.Equals(path, "/permission/grant", StringComparison.OrdinalIgnoreCase))
-                {
-                    HandlePermissionGrant(job);
-                    return;
-                }
-                if (string.Equals(path, "/permission/approve", StringComparison.OrdinalIgnoreCase))
-                {
-                    HandlePermissionApprove(job);
-                    return;
-                }
-                if (string.Equals(path, "/permission/deny", StringComparison.OrdinalIgnoreCase))
-                {
-                    HandlePermissionDeny(job);
-                    return;
-                }
-                if (string.Equals(path, "/permission/allowlist/add", StringComparison.OrdinalIgnoreCase))
-                {
-                    HandlePermissionAllowlistAdd(job);
-                    return;
-                }
-                if (string.Equals(path, "/permission/allowlist/remove", StringComparison.OrdinalIgnoreCase))
-                {
-                    HandlePermissionAllowlistRemove(job);
-                    return;
-                }
-                if (string.Equals(path, "/permission/revoke", StringComparison.OrdinalIgnoreCase))
-                {
-                    // Deprecated alias: forwards to allowlist/remove logic, response includes deprecated=true.
-                    HandlePermissionRevoke(job);
-                    return;
-                }
+                HandlePermissionGrant(job);
+                return;
             }
 
             job.StatusCode = 404;
@@ -3997,12 +4028,7 @@ namespace UnitySkills
                     {
                         "GET /permission/status",
                         "POST /permission/grant",
-                        "POST /permission/approve",
-                        "POST /permission/deny",
                         "GET /permission/allowlist",
-                        "POST /permission/allowlist/add",
-                        "POST /permission/allowlist/remove",
-                        "POST /permission/revoke",
                         "GET /permission/audit"
                     }
                 },
@@ -4042,7 +4068,7 @@ namespace UnitySkills
             job.ResponseJson = JsonConvert.SerializeObject(new
             {
                 mode = SkillsModeManager.ModeToWire(SkillsModeManager.CurrentMode),
-                panelApprovalRequired = SkillsModeManager.PanelApprovalRequired,
+                panelApprovalRequired = true,
                 allowlist = allowlist,
                 granted = allowlist, // deprecated alias — remove in next minor
                 pending = pending.Select(p => new
@@ -4181,82 +4207,6 @@ namespace UnitySkills
             }
         }
 
-        private static void HandlePermissionApprove(RequestJob job)
-        {
-            if (!TryParseBody(job, out var body)) return;
-            string token = body.TryGetValue("token", StringComparison.OrdinalIgnoreCase, out var t) ? t?.ToString() : null;
-            if (string.IsNullOrWhiteSpace(token))
-            {
-                WritePermissionError(job, 400, SkillErrorCode.MissingParam, "'token' is required.", retry: SkillErrorResponse.RetryFixAndRetry);
-                return;
-            }
-            bool ok = SkillsModeManager.Approve(token);
-            job.StatusCode = ok ? 200 : 404;
-            job.ResponseJson = JsonConvert.SerializeObject(new { ok, token }, _jsonSettings);
-        }
-
-        private static void HandlePermissionDeny(RequestJob job)
-        {
-            if (!TryParseBody(job, out var body)) return;
-            string token = body.TryGetValue("token", StringComparison.OrdinalIgnoreCase, out var t) ? t?.ToString() : null;
-            if (string.IsNullOrWhiteSpace(token))
-            {
-                WritePermissionError(job, 400, SkillErrorCode.MissingParam, "'token' is required.", retry: SkillErrorResponse.RetryFixAndRetry);
-                return;
-            }
-            bool ok = SkillsModeManager.Deny(token);
-            job.StatusCode = ok ? 200 : 404;
-            job.ResponseJson = JsonConvert.SerializeObject(new { ok, token }, _jsonSettings);
-        }
-
-        private static void HandlePermissionRevoke(RequestJob job)
-        {
-            if (!TryParseBody(job, out var body)) return;
-            bool all = body.TryGetValue("all", StringComparison.OrdinalIgnoreCase, out var allToken)
-                && allToken.Type == JTokenType.Boolean && allToken.ToObject<bool>();
-
-            // Deprecated alias: forwards to AllowlistRemove / ClearAllowlist. Response carries
-            // `deprecated: true` so clients can migrate to /permission/allowlist/remove.
-            if (all)
-            {
-                int before = SkillsModeManager.AllowlistSkills.Count;
-                SkillsModeManager.ClearAllowlist();
-                job.StatusCode = 200;
-                job.ResponseJson = JsonConvert.SerializeObject(new
-                {
-                    ok = true,
-                    revoked = before,
-                    allowlistCount = SkillsModeManager.AllowlistSkills.Count,
-                    deprecated = true,
-                    deprecationHint = "Use POST /permission/allowlist/remove with {all:true} instead.",
-                }, _jsonSettings);
-                return;
-            }
-
-            string skill = body.TryGetValue("skill", StringComparison.OrdinalIgnoreCase, out var s) ? s?.ToString() : null;
-            if (string.IsNullOrWhiteSpace(skill))
-            {
-                WritePermissionError(job, 400, SkillErrorCode.MissingParam,
-                    "Provide either 'skill' or 'all:true'.",
-                    retry: SkillErrorResponse.RetryFixAndRetry);
-                return;
-            }
-
-            bool removed = SkillsModeManager.RemoveFromAllowlist(skill);
-            job.StatusCode = 200;
-            job.ResponseJson = JsonConvert.SerializeObject(new
-            {
-                ok = true,
-                revoked = removed ? 1 : 0,
-                skill,
-                allowlistCount = SkillsModeManager.AllowlistSkills.Count,
-                deprecated = true,
-                deprecationHint = "Use POST /permission/allowlist/remove with {skill:'<name>'} instead.",
-            }, _jsonSettings);
-        }
-
-        // ===== Allowlist endpoints =====
-
         private static void HandlePermissionAllowlistList(RequestJob job)
         {
             var allowlist = SkillsModeManager.AllowlistSkills;
@@ -4265,78 +4215,6 @@ namespace UnitySkills
             {
                 allowlist = allowlist,
                 count = allowlist.Count,
-            }, _jsonSettings);
-        }
-
-        private static void HandlePermissionAllowlistAdd(RequestJob job)
-        {
-            if (!TryParseBody(job, out var body)) return;
-            string skill = body.TryGetValue("skill", StringComparison.OrdinalIgnoreCase, out var s) ? s?.ToString() : null;
-            if (string.IsNullOrWhiteSpace(skill))
-            {
-                WritePermissionError(job, 400, SkillErrorCode.MissingParam,
-                    "'skill' is required.",
-                    retry: SkillErrorResponse.RetryFixAndRetry);
-                return;
-            }
-            if (!SkillRouter.HasSkill(skill))
-            {
-                WritePermissionError(job, 400, SkillErrorCode.SkillNotFound,
-                    $"Unknown skill: {skill}",
-                    details: new { skill, hint = "Use GET /skills to list registered skill names." },
-                    retry: SkillErrorResponse.RetryFixAndRetry);
-                return;
-            }
-
-            bool added = SkillsModeManager.AddToAllowlist(skill);
-            job.StatusCode = 200;
-            job.ResponseJson = JsonConvert.SerializeObject(new
-            {
-                ok = true,
-                skill,
-                added,
-                allowlistCount = SkillsModeManager.AllowlistSkills.Count,
-            }, _jsonSettings);
-        }
-
-        private static void HandlePermissionAllowlistRemove(RequestJob job)
-        {
-            if (!TryParseBody(job, out var body)) return;
-            bool all = body.TryGetValue("all", StringComparison.OrdinalIgnoreCase, out var allToken)
-                && allToken.Type == JTokenType.Boolean && allToken.ToObject<bool>();
-
-            if (all)
-            {
-                int before = SkillsModeManager.AllowlistSkills.Count;
-                SkillsModeManager.ClearAllowlist();
-                job.StatusCode = 200;
-                job.ResponseJson = JsonConvert.SerializeObject(new
-                {
-                    ok = true,
-                    removed = before > 0,
-                    removedCount = before,
-                    allowlistCount = SkillsModeManager.AllowlistSkills.Count,
-                }, _jsonSettings);
-                return;
-            }
-
-            string skill = body.TryGetValue("skill", StringComparison.OrdinalIgnoreCase, out var s) ? s?.ToString() : null;
-            if (string.IsNullOrWhiteSpace(skill))
-            {
-                WritePermissionError(job, 400, SkillErrorCode.MissingParam,
-                    "Provide either 'skill' or 'all:true'.",
-                    retry: SkillErrorResponse.RetryFixAndRetry);
-                return;
-            }
-
-            bool removed = SkillsModeManager.RemoveFromAllowlist(skill);
-            job.StatusCode = 200;
-            job.ResponseJson = JsonConvert.SerializeObject(new
-            {
-                ok = true,
-                skill,
-                removed,
-                allowlistCount = SkillsModeManager.AllowlistSkills.Count,
             }, _jsonSettings);
         }
 
@@ -4581,6 +4459,7 @@ namespace UnitySkills
                 var httpReq =
                     $"GET /health HTTP/1.1\r\n" +
                     $"Host: {hostHeader}:{port}\r\n" +
+                    $"Authorization: Bearer {_accessToken}\r\n" +
                     "User-Agent: UnitySkills-SelfTest\r\n" +
                     "Accept: application/json\r\n" +
                     "Connection: close\r\n\r\n";

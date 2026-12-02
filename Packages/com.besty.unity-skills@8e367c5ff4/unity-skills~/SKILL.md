@@ -7,6 +7,10 @@ description: Automate the Unity Editor through a local REST API — create and e
 
 Use this skill when the user wants to automate the Unity Editor through the local UnitySkills REST server.
 
+## Local access
+
+In Unity, choose **Tools > UnitySkills > Copy Access Token**. Set `UNITY_SKILLS_TOKEN` in the environment that runs the bundled Python client. Direct HTTP requests use the same value as an `Authorization: Bearer <token>` header, including `/health`. Keep the token in the local client environment.
+
 ## First Contact Checklist
 
 Before the first skill call in a session:
@@ -79,15 +83,7 @@ On session start (or before the first skill call), call `GET /health` and read:
 
 Approval grants are **single-shot one-step execution**: a successful `/permission/grant` call runs the original skill server-side and returns the result in the same response. You do **not** retry the skill after grant. Grants are **not** persisted — calling the same skill a second time will hit `MODE_RESTRICTED` again and must go through grant again. If the user wants permanent bypass for a skill, direct them to the Allowlist (see below).
 
-On `MODE_RESTRICTED`, branch on `details.approvalChannel`:
-
-**Dialog channel** (`"dialog"`, default — `panelApprovalRequired = false`)
-
-1. Tell the user in chat: "要调用 `<skill>` 来 `<目的>`，参数 `<argsSummary>`，请求码 #`<token 前 6 位>`，是否允许？"
-2. After explicit user consent, call `POST /permission/grant { skill, token, args }` **once**
-3. On success, the response contains `{ ok: true, executed: true, skill, result: <Execute output> }` — the skill has already run server-side. Consume `result` directly; **do not call the original skill endpoint again**
-
-**Panel channel** (`"panel"`, when `panelApprovalRequired = true`)
+On `MODE_RESTRICTED`, the user approves the request in the Unity Editor.
 
 1. Tell the user in chat: "要调用 `<skill>` 来 `<目的>`，请到 `Window > UnitySkills` 面板的 Pending Grant Requests 点 `[Approve]`（请求码 #`<token 前 6 位>`）"
 2. **Do not call `/permission/grant` yet** — calling it before the user clicks Approve returns `GRANT_PENDING_APPROVAL`
@@ -106,8 +102,7 @@ The Allowlist is a **user-managed** permanent whitelist of skill names, configur
 - **An Allowlist entry overrides MODE_FORBIDDEN** for that skill (covers Delete / MayEnterPlayMode / MayTriggerReload / `RiskLevel="high"`). This is intentional: the user has explicitly opted in
 - **Allowlist does NOT bypass the high-risk ConfirmationToken gate.** When `RequireConfirmation` is enabled (Settings drawer → Runtime → Require Confirmation), high-risk skills still require the `_confirm` token two-step handshake even if allowlisted — Allowlist only covers the mode/approval channel, not the per-call safety confirmation
 - The list is **opaque to the AI**: allowlisted skills look like normal successful calls, never returning `MODE_RESTRICTED`
-- **The AI should not call `/permission/allowlist/add` on its own initiative.** Only call it when the user has explicitly authorized a session-scoped bulk add (e.g. "把这几个 skill 加白名单方便我后面批量调"); otherwise direct the user to add entries through the panel
-- Allowlist endpoints: `GET /permission/allowlist` / `POST /permission/allowlist/add` / `POST /permission/allowlist/remove` (body `{skill}` or `{all: true}`)
+- Use `GET /permission/allowlist` to read the list. Add or remove entries in the Unity Editor settings drawer.
 
 > The previous `GrantedSkills` semantics ("after one grant the skill is permanently auto-allowed") has been removed. Grants are now single-shot. Permanent allow == Allowlist; one-shot approval == grant.
 

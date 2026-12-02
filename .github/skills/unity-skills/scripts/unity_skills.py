@@ -21,7 +21,7 @@ import re
 import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 __version__ = "2.4.2"
 
@@ -191,11 +191,21 @@ def _structured_retry_after(data: Dict[str, Any], status_code: Optional[int] = N
     return min(float(retry_after), _MAX_STRUCTURED_RETRY_SECONDS)
 
 
+class _LocalSession(requests.Session):
+    def request(self, method, url, **kwargs):
+        target = urlsplit(url)
+        if (target.scheme != 'http' or target.hostname not in ('localhost', '127.0.0.1')
+                or target.username is not None or target.password is not None):
+            raise ValueError('UnitySkills requests must use a local HTTP URL.')
+        kwargs['allow_redirects'] = False
+        return super().request(method, url, **kwargs)
+
+
 class UnitySkills:
     """
     Client for interacting with a specific Unity Editor instance.
     """
-    def __init__(self, port: int = None, target: str = None, url: str = None, version: str = None, agent_id: str = None, timeout: int = None):
+    def __init__(self, port: int = None, target: str = None, url: str = None, version: str = None, agent_id: str = None, timeout: int = None, token: str = None):
         """
         Initialize client.
         Args:
@@ -205,14 +215,20 @@ class UnitySkills:
             version: Connect to instance by Unity version (e.g. "6", "2022", "2022.3") - auto-discovers port.
             agent_id: Custom agent identifier (e.g. "MyScript", "ClaudeCode")
             timeout: Request timeout in seconds (default: 900)
+            token: Project access token (defaults to UNITY_SKILLS_TOKEN).
         Priority: url > port > target > version > auto-discovery
         """
-        self.url = url
+        token = token or os.environ.get('UNITY_SKILLS_TOKEN')
+        if not token:
+            raise ValueError('Set UNITY_SKILLS_TOKEN using Tools > UnitySkills > Copy Access Token in Unity.')
+        self.url = url.rstrip('/') if url else None
         self.agent_id = agent_id or _get_agent_id()
         self.timeout = timeout or DEFAULT_CALL_TIMEOUT
         # Reuse a Session so TCP connections stay warm across requests.
-        self._session = requests.Session()
+        self._session = _LocalSession()
+        self._session.trust_env = False
         self._session.headers.update({
+            'Authorization': f'Bearer {token}',
             'X-Agent-Id': self.agent_id,
             'User-Agent': f'unity-skills-python/{__version__}',
         })
@@ -366,28 +382,16 @@ class UnitySkills:
                     ports_without_version.append(info['port'])
 
             for port in ports_without_version:
-                try:
-                    resp = requests.get(f"http://localhost:{port}/health", timeout=HEALTH_TIMEOUT)
-                    if resp.status_code == 200:
-                        health_data = resp.json()
-                        health_version = health_data.get('unityVersion')
-                        if health_version and _version_matches(health_version, version):
-                            return port
-                except (requests.exceptions.RequestException, ValueError):
-                    continue
+                health = self._fetch_health(f"http://localhost:{port}", timeout=HEALTH_TIMEOUT)
+                if health and _version_matches(health.get('unityVersion') or '', version):
+                    return port
 
         # Stage 3: Scan port range (fallback when registry is empty/missing)
         if not registry_data:
             for port in range(PORT_RANGE_START, PORT_RANGE_END + 1):
-                try:
-                    resp = requests.get(f"http://localhost:{port}/health", timeout=SCAN_TIMEOUT)
-                    if resp.status_code == 200:
-                        health_data = resp.json()
-                        health_version = health_data.get('unityVersion')
-                        if health_version and _version_matches(health_version, version):
-                            return port
-                except (requests.exceptions.RequestException, ValueError):
-                    continue
+                health = self._fetch_health(f"http://localhost:{port}", timeout=SCAN_TIMEOUT)
+                if health and _version_matches(health.get('unityVersion') or '', version):
+                    return port
 
         return None
 
@@ -1453,43 +1457,6 @@ def grant_permission(skill: str, token: str, args: Dict[str, Any]) -> Dict[str, 
         return {"status": "error", "error": str(e)}
 
 
-def approve_grant(token: str) -> Dict[str, Any]:
-    """Panel 渠道用：面板按钮触发，仅标记本次 grant 已批准（单次有效，不写永久白名单）。
-
-    主要给测试用；生产流程下应由 Unity 面板用户点 [Approve] 触发。
-    """
-    try:
-        return _permission_post('/permission/approve', {'token': token})
-    except Exception as e:
-        return {"status": "error", "error": str(e)}
-
-
-def deny_grant(token: str) -> Dict[str, Any]:
-    """Panel 渠道用：拒绝 grant 请求并清除 token。"""
-    try:
-        return _permission_post('/permission/deny', {'token': token})
-    except Exception as e:
-        return {"status": "error", "error": str(e)}
-
-
-def revoke_permission(skill: str = None, all: bool = False) -> Dict[str, Any]:
-    """[Deprecated] 请改用 ``remove_from_allowlist``。
-
-    撤销单个 skill 或全部白名单条目。``skill`` 与 ``all`` 二选一。
-    v1.9 起 ``/permission/revoke`` 仅作为 ``/permission/allowlist/remove`` 的
-    转发别名，下一个 minor 版本会移除。
-
-    Args:
-        skill: 待撤销的 skill 名，与 ``all`` 互斥。
-        all: 设为 True 时撤销所有白名单条目（忽略 ``skill`` 参数）。
-    """
-    try:
-        payload: Dict[str, Any] = {'all': True} if all else {'skill': skill}
-        return _permission_post('/permission/revoke', payload)
-    except Exception as e:
-        return {"status": "error", "error": str(e)}
-
-
 def list_allowlist() -> Dict[str, Any]:
     """GET /permission/allowlist —— 列出当前用户白名单 skill。
 
@@ -1500,40 +1467,6 @@ def list_allowlist() -> Dict[str, Any]:
     """
     try:
         return _permission_get('/permission/allowlist')
-    except Exception as e:
-        return {"status": "error", "error": str(e)}
-
-
-def add_to_allowlist(skill: str) -> Dict[str, Any]:
-    """POST /permission/allowlist/add —— 把 skill 加入白名单。
-
-    注意：白名单命中后该 skill 在所有模式下绕过 Approval/MODE_RESTRICTED 门禁，
-    **包括 Delete / PlayMode / Reload / RiskLevel=high 等 ModeGate 高危拦截**；但**不绕过**
-    ConfirmationToken 二次确认（高危 skill 在 RequireConfirmation 开启时仍走 _confirm 握手）。
-    建议仅在用户明确授权的会话场景使用
-    （例如批量任务前用户同意把若干 skill 加白名单方便后续直接调）。
-
-    Args:
-        skill: 待加入白名单的 skill 名。
-    """
-    try:
-        return _permission_post('/permission/allowlist/add', {'skill': skill})
-    except Exception as e:
-        return {"status": "error", "error": str(e)}
-
-
-def remove_from_allowlist(skill: str = None, all: bool = False) -> Dict[str, Any]:
-    """POST /permission/allowlist/remove —— 从白名单移除一项或全部。
-
-    传 ``skill="..."`` 移除单项；传 ``all=True`` 清空全部。
-
-    Args:
-        skill: 待移除的 skill 名，与 ``all`` 互斥。
-        all: 设为 True 时清空全部白名单（忽略 ``skill`` 参数）。
-    """
-    try:
-        payload: Dict[str, Any] = {'all': True} if all else {'skill': skill}
-        return _permission_post('/permission/allowlist/remove', payload)
     except Exception as e:
         return {"status": "error", "error": str(e)}
 

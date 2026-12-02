@@ -43,9 +43,6 @@ namespace UnitySkills
         private Label         _modeLabel;
         private DropdownField _modeDropdown;
         private Label         _modeHint;
-        private VisualElement _panelApprovalRow;
-        private Toggle        _panelApprovalToggle;
-        private Label         _panelApprovalHint;
         private VisualElement _pendingSection;
         private Label         _pendingTitle;
         private VisualElement _pendingList;
@@ -166,9 +163,6 @@ namespace UnitySkills
             _modeLabel           = _drawerContainer.Q<Label>("perm-mode-label");
             _modeDropdown        = _drawerContainer.Q<DropdownField>("perm-mode-dropdown");
             _modeHint            = _drawerContainer.Q<Label>("perm-mode-hint");
-            _panelApprovalRow    = _drawerContainer.Q<VisualElement>("row-panel-approval");
-            _panelApprovalToggle = _drawerContainer.Q<Toggle>("perm-panel-approval-toggle");
-            _panelApprovalHint   = _drawerContainer.Q<Label>("perm-panel-approval-hint");
             _pendingSection      = _drawerContainer.Q<VisualElement>("perm-pending-section");
             _pendingTitle        = _drawerContainer.Q<Label>("perm-pending-title");
             _pendingList         = _drawerContainer.Q<VisualElement>("perm-pending-list");
@@ -226,12 +220,6 @@ namespace UnitySkills
                         SkillsModeManager.CurrentMode = target; // setter 触发 OnChanged → RefreshPermissionsUi
                 });
 
-            if (_panelApprovalToggle != null)
-                _panelApprovalToggle.RegisterValueChangedCallback(evt =>
-                {
-                    if (evt.newValue != SkillsModeManager.PanelApprovalRequired)
-                        SkillsModeManager.PanelApprovalRequired = evt.newValue;
-                });
 
             if (_allowlistClearBtn != null)
                 _allowlistClearBtn.clicked += () => SkillsModeManager.ClearAllowlist();
@@ -397,14 +385,6 @@ namespace UnitySkills
                     "Operating Mode", "操作模式");
             ApplyModeHintText(SkillsModeManager.CurrentMode);
 
-            if (_panelApprovalToggle != null)
-                _panelApprovalToggle.label = PermissionUiHelpers.L("perm_require_panel_approval",
-                    "Require Panel Approval", "必须面板批准");
-            if (_panelApprovalHint != null)
-                _panelApprovalHint.text = PermissionUiHelpers.L("perm_require_panel_approval_hint",
-                    "When checked, grant tokens must be Approved here on the panel; otherwise verbal consent in the AI chat is enough.",
-                    "勾选后 grant token 必须在此面板点 Approve 才生效；否则 AI 对话中用户文字同意即可。");
-
             if (_allowlistClearBtn != null)
                 _allowlistClearBtn.text = PermissionUiHelpers.L("perm_allowlist_clear_all",
                     "Clear All", "全部清除");
@@ -535,10 +515,6 @@ namespace UnitySkills
             ApplyModeHintText(mode);
 
             // 2) Panel Approval row 仅 Approval 模式可见
-            SetDisplay(_panelApprovalRow, mode == SkillsOperatingMode.Approval);
-            if (_panelApprovalToggle != null)
-                _panelApprovalToggle.SetValueWithoutNotify(SkillsModeManager.PanelApprovalRequired);
-
             // 3) Pending 列表 — 仅 Approval 模式 + 有待批时显示
             var pending = SkillsModeManager.PendingGrantRequests;
             bool showPending = mode == SkillsOperatingMode.Approval && pending.Count > 0;
@@ -770,7 +746,6 @@ namespace UnitySkills
             var allowlist = SkillsModeManager.AllowlistSkills;
             var sb = new System.Text.StringBuilder(64);
             sb.Append((int)SkillsModeManager.CurrentMode).Append('|');
-            sb.Append(SkillsModeManager.PanelApprovalRequired ? '1' : '0').Append('|');
             sb.Append('p').Append(pending.Count).Append(':');
             for (int i = 0; i < pending.Count; i++)
                 sb.Append(pending[i].Token).Append(pending[i].ApprovedByPanel ? '+' : '-').Append(',');

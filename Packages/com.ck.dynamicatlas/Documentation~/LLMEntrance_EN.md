@@ -2,6 +2,8 @@
 
 Install the core package in the target Unity project. An assistant can use Editor menus and Play mode logs, or run suitable checks in batchmode. Hosts running UnitySkills also expose a local REST service. Query `GET /health` on the port registered by the host, check the project name and version, then use `GET /skills?brief=1` to discover available operations. The skill endpoints below accept JSON at `POST /skill/<name>`. [Installation prompt](../README_EN.md#install)
 
+With the UnitySkills service bundled in this repository, copy the credential from **Tools → UnitySkills → Copy Access Token** in Unity and set `UNITY_SKILLS_TOKEN` in the client environment. Send `Authorization: Bearer <token>` on direct HTTP requests, including `/health`. Approve pending requests and manage the allowlist in the Unity Editor.
+
 ## First successful run
 
 | Step | UnitySkills operation and request body | Editor equivalent and expected result |

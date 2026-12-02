@@ -8,6 +8,8 @@ The development host uses Unity 2022.3, URP 14 and C#. The package contains Dyna
 
 The host embeds UnitySkills 2.4.2 with extended VS Code Copilot support. Its Editor-side REST service uses ports 8090–8100 and exposes 776 Editor operations in this setup. The panel installs templates in `.github/skills/unity-skills/`, including a root SKILL.md, 74 modules under skills/, a Python helper and API references. Copilot loads them as needed.
 
+Copy the credential from **Tools → UnitySkills → Copy Access Token** in Unity and set `UNITY_SKILLS_TOKEN` in the client process. Send `Authorization: Bearer <token>` with direct REST requests. Approve pending requests and manage the allowlist in the Unity Editor.
+
 1. Check `GET http://localhost:<port>/health`. This host often uses 8091 because another process occupies 8090. Try 8091, then 8090, then 8092–8100. Read `currentMode` (approval, auto or bypass) and reuse the working port for the session.
 2. In approval mode, handle `MODE_RESTRICTED` writes through the single-operation `/permission/grant` protocol. `MODE_FORBIDDEN` operations such as Delete, PlayMode or Reload cannot use a grant.
 3. Validate a new skill's arguments with `POST /skill/<name>?mode=dryRun`. Execute after receiving `valid: true`.
