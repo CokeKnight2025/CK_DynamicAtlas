@@ -68,6 +68,8 @@ namespace CK.DynamicAtlas.Runtime
 
             // R-08 修复：非法配置在进入 IO/装箱/GPU 拷贝之前明确失败
             DynamicAtlasConfig.Validate(cfg, "AtlasManager.Init");
+            if (cfg.atlasSize > SystemInfo.maxTextureSize)
+                throw new ArgumentException($"AtlasManager.Init: atlasSize {cfg.atlasSize} exceeds the device limit {SystemInfo.maxTextureSize}.");
 
             _atlasSize = cfg.atlasSize; _blockPadding = cfg.padding / 4; _textureFormat = cfg.GetPlatformTextureFormat();
             _maxBatchCount = cfg.maxBatchCount; _maxBatchSize = cfg.maxBatchSize; _watermarkMonitorInterval = cfg.watermarkCheckInterval;

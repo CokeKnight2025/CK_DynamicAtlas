@@ -1,4 +1,5 @@
 #if UNITY_EDITOR
+using System;
 using System.IO;
 using UnityEditor;
 using UnityEngine;
@@ -39,7 +40,7 @@ public static class SASDataBuilder
             extension += ".mp4";
         }
 
-        string fullPath = Path.Combine(baseDir, relativePathWithoutExt + extension);
+        string fullPath = ResolveOutputPath(baseDir, relativePathWithoutExt + extension);
 
         // 确保父级目录存在
         string dirName = Path.GetDirectoryName(fullPath);
@@ -83,10 +84,37 @@ public static class SASDataBuilder
         }
     }
 
+    private static string ResolveOutputPath(string baseDir, string relativePath)
+    {
+        if (Path.IsPathRooted(relativePath))
+            throw new ArgumentException("SAS output requires a relative path.", nameof(relativePath));
+
+        string root = Path.GetFullPath(baseDir) + Path.DirectorySeparatorChar;
+        string assetRoot = Path.GetFullPath(Application.dataPath);
+        string fullPath = Path.GetFullPath(Path.Combine(root, relativePath));
+        var comparison = Application.platform == RuntimePlatform.WindowsEditor
+            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (!fullPath.StartsWith(root, comparison))
+            throw new ArgumentException("SAS output must stay inside the managed directory.", nameof(relativePath));
+
+        for (string path = fullPath; !string.Equals(path, assetRoot, comparison); path = Path.GetDirectoryName(path))
+        {
+            if (string.IsNullOrEmpty(path))
+                throw new IOException("The SAS output directory must be inside Assets.");
+            try
+            {
+                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("SAS output paths cannot contain symbolic links or junctions.");
+            }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
+        }
+        return fullPath;
+    }
+
     private static string GetAssetPath(string fullPath)
     {
-        int assetIndex = fullPath.IndexOf("Assets", System.StringComparison.OrdinalIgnoreCase);
-        return assetIndex >= 0 ? fullPath.Substring(assetIndex) : fullPath;
+        return "Assets/" + fullPath.Substring(Path.GetFullPath(Application.dataPath).Length + 1).Replace('\\', '/');
     }
 }
 }

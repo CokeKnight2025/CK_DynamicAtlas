@@ -66,6 +66,21 @@ namespace CK.DynamicAtlas.Tests.Editor
             Assert.IsNull(manifest, "超出 int 范围的尺寸应整体失败，不得溢出回绕为正数通过");
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Manifest_PaddedDimensionsMustFitAtlas(bool useLz4)
+        {
+            _cfg.atlasSize = 64;
+            _cfg.padding = 4;
+            _cfg.useLZ4Compression = useLz4;
+            string entry = useLz4 ? "spr,60,4,16" : "spr,60,4";
+            File.WriteAllText(Path.Combine(_datasetDir, "oversized.txt"), entry);
+
+            LogAssert.Expect(LogType.Error,
+                new System.Text.RegularExpressions.Regex("spr.*清单整体失败"));
+            Assert.IsNull(InvokeLoadManifest("oversized"));
+        }
+
         [Test]
         public void Manifest_NormalInput_StillLoads()
         {

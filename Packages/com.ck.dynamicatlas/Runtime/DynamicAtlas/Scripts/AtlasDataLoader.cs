@@ -149,9 +149,6 @@ namespace CK.DynamicAtlas.Runtime
 
             long currentOffset = 0;
             long totalSize = 0;
-            int paddingBlocks = cfg.padding / 4;
-            const int BYTES_PER_BLOCK = 16;
-            const int BLOCK_SIZE = 4;
 
             foreach (var line in lines)
             {
@@ -181,37 +178,20 @@ namespace CK.DynamicAtlas.Runtime
                     return null;
                 }
 
-                int len;
-                if (lz4ByHeader)
+                if (!AtlasDataLayout.TryGetPaddedDimensions(w, h, cfg.padding, cfg.atlasSize,
+                    out int paddedWidth, out int paddedHeight))
                 {
-                    if (parts.Length < 4 || !int.TryParse(parts[3], out int compressedLen) || compressedLen <= 0)
-                    {
-                        Debug.LogError($"[AtlasDataLoader] 图集 {atlasName} 条目 {sName} 压缩长度缺失或非正数，清单整体失败。");
-                        return null;
-                    }
-                    len = compressedLen;
+                    Debug.LogError($"[AtlasDataLoader] 图集 {atlasName} 条目 {sName} 尺寸或计算长度溢出或超出支持范围，清单整体失败。");
+                    return null;
                 }
-                else
+
+                int decodedBytes = AtlasDataLayout.SpriteBytes(paddedWidth, paddedHeight);
+                int len = decodedBytes;
+                if (lz4ByHeader && (parts.Length < 4 || !int.TryParse(parts[3], out len) ||
+                    !AtlasDataLayout.IsValidPayloadLength(len, decodedBytes, true)))
                 {
-                    // 用 long + checked 计算块数与长度：int 乘法溢出可能回绕为正数逃过 len<=0 检查。
-                    // 超出 int 范围（请求偏移/长度均为 int）的尺寸明确失败，不静默窄化。
-                    long bw = ((long)w + BLOCK_SIZE - 1) / BLOCK_SIZE + 2L * paddingBlocks;
-                    long bh = ((long)h + BLOCK_SIZE - 1) / BLOCK_SIZE + 2L * paddingBlocks;
-                    long lenLong;
-                    try
-                    {
-                        lenLong = checked(bw * bh * BYTES_PER_BLOCK);
-                    }
-                    catch (System.OverflowException)
-                    {
-                        lenLong = long.MaxValue;
-                    }
-                    if (lenLong <= 0 || lenLong > int.MaxValue)
-                    {
-                        Debug.LogError($"[AtlasDataLoader] 图集 {atlasName} 条目 {sName} 计算长度溢出或超出支持范围（w={w}, h={h}，len={lenLong}），清单整体失败。");
-                        return null;
-                    }
-                    len = (int)lenLong;
+                    Debug.LogError($"[AtlasDataLoader] 图集 {atlasName} 条目 {sName} 压缩长度缺失或非正数，或超出支持范围，清单整体失败。");
+                    return null;
                 }
 
                 // 累计偏移溢出防护
@@ -281,7 +261,6 @@ namespace CK.DynamicAtlas.Runtime
 
             var reqIdToContext = new Dictionary<int, AtlasLoadContext>();
             int reqIdCounter = 0;
-            int pixelPadding = (cfg.padding / 4) * 4;
 
             var groups = contexts.GroupBy(c => c.atlasName);
 
@@ -304,6 +283,12 @@ namespace CK.DynamicAtlas.Runtime
                             Debug.LogError($"[AtlasDataLoader] 图集 {atlasName} 条目 {ctx.spriteName} 偏移超出支持范围（offset={info.Offset} > int.MaxValue），跳过该条目。");
                             continue;
                         }
+                        if (!AtlasDataLayout.TryGetPaddedDimensions(info.Width, info.Height, cfg.padding, cfg.atlasSize,
+                            out int paddedWidth, out int paddedHeight))
+                        {
+                            Debug.LogError($"[AtlasDataLoader] 图集 {atlasName} 条目 {ctx.spriteName} 填充尺寸超出支持范围。");
+                            continue;
+                        }
                         ctx.Width = info.Width;
                         ctx.Height = info.Height;
 
@@ -313,8 +298,8 @@ namespace CK.DynamicAtlas.Runtime
                             FilePath = dataRelativePath,
                             Offset = (int)info.Offset,
                             CompressedSize = info.Length,
-                            Width = info.Width + pixelPadding * 2,
-                            Height = info.Height + pixelPadding * 2,
+                            Width = paddedWidth,
+                            Height = paddedHeight,
                             TotalFileSize = manifest.TotalSizeBytes
                         };
 

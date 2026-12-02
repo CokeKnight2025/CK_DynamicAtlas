@@ -123,9 +123,10 @@ public class StreamingAssetStream : Stream
 #else        
         if (_assetPtr == IntPtr.Zero) throw new ObjectDisposedException(nameof(StreamingAssetStream));
         
-        // 验证越界，防止 native 崩溃
-        if (offset < 0 || count < 0 || offset + count > buffer.Length)
-            throw new ArgumentOutOfRangeException();
+        if (buffer == null) throw new ArgumentNullException(nameof(buffer));
+        if (offset < 0 || offset > buffer.Length) throw new ArgumentOutOfRangeException(nameof(offset));
+        if (count < 0 || count > buffer.Length - offset) throw new ArgumentOutOfRangeException(nameof(count));
+        if (count == 0) return 0;
 
         // fixed 会在当前作用域内将 buffer 锁定在内存中，性能远高于 GCHandle.Alloc
         fixed (byte* pBuffer = buffer)

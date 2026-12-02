@@ -55,8 +55,7 @@ namespace CK.DynamicAtlas.Runtime
         private Action _onBatchComplete;
         private Action<int, int, NativeArray<byte>> _onDataReady;
 
-        private const int BLOCK_SIZE = 4;
-        private const int BYTES_PER_BLOCK = 16;
+        private const int BYTES_PER_BLOCK = AtlasDataLayout.BytesPerBlock;
 
         // R-02 修复：Init 快照，IO 线程不再读 DynamicAtlasConfig.Default
         private DynamicAtlasConfig _cfgSnapshot;
@@ -142,42 +141,26 @@ namespace CK.DynamicAtlas.Runtime
                 bool dataOwned = false; // true = 本层负责释放；false = 已转移给消费者
                 try
                 {
-                    int maxSide = Mathf.Max(req.Width, req.Height);
-                    int containerSize = Mathf.NextPowerOfTwo(maxSide);
-                    if (containerSize < cfg.minContainerSize) containerSize = cfg.minContainerSize;
+                    int containerSize = AtlasDataLayout.GetContainerSize(req, cfg.minContainerSize, cfg.atlasSize);
+                    AtlasDataLayout.ValidateReadRange(req.Offset, req.CompressedSize, source.GetLength(req.FilePath), req.FilePath);
+                    AtlasDataLayout.ValidatePayloadLength(req, cfg.useLZ4Compression);
+                    int blocksAcross = AtlasDataLayout.Blocks(containerSize);
+                    int totalBytes = AtlasDataLayout.SpriteBytes(containerSize, containerSize);
 
-                    int blocksAcross = containerSize / BLOCK_SIZE;
-                    int blocksDown = containerSize / BLOCK_SIZE;
-                    int totalBytes = blocksAcross * blocksDown * BYTES_PER_BLOCK;
+                    if (!streams.TryGetValue(req.FilePath, out Stream sas))
+                    {
+                        sas = source.Open(req.FilePath);
+                        streams.Add(req.FilePath, sas);
+                    }
 
                     paddedData = new NativeArray<byte>(totalBytes, Allocator.Persistent, NativeArrayOptions.ClearMemory);
                     dataOwned = true;
-
-                    if (!streams.ContainsKey(req.FilePath))
-                    {
-                        streams[req.FilePath] = source.Open(req.FilePath);
-                    }
-                    Stream sas = streams[req.FilePath];
-
-                    // 越界校验：offset + length 不得超出流源声明长度
-                    if ((long)req.Offset + req.CompressedSize > source.GetLength(req.FilePath))
-                    {
-                        throw new InvalidDataException(
-                            $"[AsyncPaddedStreamer] Out-of-range read for {req.FilePath}: offset {req.Offset} + length {req.CompressedSize} > source length {source.GetLength(req.FilePath)}");
-                    }
-
-                    // R17-04：非负偏移、正长度统一前置校验——非法 manifest 不得进入读/解码
-                    if (req.Offset < 0 || req.CompressedSize <= 0)
-                    {
-                        throw new InvalidDataException(
-                            $"[AsyncPaddedStreamer] Illegal range for {req.FilePath}: offset={req.Offset}, size={req.CompressedSize}");
-                    }
 
                     sas.Seek(req.Offset, SeekOrigin.Begin);
 
                     if (readBuffer.Length < req.CompressedSize)
                     {
-                        readBuffer = new byte[Mathf.NextPowerOfTwo(req.CompressedSize)];
+                        readBuffer = new byte[req.CompressedSize];
                     }
 
                     if (cfg.useLZ4Compression)
@@ -189,9 +172,9 @@ namespace CK.DynamicAtlas.Runtime
                                 $"[AsyncPaddedStreamer] Short read for {req.FilePath}: expected {req.CompressedSize} bytes, got {bytesRead}");
                         }
 
-                        int srcBlocksX = (req.Width + BLOCK_SIZE - 1) / BLOCK_SIZE;
-                        int srcBlocksY = (req.Height + BLOCK_SIZE - 1) / BLOCK_SIZE;
-                        int uncompressedPaddedSize = srcBlocksX * srcBlocksY * BYTES_PER_BLOCK;
+                        int srcBlocksX = AtlasDataLayout.Blocks(req.Width);
+                        int srcBlocksY = AtlasDataLayout.Blocks(req.Height);
+                        int uncompressedPaddedSize = AtlasDataLayout.SpriteBytes(req.Width, req.Height);
 
                         if (req.Width == containerSize && req.Height == containerSize)
                         {
@@ -212,7 +195,7 @@ namespace CK.DynamicAtlas.Runtime
                         {
                             if (decompressBuffer == null || decompressBuffer.Length < uncompressedPaddedSize)
                             {
-                                decompressBuffer = new byte[Mathf.NextPowerOfTwo(uncompressedPaddedSize)];
+                                decompressBuffer = new byte[uncompressedPaddedSize];
                             }
 
                             unsafe
@@ -271,8 +254,8 @@ namespace CK.DynamicAtlas.Runtime
                                     $"[AsyncPaddedStreamer] Short read for {req.FilePath}: expected {req.CompressedSize} bytes, got {actualRead2}");
                             }
 
-                            int srcBlocksX = (req.Width + BLOCK_SIZE - 1) / BLOCK_SIZE;
-                            int srcBlocksY = (req.Height + BLOCK_SIZE - 1) / BLOCK_SIZE;
+                            int srcBlocksX = AtlasDataLayout.Blocks(req.Width);
+                            int srcBlocksY = AtlasDataLayout.Blocks(req.Height);
                             int srcRowBytes = srcBlocksX * BYTES_PER_BLOCK;
                             int dstRowBytes = blocksAcross * BYTES_PER_BLOCK;
 

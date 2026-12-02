@@ -134,7 +134,7 @@ namespace CK.DynamicAtlas.Tests.Editor
                     FilePath = "fake_atlas",
                     Offset = 0,
                     CompressedSize = 32, // 声明 32，实际只有 16
-                    Width = 4,
+                    Width = 8,
                     Height = 4,
                     TotalFileSize = 32
                 };

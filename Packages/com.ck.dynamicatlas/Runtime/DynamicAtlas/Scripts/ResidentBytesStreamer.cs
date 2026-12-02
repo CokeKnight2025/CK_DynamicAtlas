@@ -26,8 +26,7 @@ namespace CK.DynamicAtlas.Runtime
         // 字节流源注入点：默认 StreamingAssetStream（行为与现状一致），测试可注入短读/损坏流。
         public IStreamingSource Source { get; set; } = DefaultStreamingSource.Instance;
 
-        private const int BLOCK_SIZE = 4;
-        private const int BYTES_PER_BLOCK = 16;
+        private const int BYTES_PER_BLOCK = AtlasDataLayout.BytesPerBlock;
 
         private class ResidentBlob
         {
@@ -67,6 +66,7 @@ namespace CK.DynamicAtlas.Runtime
 
         private long _releaseTicks;
         private int _minContainerSize = 64;
+        private int _atlasSize = 4096;
         private bool _useLZ4Compression = true;
 
         public void Init(DynamicAtlasConfig cfg)
@@ -78,6 +78,7 @@ namespace CK.DynamicAtlas.Runtime
             _releaseTicks = Clock.TicksFromSeconds(autoReleaseSeconds);
             // R-02 修复：主线程快照配置，后台线程不再读 DynamicAtlasConfig.Default
             _minContainerSize = cfg.minContainerSize;
+            _atlasSize = cfg.atlasSize;
             _useLZ4Compression = cfg.useLZ4Compression;
         }
 
@@ -212,6 +213,12 @@ namespace CK.DynamicAtlas.Runtime
             bool dataOwned = false;
             try
             {
+                int containerSize = AtlasDataLayout.GetContainerSize(req, _minContainerSize, _atlasSize);
+                if (req.TotalFileSize <= 0 || req.TotalFileSize > int.MaxValue)
+                    throw new InvalidDataException($"Invalid resident file length {req.TotalFileSize} for {req.FilePath}");
+
+                AtlasDataLayout.ValidateReadRange(req.Offset, req.CompressedSize, req.TotalFileSize, req.FilePath);
+                AtlasDataLayout.ValidatePayloadLength(req, useLZ4);
                 ResidentBlob blob;
 
                 // 第一阶段：多线程安全的防穿透缓存读取
@@ -293,13 +300,8 @@ namespace CK.DynamicAtlas.Runtime
                 }
 
                 // 第二阶段：尺寸计算与内存分配 (完全在后台线程)
-                int maxSide = Mathf.Max(req.Width, req.Height);
-                int containerSize = Mathf.NextPowerOfTwo(maxSide);
-                // R-02 修复：使用 Init 快照的 minContainerSize（主线程赋值，后台线程只读）
-                if (containerSize < _minContainerSize) containerSize = _minContainerSize;
-                int blocksAcross = containerSize / BLOCK_SIZE;
-                int blocksDown = containerSize / BLOCK_SIZE;
-                int totalBytes = blocksAcross * blocksDown * BYTES_PER_BLOCK;
+                AtlasDataLayout.ValidateReadRange(req.Offset, req.CompressedSize, blob.Data.Length, req.FilePath);
+                int totalBytes = AtlasDataLayout.SpriteBytes(containerSize, containerSize);
 
                 // NativeArray 允许在子线程 Allocator.Persistent
                 paddedData = new NativeArray<byte>(totalBytes, Allocator.Persistent, NativeArrayOptions.ClearMemory);
@@ -385,9 +387,9 @@ namespace CK.DynamicAtlas.Runtime
             {
                 if (useLZ4)
                 {
-                    int srcBlocksX = (req.Width + BLOCK_SIZE - 1) / BLOCK_SIZE;
-                    int srcBlocksY = (req.Height + BLOCK_SIZE - 1) / BLOCK_SIZE;
-                    int uncompressedPaddedSize = srcBlocksX * srcBlocksY * BYTES_PER_BLOCK;
+                    int srcBlocksX = AtlasDataLayout.Blocks(req.Width);
+                    int srcBlocksY = AtlasDataLayout.Blocks(req.Height);
+                    int uncompressedPaddedSize = AtlasDataLayout.SpriteBytes(req.Width, req.Height);
 
                     if (req.Width == containerSize && req.Height == containerSize)
                     {
@@ -431,7 +433,7 @@ namespace CK.DynamicAtlas.Runtime
                             }
 
                             int srcRowBytes = srcBlocksX * BYTES_PER_BLOCK;
-                            int dstRowBytes = (containerSize / BLOCK_SIZE) * BYTES_PER_BLOCK;
+                            int dstRowBytes = AtlasDataLayout.Blocks(containerSize) * BYTES_PER_BLOCK;
                             byte* dstBase = (byte*)NativeArrayUnsafeUtility.GetUnsafeBufferPointerWithoutChecks(paddedData);
 
                             fixed (byte* srcBaseDec = rentedBuffer)
@@ -466,10 +468,10 @@ namespace CK.DynamicAtlas.Runtime
                     }
                     else
                     {
-                        int srcBlocksX = (req.Width + BLOCK_SIZE - 1) / BLOCK_SIZE;
-                        int srcBlocksY = (req.Height + BLOCK_SIZE - 1) / BLOCK_SIZE;
+                        int srcBlocksX = AtlasDataLayout.Blocks(req.Width);
+                        int srcBlocksY = AtlasDataLayout.Blocks(req.Height);
                         int srcRowBytes = srcBlocksX * BYTES_PER_BLOCK;
-                        int dstRowBytes = (containerSize / BLOCK_SIZE) * BYTES_PER_BLOCK;
+                        int dstRowBytes = AtlasDataLayout.Blocks(containerSize) * BYTES_PER_BLOCK;
 
                         // R17-04：raw 逐行拷前校验源界限（声明尺寸所需字节不得超过条目长度）
                         if ((long)srcBlocksX * srcBlocksY * BYTES_PER_BLOCK > req.CompressedSize)

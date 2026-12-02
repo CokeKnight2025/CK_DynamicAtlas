@@ -168,11 +168,11 @@ namespace CK.DynamicAtlas.Runtime
 
             string prefix = string.IsNullOrEmpty(context) ? "DynamicAtlasConfig" : context;
 
-            if (cfg.atlasSize <= 0 || (cfg.atlasSize & (cfg.atlasSize - 1)) != 0)
-                throw new System.ArgumentException($"{prefix}: atlasSize 必须为正且为 2 的幂，当前={cfg.atlasSize}");
+            if (!AtlasDataLayout.IsSupportedAtlasSize(cfg.atlasSize))
+                throw new System.ArgumentException($"{prefix}: atlasSize 必须为可分配的 2 的幂且至少为 4，当前={cfg.atlasSize}");
 
-            if (cfg.padding < 0 || (cfg.padding % 4) != 0)
-                throw new System.ArgumentException($"{prefix}: padding 必须为 4 的倍数（含 0），当前={cfg.padding}");
+            if (cfg.padding < 0 || (cfg.padding % 4) != 0 || 2L * cfg.padding >= cfg.atlasSize)
+                throw new System.ArgumentException($"{prefix}: padding 必须为 4 的非负倍数，且两侧填充总量必须小于 atlasSize，当前={cfg.padding}");
 
             if (cfg.lowWatermark > cfg.highWatermark)
                 throw new System.ArgumentException($"{prefix}: lowWatermark({cfg.lowWatermark}) 不得大于 highWatermark({cfg.highWatermark})");
