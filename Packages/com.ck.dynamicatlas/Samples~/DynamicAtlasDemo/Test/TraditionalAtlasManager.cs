@@ -10,6 +10,8 @@ namespace CK.DynamicAtlas.Demo
 {
 public class TraditionalAtlasManager : MonoBehaviour
 {
+    public const string TestAtlasFileName = "TestAtlas.spriteatlas";
+
     public static TraditionalAtlasManager Instance { get; private set; }
 
     // ==========================================
@@ -187,7 +189,9 @@ public class TraditionalAtlasManager : MonoBehaviour
         atlasRecord.Bundle = bundleReq.assetBundle;
 
         // 每个模块独立打包，按图集文件名加载，兼容 Package Manager 和自定义导入目录。
-        string atlasFileName = $"{atlasName}_TestAtlas.spriteatlas";
+        string atlasFileName = TestAtlasFileName;
+        if (!atlasRecord.Bundle.Contains(atlasFileName))
+            atlasFileName = $"{atlasName}_TestAtlas.spriteatlas";
         AssetBundleRequest assetReq = atlasRecord.Bundle.LoadAssetAsync<SpriteAtlas>(atlasFileName);
         yield return assetReq;
 

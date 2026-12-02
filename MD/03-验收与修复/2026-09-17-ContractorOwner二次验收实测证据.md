@@ -602,21 +602,21 @@
     "result": [
       {
         "name": "Quick Start",
-        "path": "D:\\OpenSource\\CK_DynamicAtlas\\Assets\\Samples\\CK Dynamic Atlas\\0.2.0\\Quick Start",
+        "path": "Assets\\Samples\\CK Dynamic Atlas\\0.2.0\\Quick Start",
         "imported": false,
         "serviceScene": "unsupported",
         "script": "DynamicAtlasDemo"
       },
       {
         "name": "Dynamic Atlas Demo",
-        "path": "D:\\OpenSource\\CK_DynamicAtlas\\Assets\\Samples\\CK Dynamic Atlas\\0.2.0\\Dynamic Atlas Demo",
+        "path": "Assets\\Samples\\CK Dynamic Atlas\\0.2.0\\Dynamic Atlas Demo",
         "imported": true,
         "serviceScene": null,
         "script": "DynamicAtlasDemo"
       },
       {
         "name": "Packer Benchmark",
-        "path": "D:\\OpenSource\\CK_DynamicAtlas\\Assets\\Samples\\CK Dynamic Atlas\\0.2.0\\Packer Benchmark",
+        "path": "Assets\\Samples\\CK Dynamic Atlas\\0.2.0\\Packer Benchmark",
         "imported": false,
         "serviceScene": null,
         "script": "PackerBenchmark"
@@ -827,17 +827,6 @@ Packages/com.ck.dynamicatlas/Samples~/DynamicAtlasDemo/Test/AtlasManagerTest.cs:
 Packages/com.ck.dynamicatlas/Samples~/DynamicAtlasDemo/Test/AtlasManagerTest.cs:183:            string[] atlasNames = StreamingAssetFile.ReadAllLines(manifestFileName);
 Packages/com.ck.dynamicatlas/Samples~/DynamicAtlasDemo/Test/AtlasManagerTest.cs:223:            Debug.LogError($"Failed to load AtlasManifest: {e}");
 ProjectSettings/EditorSettings.asset
-log4cxx: setFile(C:\ProgramData\SkyGuard\log\CodexSandboxOffline\sgephook_git.exe.log,true) call failed.
-log4cxx: IO Exception : status code = 720003
-log4cxx: No output stream or file set for the appender named [file].
-log4cxx: setFile(C:\ProgramData\SkyGuard\log\CodexSandboxOffline\sgephook_git.exe.log,true) call failed.
-log4cxx: IO Exception : status code = 720003
-log4cxx: No output stream or file set for the appender named [file].
-   Id   CPU
-   --   ---
-12692 88.19
-
-
 ```
 
 默认流程首先失败：Generator 固定导入 BC7，而新宿主 DynamicAtlasConfig 默认 Standalone=DXT5。之后仅在临时宿主把生成 PNG 的 Standalone importer override 改为 DXT5，再运行原 Generator/原 Demo；未改 Sample 源码。这一步是定位后续问题的受控前置条件，不能算默认 QuickStart 已通过。
@@ -979,7 +968,7 @@ public static class OwnerAcceptance {
 
 ```
 
-调用顺序：Unity.exe -batchmode -projectPath <临时宿主> -buildTarget Win64 -executeMethod OwnerAcceptance.Setup；默认生成失败退出后，执行 SetupWithMatchingFormat；最后以 -quit -executeMethod OwnerAcceptance.Build 构建。临时 manifest 只显式声明 com.ck.dynamicatlas=file:D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas，由UPM解析其依赖。
+调用顺序：Unity.exe -batchmode -projectPath <临时宿主> -buildTarget Win64 -executeMethod OwnerAcceptance.Setup；默认生成失败退出后，执行 SetupWithMatchingFormat；最后以 -quit -executeMethod OwnerAcceptance.Build 构建。临时 manifest 只显式声明 com.ck.dynamicatlas=file:<checkout>/Packages/com.ck.dynamicatlas，由UPM解析其依赖。
 
 ## 清理和限制
 

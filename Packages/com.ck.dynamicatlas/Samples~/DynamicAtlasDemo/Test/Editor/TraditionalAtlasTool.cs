@@ -157,8 +157,14 @@ public class TraditionalAtlasTool
         if (spritesToPack.Count == 0) return;
 
         string folderName = Path.GetFileName(folderPath);
-        string atlasPath = $"{folderPath}/{folderName}_TestAtlas.spriteatlas";
+        string atlasPath = $"{folderPath}/{TraditionalAtlasManager.TestAtlasFileName}";
         SpriteAtlas atlas = AssetDatabase.LoadAssetAtPath<SpriteAtlas>(atlasPath);
+        if (atlas == null)
+        {
+            string existingPath = $"{folderPath}/{folderName}_TestAtlas.spriteatlas";
+            atlas = AssetDatabase.LoadAssetAtPath<SpriteAtlas>(existingPath);
+            if (atlas != null) atlasPath = existingPath;
+        }
 
         if (atlas == null)
         {

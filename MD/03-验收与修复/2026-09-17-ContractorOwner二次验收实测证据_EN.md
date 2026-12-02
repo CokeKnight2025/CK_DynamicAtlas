@@ -829,17 +829,6 @@ Packages/com.ck.dynamicatlas/Samples~/DynamicAtlasDemo/Test/AtlasManagerTest.cs:
 Packages/com.ck.dynamicatlas/Samples~/DynamicAtlasDemo/Test/AtlasManagerTest.cs:183:            string[] atlasNames = StreamingAssetFile.ReadAllLines(manifestFileName);
 Packages/com.ck.dynamicatlas/Samples~/DynamicAtlasDemo/Test/AtlasManagerTest.cs:223:            Debug.LogError($"Failed to load AtlasManifest: {e}");
 ProjectSettings/EditorSettings.asset
-log4cxx: setFile(C:\ProgramData\SkyGuard\log\CodexSandboxOffline\sgephook_git.exe.log,true) call failed.
-log4cxx: IO Exception : status code = 720003
-log4cxx: No output stream or file set for the appender named [file].
-log4cxx: setFile(C:\ProgramData\SkyGuard\log\CodexSandboxOffline\sgephook_git.exe.log,true) call failed.
-log4cxx: IO Exception : status code = 720003
-log4cxx: No output stream or file set for the appender named [file].
-   Id   CPU
-   --   ---
-12692 88.19
-
-
 ```
 
 The default path failed first. The generator forced BC7, while the clean host's DynamicAtlasConfig defaulted to DXT5 on Standalone. Only in the temporary host, the reviewer changed the generated PNGs' Standalone importer override to DXT5 and reran the original generator and demo. Sample source stayed intact. This diagnostic prerequisite allowed investigation of the next failures.

@@ -6,9 +6,9 @@
 
 **整改方向补充（用户确认）：降低复杂度和开发量，验收保持克制，必要时接受人工验收。** 优先删除多余机制、合并重复配置、修正不实承诺；不把本次设计审查变成新一轮架构建设或全自动测试工程。已知正确性问题仍须关闭，但关闭依据可以是必要的自动测试、人工实测或代码审查，按风险选择，详见第0.3～0.4节。
 
-本轮只新增本报告及[实测证据](<D:/OpenSource/CK_DynamicAtlas/MD/03-验收与修复/2026-09-17-ContractorOwner二次验收实测证据.md>)，不修改工程功能。主工程测试带来的 EditorSettings 改动已按原始字节恢复。
+本轮只新增本报告及[实测证据](2026-09-17-ContractorOwner%E4%BA%8C%E6%AC%A1%E9%AA%8C%E6%94%B6%E5%AE%9E%E6%B5%8B%E8%AF%81%E6%8D%AE.md)，不修改工程功能。主工程测试带来的 EditorSettings 改动已按原始字节恢复。
 
-后续收敛分析、固定问题主题与验收范围见[问题收敛跟踪表](<D:/OpenSource/CK_DynamicAtlas/MD/03-验收与修复/2026-09-17-问题收敛跟踪表.md>)；该补充基于本轮已有证据，不是新增一轮测试。
+后续收敛分析、固定问题主题与验收范围见[问题收敛跟踪表](2026-09-17-%E9%97%AE%E9%A2%98%E6%94%B6%E6%95%9B%E8%B7%9F%E8%B8%AA%E8%A1%A8.md)；该补充基于本轮已有证据，不是新增一轮测试。
 
 ## 0. 下一修复版的确定范围与设计决定（用户确认，2026-09-17）
 
@@ -35,7 +35,7 @@
 
 ### 0.3 复杂度与开发量约束：纳入本次验收结论
 
-详细代码依据见[过度设计与过拟合候选清单](D:/OpenSource/CK_DynamicAtlas/MD/03-验收与修复/2026-09-17-过度设计与过拟合候选清单.md)。本次结论吸收以下处理原则，**不把10项候选全部转换成必做重构或新增阻断项**：
+详细代码依据见[过度设计与过拟合候选清单](2026-09-17-%E8%BF%87%E5%BA%A6%E8%AE%BE%E8%AE%A1%E4%B8%8E%E8%BF%87%E6%8B%9F%E5%90%88%E5%80%99%E9%80%89%E6%B8%85%E5%8D%95.md)。本次结论吸收以下处理原则，**不把10项候选全部转换成必做重构或新增阻断项**：
 
 | 候选 | 本次处理边界 |
 |---|---|
@@ -109,7 +109,7 @@ P1/P2表示处理顺序；按用户确认，下一修复版须修复全部列出
 
 **关联CO-02；确定复现，调用生产私有方法按Execute中的顺序组成探针。**
 
-位置：[AtlasDataCompression.cs:139](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/AtlasDataCompression.cs:139)、[catch及清理:150](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/AtlasDataCompression.cs:150)、[CommitVersion:177](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/AtlasDataCompression.cs:177)。
+位置：[AtlasDataCompression.cs:139](../../Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/AtlasDataCompression.cs#L139)、[catch及清理:150](../../Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/AtlasDataCompression.cs#L150)、[CommitVersion:177](../../Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/AtlasDataCompression.cs#L177)。
 
 Execute先CommitVersion切换.current并回收旧版本，然后写兼容根manifest。后者若被占用/无权限，catch无条件FailAndCleanupVersion删除新版本，却没有恢复指针。
 
@@ -123,7 +123,7 @@ Execute先CommitVersion切换.current并回收旧版本，然后写兼容根mani
 
 **关联CO-02；代码证据，未执行Android原生内存或APK探针。**
 
-位置：[AtlasDataLoader.cs:185](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/AtlasDataLoader.cs:185)、[Android转换:50](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/AtlasBuildPreprocess.cs:50)、[流文件路由:77](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Runtime/StreamingAssetStream/StreamingAssetStream.cs:77)。
+位置：[AtlasDataLoader.cs:185](../../Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/AtlasDataLoader.cs#L185)、[Android转换:50](../../Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/AtlasBuildPreprocess.cs#L50)、[流文件路由:77](../../Packages/com.ck.dynamicatlas/Runtime/StreamingAssetStream/StreamingAssetStream.cs#L77)。
 
 ResolveVersionedAtlasDirectory直接对Application.streamingAssetsPath调用File.Exists、File.ReadAllText和Directory.Exists，没有Android分支。Android APK中的StreamingAssets并非普通目录；本仓库StreamingAssetFile已经为此使用AssetManager，但resolver没有使用它。
 
@@ -137,7 +137,7 @@ ResolveVersionedAtlasDirectory直接对Application.streamingAssetsPath调用File
 
 **关联CO-02；确定复现。**
 
-位置：[AtlasDataLoader.cs:65](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/AtlasDataLoader.cs:65)、[Load路径:236](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/AtlasDataLoader.cs:236)。
+位置：[AtlasDataLoader.cs:65](../../Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/AtlasDataLoader.cs#L65)、[Load路径:236](../../Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/AtlasDataLoader.cs#L236)。
 
 _manifestCache仅以atlasName为键；Load每次重新解析.current。先读取A版本sprite=4×4使索引进入缓存，再把.current切到B（sprite=8×8），Load实际创建的IORequest指向.versions/b/atlas，但Width=4、Height=4、Length=16，仍来自A。
 
@@ -151,7 +151,7 @@ _manifestCache仅以atlasName为键；Load每次重新解析.current。先读取
 
 **关联CO-04/05；解析层确定复现，危险unsafe调用仅代码审查。**
 
-位置：[AtlasDataLoader.cs:87](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/AtlasDataLoader.cs:87)、[条目解析:144](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/AtlasDataLoader.cs:144)、[ResidentBytesStreamer.cs:332](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/ResidentBytesStreamer.cs:332)、[非LZ4分支:381](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/ResidentBytesStreamer.cs:381)。
+位置：[AtlasDataLoader.cs:87](../../Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/AtlasDataLoader.cs#L87)、[条目解析:144](../../Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/AtlasDataLoader.cs#L144)、[ResidentBytesStreamer.cs:332](../../Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/ResidentBytesStreamer.cs#L332)、[非LZ4分支:381](../../Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/ResidentBytesStreamer.cs#L381)。
 
 本轮GetSpriteInfo矩阵：
 
@@ -173,7 +173,7 @@ TryParse失败没有令header失效；未知或残缺头未拒绝；压缩长度
 
 **关联CO-01/07；部分实测、部分可确定的代码交错分析。**
 
-位置：[ResidentBytesStreamer.cs:134](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/ResidentBytesStreamer.cs:134)、[生产者:274](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/ResidentBytesStreamer.cs:274)、[R03_LateIoResultPlayModeTests.cs:62](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Tests/PlayMode/R03_LateIoResultPlayModeTests.cs:62)。
+位置：[ResidentBytesStreamer.cs:134](../../Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/ResidentBytesStreamer.cs#L134)、[生产者:274](../../Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/ResidentBytesStreamer.cs#L274)、[R03_LateIoResultPlayModeTests.cs:62](../../Packages/com.ck.dynamicatlas/Tests/PlayMode/R03_LateIoResultPlayModeTests.cs#L62)。
 
 成功生产者在Volatile.Read检查后直接Enqueue；OnDestroy可以恰好在两者之间置false并drain。Volatile保证标志可见，不保证“检查+交接”原子性。这种交错仍可把NativeArray投给已经销毁、不会再Update的组件。没有任务完成屏障或锁来排除此交错。
 
@@ -189,7 +189,7 @@ R-03新测试虽移入PlayMode，最终核心断言仍只是streamer==null，没
 
 **新增Sample缺陷；独立干净宿主确定复现。**
 
-位置：[QuickStartDataGenerator.cs:102](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Samples~/QuickStart/Editor/QuickStartDataGenerator.cs:102)、[DynamicAtlasConfig.cs:111](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/DynamicAtlasConfig.cs:111)、[QuickStartDemo.cs:77](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Samples~/QuickStart/QuickStartDemo.cs:77)。
+位置：[QuickStartDataGenerator.cs:102](../../Packages/com.ck.dynamicatlas/Samples~/QuickStart/Editor/QuickStartDataGenerator.cs#L102)、[DynamicAtlasConfig.cs:111](../../Packages/com.ck.dynamicatlas/Runtime/DynamicAtlas/Scripts/DynamicAtlasConfig.cs#L111)、[QuickStartDemo.cs:77](../../Packages/com.ck.dynamicatlas/Samples~/QuickStart/QuickStartDemo.cs#L77)。
 
 Generator对Standalone固定BC7；新建配置默认standaloneTextureFormat=DXT5。核心格式检查正确拒绝这些不匹配输入，30张全部跳过，返回“没有可导出的图集纹理”。Demo还新建默认配置，而不是继承生成时配置，因此只改宿主Default为BC7也不能自动让Demo一致。
 
@@ -203,7 +203,7 @@ Generator对Standalone固定BC7；新建配置默认standaloneTextureFormat=DXT5
 
 **新增Sample缺陷；Editor和实际Windows Player均复现。**
 
-位置：[QuickStartDemo.cs:120](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Samples~/QuickStart/QuickStartDemo.cs:120)、[TriggerRepackFill:168](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Samples~/QuickStart/QuickStartDemo.cs:168)。
+位置：[QuickStartDemo.cs:120](../../Packages/com.ck.dynamicatlas/Samples~/QuickStart/QuickStartDemo.cs#L120)、[TriggerRepackFill:168](../../Packages/com.ck.dynamicatlas/Samples~/QuickStart/QuickStartDemo.cs#L168)。
 
 当前内置PNG是16×16，padding=4。默认256图集初始15张占用0.1318；释放5张后0.0879；再加15张，总占用约0.2197，无法达到默认0.75高水位。实际水位协议还需要高水位曾触发后再降至低水位；单纯“再加载一批”并不保证进入该流程。
 
@@ -217,7 +217,7 @@ Generator对Standalone固定BC7；新建配置默认standaloneTextureFormat=DXT5
 
 **关联CO-08；确定复现，已导入真实Demo。**
 
-位置：[DynamicAtlasEditorService.cs:109](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/DynamicAtlasEditorService.cs:109)。
+位置：[DynamicAtlasEditorService.cs:109](../../Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/DynamicAtlasEditorService.cs#L109)。
 
 新增officialSegment仍使用sample.SampleDir（DynamicAtlasDemo），官方路径使用displayName（Dynamic Atlas Demo）。本轮Unity Sample API返回Demo.isImported=true，路径Assets/Samples/CK Dynamic Atlas/0.2.0/Dynamic Atlas Demo；服务FindImportedScenePath返回null。新增分支只是更长的错误路径，没有修到根因。
 
@@ -227,7 +227,7 @@ Generator对Standalone固定BC7；新建配置默认standaloneTextureFormat=DXT5
 
 **关联CO-06；代码证据。**
 
-位置：[AtlasDataCompression.cs:417](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/AtlasDataCompression.cs:417)。
+位置：[AtlasDataCompression.cs:417](../../Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/AtlasDataCompression.cs#L417)。
 
 格式不符只Warning+continue。一组输入中如果既有正确格式也有错误格式，构建会为剩余条目生成新manifest并激活该版本，缺失条目没有以整批失败反馈。旧版本有该Sprite，新版本就会消失；Stage校验只核验已经写出的条目，无法发现被静默剔除的输入。
 
@@ -237,7 +237,7 @@ Generator对Standalone固定BC7；新建配置默认standaloneTextureFormat=DXT5
 
 **W-05共存条件；代码证据与临时宿主生成产物。**
 
-位置：[QuickStartDataGenerator.cs:45](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Samples~/QuickStart/Editor/QuickStartDataGenerator.cs:45)、[AtlasDataCompression.cs:143](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/AtlasDataCompression.cs:143)、[Full Demo读取:179](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Samples~/DynamicAtlasDemo/Test/AtlasManagerTest.cs:179)。
+位置：[QuickStartDataGenerator.cs:45](../../Packages/com.ck.dynamicatlas/Samples~/QuickStart/Editor/QuickStartDataGenerator.cs#L45)、[AtlasDataCompression.cs:143](../../Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/AtlasDataCompression.cs#L143)、[Full Demo读取:179](../../Packages/com.ck.dynamicatlas/Samples~/DynamicAtlasDemo/Test/AtlasManagerTest.cs#L179)。
 
 QuickStart临时更改图集输出目录，但不更改manifestFileName。Execute仍覆写StreamingAssets根AtlasManifest.txt。Full Demo仍硬编码读取这个根文件，因此生成QuickStart后，Full Demo枚举到qs_*却继续按自己的Atlas路径查找。此外Full Demo同一方法还直接读取Atlas/<name>.txt，未解析版本目录；即使只生成Full数据，也可能继续使用旧根目录索引或找不到新索引。Sample README“数据目录隔离、互不覆盖”的声明不完整；将根manifest加入gitignore不会解决运行期覆盖。
 
@@ -245,7 +245,7 @@ QuickStart临时更改图集输出目录，但不更改manifestFileName。Execut
 
 ## 4. 其他需要保留的事项
 
-- **Android文件清理边界：** [AtlasBuildPreprocess.cs:101](D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/AtlasBuildPreprocess.cs:101) 的StartsWith(fullManaged)没有目录分隔符边界，SASManagedBackup与SASManaged也会匹配。应对规范化路径做真正的目录包含验证，同时明确追踪文件损坏/迁移的处理；本轮未用实际目录执行删除探针。
+- **Android文件清理边界：** [AtlasBuildPreprocess.cs:101](../../Packages/com.ck.dynamicatlas/Editor/DynamicAtlas/AtlasBuildPreprocess.cs#L101) 的StartsWith(fullManaged)没有目录分隔符边界，SASManagedBackup与SASManaged也会匹配。应对规范化路径做真正的目录包含验证，同时明确追踪文件损坏/迁移的处理；本轮未用实际目录执行删除探针。
 - **修复文档与事实不一致：** 交付报告仍写41项、CO-08完成、QuickStart完整PASS。本轮以39+4实际结果及新增反例为准。关键输入/资源反例保留少量有效回归；发布失败、官方Sample和QuickStart可按第0.4节人工验收，不要求把所有一次性探针改造成长期自动化。
 - **源码与LLM目标仍未完成：** 原生.so源码/构建追溯、完整从零LLM安装协议、公网固定版本安装与CI/真机发布证据仍缺。不能把这些称作仅剩两项人工审核。
 

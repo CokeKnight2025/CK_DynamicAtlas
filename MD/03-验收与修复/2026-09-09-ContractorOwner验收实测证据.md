@@ -592,13 +592,13 @@
     "result": [
       {
         "name": "Dynamic Atlas Demo",
-        "officialImportPath": "D:\\OpenSource\\CK_DynamicAtlas\\Assets\\Samples\\CK Dynamic Atlas\\0.1.0\\Dynamic Atlas Demo",
+        "officialImportPath": "Assets\\Samples\\CK Dynamic Atlas\\0.1.0\\Dynamic Atlas Demo",
         "isImported": false,
         "serviceRecognizable": false
       },
       {
         "name": "Packer Benchmark",
-        "officialImportPath": "D:\\OpenSource\\CK_DynamicAtlas\\Assets\\Samples\\CK Dynamic Atlas\\0.1.0\\Packer Benchmark",
+        "officialImportPath": "Assets\\Samples\\CK Dynamic Atlas\\0.1.0\\Packer Benchmark",
         "isImported": false,
         "serviceRecognizable": false
       }
@@ -654,7 +654,7 @@
   "wall_time_seconds": 0.3659058,
   "exit_code": 0,
   "original_token_count": 256,
-  "output": "{\r\n  \"status\": \"success\",\r\n  \"result\": {\r\n    \"success\": true,\r\n    \"packageInstalled\": true,\r\n    \"package\": {\r\n      \"name\": \"com.ck.dynamicatlas\",\r\n      \"version\": \"0.1.0\",\r\n      \"source\": \"Embedded\",\r\n      \"resolvedPath\": \"D:/OpenSource/CK_DynamicAtlas/Packages/com.ck.dynamicatlas\"\r\n    },\r\n    \"assemblies\": {\r\n      \"CK.DynamicAtlas.Runtime\": true,\r\n      \"CK.DynamicAtlas.Editor\": true,\r\n      \"CK.RuntimePacker\": true,\r\n      \"CK.Helper.Runtime\": true,\r\n      \"CK.SAS.Runtime\": true,\r\n      \"CK.DynamicAtlas.Demo\": false,\r\n      \"CK.RuntimePacker.Benchmark\": false\r\n    },\r\n    \"streamingDataReady\": true,\r\n    \"manifestPath\": \"D:/OpenSource/CK_DynamicAtlas/Assets/StreamingAssets\\\\AtlasManifest.txt\",\r\n    \"manifestFound\": true,\r\n    \"sasDataFileCount\": 150,\r\n    \"samplesImported\": {\r\n      \"dynamicAtlasDemo\": false,\r\n      \"packerBenchmark\": false\r\n    },\r\n    \"ready\": true,\r\n    \"message\": \"包已就绪（com.ck.dynamicatlas@0.1.0，Embedded）：核心程序集与图集流式数据齐备。\"\r\n  }\r\n}\r\n"
+  "output": "{\r\n  \"status\": \"success\",\r\n  \"result\": {\r\n    \"success\": true,\r\n    \"packageInstalled\": true,\r\n    \"package\": {\r\n      \"name\": \"com.ck.dynamicatlas\",\r\n      \"version\": \"0.1.0\",\r\n      \"source\": \"Embedded\",\r\n      \"resolvedPath\": \"Packages/com.ck.dynamicatlas\"\r\n    },\r\n    \"assemblies\": {\r\n      \"CK.DynamicAtlas.Runtime\": true,\r\n      \"CK.DynamicAtlas.Editor\": true,\r\n      \"CK.RuntimePacker\": true,\r\n      \"CK.Helper.Runtime\": true,\r\n      \"CK.SAS.Runtime\": true,\r\n      \"CK.DynamicAtlas.Demo\": false,\r\n      \"CK.RuntimePacker.Benchmark\": false\r\n    },\r\n    \"streamingDataReady\": true,\r\n    \"manifestPath\": \"Assets/StreamingAssets\\\\AtlasManifest.txt\",\r\n    \"manifestFound\": true,\r\n    \"sasDataFileCount\": 150,\r\n    \"samplesImported\": {\r\n      \"dynamicAtlasDemo\": false,\r\n      \"packerBenchmark\": false\r\n    },\r\n    \"ready\": true,\r\n    \"message\": \"包已就绪（com.ck.dynamicatlas@0.1.0，Embedded）：核心程序集与图集流式数据齐备。\"\r\n  }\r\n}\r\n"
 }
 ```
 

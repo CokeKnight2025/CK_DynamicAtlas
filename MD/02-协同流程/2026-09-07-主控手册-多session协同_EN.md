@@ -14,8 +14,7 @@
 
 ## 1. Environment
 
-- Discover the UnitySkills REST port. Try Invoke-RestMethod on http://localhost:8090/health, then 8091–8100. The service had previously run on 8091 in bypass mode.
-- Use Invoke-RestMethod or the actual C:\Windows\System32\curl.exe. Invoke-WebRequest and the old PowerShell curl alias can block on a script-risk prompt.
+- Use the UnitySkills port registered for the project. Follow the [integration guide](../../Packages/com.ck.dynamicatlas/Documentation~/LLMEntrance_EN.md) when calling `/health`.
 - Verify the rebuilt Library/ScriptAssemblies DLL timestamp. A REST response may contain stale data if the server hangs.
 - Clean host: use %TEMP%/DA_CleanHost with a file: package dependency and ProjectVersion.txt. Run Unity.exe -batchmode -quit -nographics -projectPath ... -logFile build.log. Require successful batch exit, return code 0 and no error CS entries. Exception in a Test Framework filename does not establish a failure.
 - Use server validation for arguments. console_get_logs takes type/limit. Use ?mode=dryRun for allowedParams on first use.
