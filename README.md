@@ -11,13 +11,19 @@
 [![UPM](https://img.shields.io/badge/UPM-ready-green)](Packages/com.ck.dynamicatlas)
 [![UnitySkills](https://img.shields.io/badge/UnitySkills-REST-orange)](Packages/com.ck.dynamicatlas/Documentation~/LLMEntrance.md)
 
-[适用场景](#适用场景与设计取舍) · [Android 真机结果](#android-真机实践) · [文档导航](#项目文档)
+[演示](#动态图集演示) · [适用场景](#适用场景与设计取舍) · [Android 真机结果](#android-真机实践) · [文档导航](#项目文档)
 
 [安装](#让-ai-帮你安装) · [接入第一张图](Packages/com.ck.dynamicatlas/Documentation~/FirstIntegration.md) · [LLM / Harness](Packages/com.ck.dynamicatlas/Documentation~/LLMEntrance.md)
 
 </div>
 
 ---
+
+## 动态图集演示
+
+中间是测试加载的 Sprite，右侧是整张运行时图集。切换用例时会保留当前图集，可以连续观察图片的装入、释放和重排。动图以 2 倍速播放。
+
+![Unity Game 视图自动运行动态图集测试，右侧展示运行时图集在重排前后的变化](.github/assets/dynamic-atlas-demo.webp)
 
 ## 让 AI 帮你安装
 

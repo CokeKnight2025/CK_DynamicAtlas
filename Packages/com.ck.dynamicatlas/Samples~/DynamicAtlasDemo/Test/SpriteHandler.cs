@@ -22,6 +22,13 @@ internal class SpriteAssetCache : IDynamicAtlasHandler
     private readonly Dictionary<(string, string), CacheEntry> _cache = new Dictionary<(string, string), CacheEntry>();
 
     public event Action<string, string, Sprite> OnSpriteUpdated;
+    internal int PreviewVersion { get; private set; }
+
+    internal IEnumerable<Sprite> GetPackedSprites()
+    {
+        foreach (var entry in _cache.Values)
+            if (entry.Sprite != null) yield return entry.Sprite;
+    }
 
     public SpriteAssetCache(AtlasManager atlasManager)
     {
@@ -103,6 +110,7 @@ internal class SpriteAssetCache : IDynamicAtlasHandler
                 if (entry.Sprite != null)
                 {
                     UnityEngine.Object.Destroy(entry.Sprite);
+                    PreviewVersion++;
                 }
                 // 【修复 2】如果在加载过程中引用计数就归零了，需要清空挂起的回调并通知失败，防止外部逻辑永久死锁
                 else if (entry.PendingCallbacks.Count > 0)
@@ -142,6 +150,7 @@ internal class SpriteAssetCache : IDynamicAtlasHandler
     /// </summary>
     public void FreeAll()
     {
+        if (_cache.Count != 0) PreviewVersion++;
         foreach (var entry in _cache.Values)
         {
             if (entry.Sprite != null)
@@ -164,6 +173,7 @@ internal class SpriteAssetCache : IDynamicAtlasHandler
             var sprite = Sprite.Create(atlasTexture, pixelRect, new Vector2(0.5f, 0.5f), DynamicAtlasConfig.Default.defaultPixelsPerUnit, 0, SpriteMeshType.FullRect);
             sprite.name = spriteName;
             entry.Sprite = sprite;
+            PreviewVersion++;
 
             OnSpriteUpdated?.Invoke(atlasName, spriteName, sprite);
         }
@@ -188,6 +198,7 @@ internal class SpriteAssetCache : IDynamicAtlasHandler
             newSprite.name = spriteName;
 
             entry.Sprite = newSprite;
+            PreviewVersion++;
 
             OnSpriteUpdated?.Invoke(atlasName, spriteName, newSprite);
 

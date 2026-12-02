@@ -22,6 +22,10 @@ public partial class AtlasManagerTest : MonoBehaviour
     [Tooltip("可选：Demo 参数配置。留空则使用代码默认值（与原硬编码一致）。")]
     public DynamicAtlasDemoConfig demoConfig;
 
+    [SerializeField] private Language demoLanguage = Language.Chinese;
+    private readonly List<(Text label, string chinese, string english)> _localizedLabels =
+        new List<(Text, string, string)>();
+
     private DynamicAtlasDemoConfig Cfg => _cfg != null ? _cfg : (_cfg = demoConfig != null ? demoConfig : ScriptableObject.CreateInstance<DynamicAtlasDemoConfig>());
     private DynamicAtlasDemoConfig _cfg;
 
@@ -140,6 +144,7 @@ public partial class AtlasManagerTest : MonoBehaviour
     private void Update()
     {
         UpdateSuite();
+        RefreshAtlasPreview();
         RefreshWatermarkUI();
     }
 
@@ -368,6 +373,13 @@ public partial class AtlasManagerTest : MonoBehaviour
                 yield break;
             }
 
+            if (_recording)
+            {
+                ShowRecordingCase("重排前 · 初始图片已装入", "Before repack · Initial batch loaded");
+                yield return new WaitForSecondsRealtime(RecordingHoldSeconds);
+                ShowRecordingCase("释放图片并触发双缓冲重排", "Releasing sprites and triggering repack");
+            }
+
             float peak = _atlasManager.GetActualUsagePercentage();
             for (int i = keep; i < batch.Count; i++)
             {
@@ -454,7 +466,7 @@ public partial class AtlasManagerTest : MonoBehaviour
     /// </summary>
     public static bool RunTest(string testName)
     {
-        return Instance != null && !Instance.SuiteRunning && Instance.InvokeTest(testName);
+        return Instance != null && !Instance.SuiteRunning && !Instance._recording && Instance.InvokeTest(testName);
     }
 
     private bool InvokeTest(string testName)
@@ -608,26 +620,48 @@ public partial class AtlasManagerTest : MonoBehaviour
 
         _modeDisplayText = CreateTextLabel(panelGo.transform, GetModeString());
         CreateWatermarkDisplay(panelGo.transform);
-        CreateButton(panelGo.transform, "0. 切换测试模式", ToggleMode);
-        CreateButton(panelGo.transform, "1. 空间局部性(重度UI)", TestSpaceLocality);
-        CreateButton(panelGo.transform, "2. 时间局部性(长滚动)", ToggleScrollingTest);
-        CreateButton(panelGo.transform, "3. 碎片生命周期(切界面)", TestLifecycleFragmentation);
-        CreateButton(panelGo.transform, "4. Baseline(纯净加载)", TestBaselinePrewarm);
+        var languageButton = CreateButton(panelGo.transform, "", ToggleLanguage, allowDuringSuite: true);
+        BindLabel(languageButton, "English", "中文");
+        CreateRecordingControls(panelGo.transform);
+        CreateLocalizedButton(panelGo.transform, "0. 切换测试模式", "0. Switch Test Mode", ToggleMode);
+        CreateLocalizedButton(panelGo.transform, "1. 空间局部性(重度UI)", "1. Spatial Locality", TestSpaceLocality);
+        CreateLocalizedButton(panelGo.transform, "2. 时间局部性(长滚动)", "2. Temporal Locality", ToggleScrollingTest);
+        CreateLocalizedButton(panelGo.transform, "3. 碎片生命周期(切界面)", "3. Fragmentation and Lifecycle", TestLifecycleFragmentation);
+        CreateLocalizedButton(panelGo.transform, "4. Baseline(纯净加载)", "4. Baseline Prewarm", TestBaselinePrewarm);
+        CreateLocalizedButton(panelGo.transform, "5. 随机全局80张图", "5. 80 Random Sprites", TestRandom80Global);
+        CreateLocalizedButton(panelGo.transform, "6. 极限工况(每图集4张)", "6. Four Sprites per Atlas", TestExtreme4PerAtlas);
+        CreateLocalizedButton(panelGo.transform, "7. 滚动放大(并发50张)", "7. Load 50 Concurrently", TestScrollMagnified50);
+        CreateLocalizedButton(panelGo.transform, "8. [验证] 异步双缓冲重排", "8. Async Double-Buffer Repack", TestAsyncRepack);
+        CreateLocalizedButton(panelGo.transform, "9. [验证] 异步重排边界中断", "9. Requests During Repack", TestAsyncRepackEdgeCase);
+        CreateLocalizedButton(panelGo.transform, "10. 清除所有", "10. Clear All", ClearAll);
+        CreateLocalizedButton(panelGo.transform, "11. 强制重排", "11. Force Repack", RepackageAll);
+    }
 
-        CreateButton(panelGo.transform, "5. 随机全局80张图", TestRandom80Global);
-        CreateButton(panelGo.transform, "6. 极限工况(每图集4张)", TestExtreme4PerAtlas);
-        CreateButton(panelGo.transform, "7. 滚动放大(并发50张)", TestScrollMagnified50);
+    private string Local(string chinese, string english) => demoLanguage == Language.Chinese ? chinese : english;
 
-        CreateButton(panelGo.transform, "8. [验证] 异步双缓冲重排", TestAsyncRepack);
-        CreateButton(panelGo.transform, "9. [验证] 异步重排边界中断", TestAsyncRepackEdgeCase);
+    private void BindLabel(Text label, string chinese, string english)
+    {
+        _localizedLabels.Add((label, chinese, english));
+        label.text = Local(chinese, english);
+    }
 
-        CreateButton(panelGo.transform, "10. 清除所有", ClearAll);
-        CreateButton(panelGo.transform, "11. 强制重排", RepackageAll);
+    private void CreateLocalizedButton(Transform parent, string chinese, string english, UnityEngine.Events.UnityAction action)
+    {
+        BindLabel(CreateButton(parent, "", action), chinese, english);
+    }
+
+    private void ToggleLanguage()
+    {
+        demoLanguage = demoLanguage == Language.Chinese ? Language.English : Language.Chinese;
+        foreach (var (label, chinese, english) in _localizedLabels) label.text = Local(chinese, english);
+        _modeDisplayText.text = GetModeString();
+        RefreshWatermarkUI();
+        RefreshRecordingLabels();
     }
 
     private string GetModeString()
     {
-        return CurrentMode == AtlasTestMode.Dynamic ? "模式: Dynamic" : "模式: Traditional";
+        return Local($"模式: {CurrentMode}", $"Mode: {CurrentMode}");
     }
 
     private void ToggleMode()
@@ -685,7 +719,7 @@ public partial class AtlasManagerTest : MonoBehaviour
         titleRt.offsetMax = new Vector2(-10, -8);
 
         Text titleText = titleGo.AddComponent<Text>();
-        titleText.text = "动态图集水位监控";
+        BindLabel(titleText, "动态图集水位监控", "Atlas Watermarks");
         titleText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         titleText.fontSize = 16;
         titleText.alignment = TextAnchor.MiddleLeft;
@@ -784,11 +818,15 @@ public partial class AtlasManagerTest : MonoBehaviour
             isRepacking = _atlasManager.IsRepacking;
         }
 
-        _watermarkDisplayText.text =
-            $"模式: {CurrentMode}  状态: {(isRepacking ? "重排中" : "空闲")}\n" +
+        _watermarkDisplayText.text = demoLanguage == Language.Chinese
+            ? $"模式: {CurrentMode}  状态: {(isRepacking ? "重排中" : "空闲")}\n" +
             $"当前占用 估算:{estimated:P1}  实际:{actual:P1}\n" +
             $"上水位:{high:P0} {(hasHighHit ? "已触发" : "未触发")}  下水位:{low:P0} {(hasLowHit ? "已触发" : "未触发")}\n" +
-            "绿=实际占用  蓝=估算占用";
+            "绿=实际占用  蓝=估算占用"
+            : $"{CurrentMode}  ·  {(isRepacking ? "Repacking" : "Idle")}\n" +
+            $"Estimated: {estimated:P1}  Actual: {actual:P1}\n" +
+            $"High: {high:P0}{(hasHighHit ? " hit" : "")}  Low: {low:P0}{(hasLowHit ? " hit" : "")}\n" +
+            "Green: actual  Blue: estimated";
 
         float barWidth = _watermarkBarRect.rect.width;
         if (barWidth <= 0f) barWidth = _watermarkBarRect.sizeDelta.x;
@@ -809,18 +847,18 @@ public partial class AtlasManagerTest : MonoBehaviour
         if (rect != null) rect.anchoredPosition = new Vector2(barWidth * Mathf.Clamp01(ratio), 0f);
     }
 
-    private void CreateButton(Transform parent, string text, UnityEngine.Events.UnityAction action)
+    private Text CreateButton(Transform parent, string text, UnityEngine.Events.UnityAction action, bool allowDuringSuite = false)
     {
         GameObject btnGo = new GameObject("TestButton");
         btnGo.transform.SetParent(parent, false);
         RectTransform btnRt = btnGo.AddComponent<RectTransform>();
-        btnRt.sizeDelta = new Vector2(300, 48);
+        btnRt.sizeDelta = new Vector2(300, 36);
 
         Image btnImg = btnGo.AddComponent<Image>();
         btnImg.color = new Color(0.2f, 0.6f, 1f, 1f);
 
         Button btn = btnGo.AddComponent<Button>();
-        btn.onClick.AddListener(() => { if (!SuiteRunning) action(); });
+        btn.onClick.AddListener(() => { if (allowDuringSuite || (!SuiteRunning && !_recording)) action(); });
 
         GameObject txtGo = new GameObject("Text");
         txtGo.transform.SetParent(btnGo.transform, false);
@@ -838,6 +876,7 @@ public partial class AtlasManagerTest : MonoBehaviour
         txtComponent.resizeTextForBestFit = true;
         txtComponent.resizeTextMinSize = 14;
         txtComponent.resizeTextMaxSize = 22;
+        return txtComponent;
     }
 
     private void EnsureCanvas()
@@ -867,14 +906,14 @@ public partial class AtlasManagerTest : MonoBehaviour
 
         scrollRt.anchorMin = new Vector2(0, 0);
         scrollRt.anchorMax = new Vector2(1, 1);
-        scrollRt.offsetMin = new Vector2(360, 0);
+        scrollRt.offsetMin = new Vector2(SidebarWidth, 0);
         scrollRt.offsetMax = new Vector2(0, 0);
 
         Image scrollBg = scrollView.AddComponent<Image>();
         scrollBg.color = new Color(1, 1, 1, 0.01f);
         scrollView.AddComponent<RectMask2D>();
 
-        ScrollRect scrollRect = scrollView.AddComponent<ScrollRect>();
+        ScrollRect scrollRect = _spriteScroll = scrollView.AddComponent<ScrollRect>();
         scrollRect.horizontal = false;
         scrollRect.vertical = true;
         scrollRect.scrollSensitivity = 25f;

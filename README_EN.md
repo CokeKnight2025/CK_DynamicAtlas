@@ -4,9 +4,15 @@
 
 Load icons on demand into a shared texture in Unity. An inventory might have thousands of icons and show only a few dozen at once. Two views can use the same icon, and once the last view releases it, the next icon can reuse its space.
 
-[When to use it](#when-to-use-it) · [Android device results](#android-device-results) · [Documentation](#repository-and-documentation)
+[Demo](#dynamic-atlas-demo) · [When to use it](#when-to-use-it) · [Android device results](#android-device-results) · [Documentation](#repository-and-documentation)
 
 [Install](#installation) · [Integrate your first icon](Packages/com.ck.dynamicatlas/Documentation~/FirstIntegration_EN.md) · [LLM / harness guide](Packages/com.ck.dynamicatlas/Documentation~/LLMEntrance_EN.md)
+
+## Dynamic Atlas Demo
+
+Loaded sprites appear in the center, with the full runtime atlas on the right. The same atlas carries over between tests so you can follow sprites as they are loaded, released, and repacked. The preview plays at 2× speed.
+
+![The Unity Game view runs the dynamic atlas tests and shows how sprites move within the runtime atlas during repacking](.github/assets/dynamic-atlas-demo.webp)
 
 ## Installation
 

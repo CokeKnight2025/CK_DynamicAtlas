@@ -46,24 +46,38 @@ public partial class AtlasManagerTest
     public static SuiteResult StartSuite(string mode)
     {
         var demo = Instance;
-        if (demo == null || demo.SuiteRunning) return null;
+        if (demo == null || demo.SuiteRunning || demo._recording) return null;
         var selected = demo.CurrentMode;
         if (!string.Equals(mode, "current", StringComparison.OrdinalIgnoreCase) &&
             (!Enum.TryParse(mode, true, out selected) || !Enum.IsDefined(typeof(AtlasTestMode), selected)))
             return null;
 
-        demo.ClearAll();
-        if (selected != demo.CurrentMode) demo.ToggleMode();
-        demo.SetRandom();
-        demo._suite = new SuiteResult {
+        return demo.BeginSuite(selected);
+    }
+
+    private SuiteResult BeginSuite(AtlasTestMode selected)
+    {
+        _case = null;
+        if (!_recording || selected != CurrentMode)
+        {
+            ClearAll();
+            if (selected != CurrentMode) ToggleMode();
+            SetRandom();
+        }
+        _suite = new SuiteResult {
             runId = Guid.NewGuid().ToString("N"), mode = selected.ToString(), state = "running"
         };
-        demo._remainingCases.Clear();
+        _remainingCases.Clear();
+        if (_recording)
+        {
+            foreach (var name in RecordingTests) _remainingCases.Enqueue(name);
+            return _suite;
+        }
         foreach (var name in AvailableTests)
             if (selected == AtlasTestMode.Dynamic || !name.StartsWith("AsyncRepack", StringComparison.Ordinal))
-                demo._remainingCases.Enqueue(name);
-        demo._remainingCases.Enqueue("Scrolling");
-        return demo._suite;
+                _remainingCases.Enqueue(name);
+        _remainingCases.Enqueue("Scrolling");
+        return _suite;
     }
 
     public static SuiteResult GetSuiteStatus(string runId)
@@ -74,21 +88,31 @@ public partial class AtlasManagerTest
 
     private void UpdateSuite()
     {
+        if (_recording && _suite.state == "passed")
+        {
+            _recordingRound++;
+            BeginSuite(AtlasTestMode.Dynamic);
+        }
         if (!SuiteRunning) return;
         if (_case == null)
         {
+            if (_recording && (Time.realtimeSinceStartupAsDouble < _nextRecordingCase || _atlasManager.IsRepacking)) return;
             if (_remainingCases.Count == 0)
             {
                 _suite.state = "passed";
                 Debug.Log("[AtlasSuite] " + JsonUtility.ToJson(_suite));
                 return;
             }
-            ClearAll();
+            if (_recording)
+                _spriteScroll.verticalNormalizedPosition = 1f;
+            else
+                ClearAll();
             _expectedViews.Clear();
             _pendingCallbacks = 0;
             _routineActive = false;
             _case = new CaseResult { testName = _remainingCases.Dequeue(), state = "running" };
             _suite.results.Add(_case);
+            if (_recording) ShowRecordingCase("运行中", "Running");
             _deadline = Time.realtimeSinceStartupAsDouble + (_case.testName == "Scrolling" ? 120 : 45);
             try
             {
@@ -102,7 +126,8 @@ public partial class AtlasManagerTest
         }
 
         bool timedOut = Time.realtimeSinceStartupAsDouble >= _deadline;
-        if ((_routineActive || _pendingCallbacks > 0) && !timedOut && _case.reason == null) return;
+        bool stillRunning = _routineActive || _pendingCallbacks > 0 || (_recording && _atlasManager.IsRepacking);
+        if (stillRunning && !timedOut && _case.reason == null) return;
         _case.expectedBindings = _expectedViews.Count;
         foreach (var view in _expectedViews)
         {
@@ -123,6 +148,20 @@ public partial class AtlasManagerTest
             StopScrollingTest();
             _atlasManager.HighWatermark = originHighWatermark;
             _atlasManager.LowWatermark = originLowWatermark;
+        }
+        if (_recording)
+        {
+            string bindings = $"{_case.actualBindings}/{_case.expectedBindings}";
+            if (_case.state == "passed")
+            {
+                ShowRecordingCase($"通过 · Sprite {bindings}", $"PASS · {bindings} sprites");
+                _nextRecordingCase = Time.realtimeSinceStartupAsDouble + RecordingHoldSeconds;
+            }
+            else
+            {
+                ShowRecordingCase($"失败 · Sprite {bindings}\n{_case.reason}", $"FAIL · {bindings} sprites\n{_case.reason}");
+                EndRecording();
+            }
         }
         _case = null;
     }
