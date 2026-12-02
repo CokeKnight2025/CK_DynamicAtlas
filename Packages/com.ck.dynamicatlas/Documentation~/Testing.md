@@ -19,7 +19,7 @@
 ```json
 {
   "dependencies": {
-    "com.ck.dynamicatlas": "https://github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#upm-baseline"
+    "com.ck.dynamicatlas": "https://github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#v1.0.0"
   },
   "testables": ["com.ck.dynamicatlas"]
 }
@@ -27,7 +27,7 @@
 
 > 注意：这是宿主工程的设置，不在本包内。embedded / file: 本地安装时无需此项即可发现测试。
 > 保留宿主已有的其他 `testables` 条目，不要覆盖。
-> 示例地址固定到 `upm-baseline` 标签，便于在不同宿主工程中验证同一版包。
+> 示例地址固定到 `v1.0.0` 标签，便于在不同宿主工程中验证同一版包。
 
 ## 运行测试
 

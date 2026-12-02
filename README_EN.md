@@ -13,13 +13,13 @@ Load icons on demand into a shared texture in Unity. An inventory might have tho
 Use Unity 2022.3 or later with Git available to the Editor. Open **Window → Package Manager → + → Add package from git URL…** and paste:
 
 ```text
-https://github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#upm-baseline
+https://github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#v1.0.0
 ```
 
 For SSH access, use the following Editor call or paste its URL in Package Manager. Private repositories require read access for the account running Unity.
 
 ```csharp
-UnityEditor.PackageManager.Client.Add("ssh://git@github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#upm-baseline");
+UnityEditor.PackageManager.Client.Add("ssh://git@github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#v1.0.0");
 ```
 
 To delegate installation to a coding assistant, open the target Unity project and give it this prompt together with the URL above:

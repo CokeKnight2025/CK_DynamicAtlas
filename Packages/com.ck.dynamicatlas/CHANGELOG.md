@@ -4,9 +4,9 @@ All notable changes to this package are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.0] - 2026-12-02
 
-### Changed (Unreleased, R17 修复版)
+### Changed (R17 修复版)
 - **移除图集多版本管理，改为固定目录每次覆盖（R17-01/02/03/10）**：删除 `.versions/`、`.current`
   指针、版本回收与根总表兼容写。每个数据集目录固定持有自己的 `AtlasManifest.txt` 与
   `<atlas>.txt/.sasdata`；`AtlasDataLoader`/`AtlasBuildPreprocess`/Samples 统一从配置的数据集
@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   不再承诺“确定性触发重排”；重排能力由 Full Demo 与包内 PlayMode 测试验证。重复运行前自动
   释放上一轮 Manager/Sprite/配置。
 
-### Fixed (Unreleased, R17 修复版)
+### Fixed (R17 修复版)
 - **混合格式输入静默剔除（R17-09）**：压缩管线对格式不支持/与目标平台格式不匹配/超尺寸的输入
   不再 Warning 后跳过，而是收集完整错误清单并在覆盖前整批拒绝，正式产物保持不变。
 - **非法 manifest 输入（R17-04）**：`AtlasDataLoader` 严格区分“无头旧格式”与“有头但损坏/不支持”——
@@ -42,14 +42,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Android SASManaged 清理边界**：旧条目删除前的目录包含校验补尾部目录分隔符，`SASManagedBackup`
   等同前缀目录不再被误匹配；Android 二进制映射固定为 `SASManaged/<数据集>/<atlas>.sasdata.mp4`。
 
-### Removed (Unreleased, R17 修复版)
+### Removed (R17 修复版)
 - `DynamicAtlasConfig.packerGridSize` / `packerBuckets`（D01）：无任何消费者，运行时装箱固定使用
   GuillotierePacker；旧配置资产中的同名序列化字段会被 Unity 自动忽略。
 - `DelayedStreamingSource` 从生产 Runtime 程序集移入 `Tests/Runtime`（D05，命名空间
   `CK.DynamicAtlas.Tests.Runtime`）；生产程序集不再携带测试假流。新增 `GatedStreamingSource`
   门闩测试工具。
 
-### Fixed (Unreleased)
+### Fixed
 - **Manifest header (`#v2,...`) filtering**: `AtlasManagerTest.LoadAllAtlasData` and the
   editor verification in `DynamicAtlasEditorService.GenerateAtlasData` treated the manifest
   header line `#v2,schemaVersion,format,padding,lz4` as an atlas name, causing a spurious

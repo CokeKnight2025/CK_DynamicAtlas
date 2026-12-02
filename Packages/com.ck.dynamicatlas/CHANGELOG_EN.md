@@ -4,14 +4,14 @@ All notable changes to this package are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.0] - 2026-12-02
 
-### Changed (Unreleased, R17 fixes)
+### Changed (R17 fixes)
 
 - **Fixed dataset directories (R17-01/02/03/10).** Removed the .versions directory, .current pointer, version cleanup and compatibility writes to the root index. Each dataset owns its AtlasManifest.txt and per-atlas .txt/.sasdata files. AtlasDataLoader, AtlasBuildPreprocess and samples read the configured dataset. Generation runs offline, outside Play mode and transitions into Play. Replacement writes an .incomplete marker first and removes it only after every output and index commits. Load and build reject incomplete datasets until regeneration. Replacement IO failures populate LastError. Cleanup uses the old index to identify obsolete owned files. The compressor now accepts explicit source and output arguments in `Execute(sourceDir, outputSubDir)`.
 - **Quick Start scope (R17-07).** Three checks cover initialization, loading, display and release. The Full Demo and PlayMode tests cover repacking. Repeated runs release the previous manager, Sprites and configuration.
 
-### Fixed (Unreleased, R17 fixes)
+### Fixed (R17 fixes)
 
 - **Mixed input formats (R17-09).** Collect every unsupported, mismatched or oversized input and reject the batch before replacing existing outputs.
 - **Invalid manifests (R17-04).** AtlasDataLoader distinguishes legacy headerless input from corrupt or unsupported versioned data. Reject unparseable #v headers, unsupported schemas such as #v99, negative sizes, negative or missing compressed lengths, duplicate names and offset overflow. Rejected manifests never enter the cache. ResidentBytesStreamer and AsyncPaddedStreamer check nonnegative offsets, positive lengths, source bounds and destination capacity before entering unsafe code for LZ4 and raw reads.
@@ -21,12 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Full Demo index isolation (R17-10).** AtlasManagerTest reads Atlas/AtlasManifest.txt in its own dataset. Quick Start and Full Demo retain independent indexes and payloads.
 - **Android SASManaged cleanup.** A trailing directory separator in containment checks prevents a shared prefix such as SASManagedBackup from matching. Android binary paths are fixed at SASManaged/<dataset>/<atlas>.sasdata.mp4.
 
-### Removed (Unreleased, R17 fixes)
+### Removed (R17 fixes)
 
 - Removed unused DynamicAtlasConfig.packerGridSize and packerBuckets (D01). Runtime allocation uses GuillotierePacker. Unity ignores the old serialized fields.
 - Moved DelayedStreamingSource from the production runtime to Tests/Runtime (D05, CK.DynamicAtlas.Tests.Runtime). Added the GatedStreamingSource test gate.
 
-### Fixed (Unreleased)
+### Fixed
 - **Manifest header (`#v2,...`) filtering**: `AtlasManagerTest.LoadAllAtlasData` and the
   editor verification in `DynamicAtlasEditorService.GenerateAtlasData` treated the manifest
   header line `#v2,schemaVersion,format,padding,lz4` as an atlas name, causing a spurious
