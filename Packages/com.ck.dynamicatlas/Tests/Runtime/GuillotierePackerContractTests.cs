@@ -106,6 +106,23 @@ namespace CK.DynamicAtlas.Tests.Runtime
         }
 
         [Test]
+        public void Free_FullPageCanBeReusedAcrossGenerationWraps()
+        {
+            using var packer = new GuillotierePacker(Width, Height, Allocator.Temp);
+            for (int round = 1; round <= 512; round++)
+            {
+                Assert.IsTrue(packer.Allocate(Width, Height, out _, out _, out uint id),
+                    $"Full-page allocation failed on round {round}");
+                packer.Free(id);
+                Assert.AreEqual(0f, packer.GetActualUsagePercentage(),
+                    $"Full-page allocation was not released on round {round}");
+            }
+
+            Assert.IsTrue(packer.Allocate(Width, Height, out _, out _, out uint finalId));
+            packer.Free(finalId);
+        }
+
+        [Test]
         public void Allocate_OversizedRequestIsRejected()
         {
             using var packer = new GuillotierePacker(Width, Height, Allocator.Temp);

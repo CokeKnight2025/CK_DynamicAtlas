@@ -36,7 +36,7 @@ For the allocator alone, import **Packer Benchmark**, open `Benchmark.unity`, en
 
 ## Android device results
 
-iOS still needs Player build and on-device validation. The Android results below cover one device. Compatibility across other devices, OS versions and GPUs cannot be guaranteed. Verify packaging, atlas reads and rendering on your target devices before adopting the package.
+The project author has personally tested the package on macOS and iOS. The Android results below cover one device. Compatibility across other devices, OS versions and GPUs cannot be guaranteed. Verify packaging, atlas reads and rendering on your target devices before adopting the package.
 
 In an integrated game, we visited 33 screens or tabs on one Android device with the same account progression, high graphics quality and a 30 FPS target. We were pleased with the experience. Icons on the main screen and side panel displayed correctly after two independent restarts.
 
@@ -120,4 +120,4 @@ Generation validates inputs and outputs before replacement. A successful run rep
 
 ## Platforms and license
 
-The package requires Unity 2022.3 or later. Windows Player and one Android integration have been verified. iOS verification is pending. The core is independent of URP. The package manifest includes Android JNI support. Distributed under [Mulan PSL v2](LICENSE_EN.md). See the [third-party notices](THIRD-PARTY-NOTICES_EN.md) and [component inventory](Documentation~/ThirdParty_EN.md).
+The package requires Unity 2022.3 or later. Windows Player and one Android integration have been verified. The project author has also tested the package on macOS and iOS. The core is independent of URP. The package manifest includes Android JNI support. Distributed under [Mulan PSL v2](LICENSE_EN.md). See the [third-party notices](THIRD-PARTY-NOTICES_EN.md) and [component inventory](Documentation~/ThirdParty_EN.md).

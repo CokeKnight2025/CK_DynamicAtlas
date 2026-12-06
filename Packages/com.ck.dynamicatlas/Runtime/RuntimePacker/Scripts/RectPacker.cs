@@ -1,4 +1,3 @@
-using Unity.Burst;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
@@ -7,7 +6,6 @@ using System.Linq;
 
 namespace CK.RuntimePacker
 {
-    [BurstCompile]
     public struct RectPacker : IBinPacker
     {
         public static readonly int[] DefaultBucketSizes = {
@@ -147,7 +145,6 @@ namespace CK.RuntimePacker
             return math.clamp((float)((double)AreaState[0] / totalArea), 0f, 1f);
         }
 
-        [BurstCompile(CompileSynchronously = true, DisableSafetyChecks = true)]
         public unsafe float GetEstimatedUsage()
         {
             if (!IsCreated) return 0f;
@@ -168,7 +165,7 @@ namespace CK.RuntimePacker
                     int rowBase = y * UlongsPerRow;
                     int bitsSetInRow = 0;
 
-                    // 利用 CPU 的 POPCNT 指令极速统计该行的绝对占用像素
+                    // 统计该行占用位的数量
                     for (int i = 0; i < UlongsPerRow; i++)
                     {
                         bitsSetInRow += math.countbits(mapPtr[rowBase + i]);
@@ -186,7 +183,6 @@ namespace CK.RuntimePacker
         //  分配与释放
         // -------------------------------------------------------------------------
 
-        [BurstCompile]
         public bool Allocate(int width, int height, out int outX, out int outY, out uint allocId)
         {
             allocId = 0;
@@ -219,7 +215,6 @@ namespace CK.RuntimePacker
             return false;
         }
 
-        [BurstCompile]
         public int AllocateBatch(NativeArray<int2> sizes, NativeArray<int2> outPositions, NativeArray<uint> outAllocIds)
         {
             int allocatedCount = 0;
@@ -240,7 +235,6 @@ namespace CK.RuntimePacker
             return allocatedCount;
         }
 
-        [BurstCompile]
         public void Free(uint allocId)
         {
             int index = (int)(allocId & 0x00FFFFFF);
@@ -284,7 +278,6 @@ namespace CK.RuntimePacker
             AreaState[0] -= (long)width * height;
         }
 
-        [BurstCompile]
         public void FreeAll()
         {
             unsafe

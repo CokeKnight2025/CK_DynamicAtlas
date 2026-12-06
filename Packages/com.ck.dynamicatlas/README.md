@@ -46,7 +46,7 @@ Quick Start 和 Full Demo 随包提供的测试图片来自 [Kenney Game Assets]
 
 ## Android 真机实践
 
-iOS 尚未做 Player 构建和真机验证。下文的 Android 结果来自单台设备，无法保证其他机型、系统版本或 GPU 的兼容性。接入前请在目标设备上验证打包、图集读取和显示。
+项目作者已在 macOS 和 iOS 上亲自测试过本包。下文的 Android 结果来自单台设备，无法保证其他机型、系统版本或 GPU 的兼容性。接入前请在目标设备上验证打包、图集读取和显示。
 
 在一个接入本包的游戏项目中，我们用同一台 Android 真机、相同账号进度，以高画质和目标 30 FPS 遍历了 33 个 UI 页面或页签。整体体验令人满意。两次独立重启后，主界面和侧栏面板的图标均正常显示。
 
@@ -166,7 +166,7 @@ StreamingAssets/Atlas/
 
 ## 平台支持
 
-- 需要 Unity 2022.3 或更高版本。已验证 Windows Player 和一台 Android 真机，iOS 待验证。核心包与 URP 无关，依赖 ugui 与标准模块。
+- 需要 Unity 2022.3 或更高版本。已验证 Windows Player 和一台 Android 真机。项目作者也已在 macOS 和 iOS 上实测。核心包与 URP 无关，依赖 ugui 与标准模块。
 - Android 需 `com.unity.modules.androidjni`（已在 `package.json` 声明）。
 
 ## 许可证

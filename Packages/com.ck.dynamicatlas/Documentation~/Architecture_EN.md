@@ -29,7 +29,7 @@ graph TD
 | Assembly | Namespace | Role |
 | --- | --- | --- |
 | `CK.DynamicAtlas.Runtime` | `CK.DynamicAtlas.Runtime` | Cross-platform coordinator, packing bridge, loaders and streamers |
-| `CK.RuntimePacker` | `CK.RuntimePacker` | Cross-platform packing algorithms using Burst, Collections and Mathematics |
+| `CK.RuntimePacker` | `CK.RuntimePacker` | Cross-platform packing algorithms using Unity Collections and Mathematics |
 | `CK.Helper.Runtime` | `CK.Helper` | Logging and StreamingAssets helpers |
 | `CK.SAS.Runtime` | `CK.SAS` | Cross-platform Stream implementation with Android JNI |
 | `CK.DynamicAtlas.Editor` | `CK.DynamicAtlas.Editor` | Compression, configuration and data checks in the Editor |

@@ -1,19 +1,13 @@
 using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Unity.Burst;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
 
 namespace CK.RuntimePacker
 {
-    // =========================================================================
-    // 终极性能怪兽版 GuillotierePacker (SIMD化 + Cache Line对齐 + 24位极速世代校验)
-    // 包含优化：分支消除、脏标记缓存 O(1) 水位查询、降维向量化计算
-    // =========================================================================
-
-    [BurstCompile(CompileSynchronously = true, DisableSafetyChecks = true, OptimizeFor = OptimizeFor.Performance)]
+    // 基于 nical/guillotiere 的矩形分配器，释放时合并相邻的空闲矩形。
     public struct GuillotierePacker : IBinPacker
     {
         private AtlasAllocator _allocator;
@@ -29,7 +23,6 @@ namespace CK.RuntimePacker
             if (_allocator.IsCreated) _allocator.Dispose();
         }
 
-        [BurstCompile(CompileSynchronously = true, DisableSafetyChecks = true, OptimizeFor = OptimizeFor.Performance)]
         public bool Allocate(int width, int height, out int x, out int y, out uint allocId)
         {
             if (_allocator.TryAllocate(new int2(width, height), out Allocation alloc))
@@ -43,7 +36,6 @@ namespace CK.RuntimePacker
             return false;
         }
 
-        [BurstCompile(CompileSynchronously = true, DisableSafetyChecks = true, OptimizeFor = OptimizeFor.Performance)]
         public int AllocateBatch(NativeArray<int2> sizes, NativeArray<int2> outPositions, NativeArray<uint> outAllocIds)
         {
             int successCount = 0;
@@ -67,13 +59,11 @@ namespace CK.RuntimePacker
             return successCount;
         }
 
-        [BurstCompile(CompileSynchronously = true, DisableSafetyChecks = true, OptimizeFor = OptimizeFor.Performance)]
         public void Free(uint allocId)
         {
             _allocator.Deallocate(new AllocId(allocId));
         }
 
-        [BurstCompile(CompileSynchronously = true, DisableSafetyChecks = true, OptimizeFor = OptimizeFor.Performance)]
         public void FreeAll()
         {
             _allocator.Clear();
@@ -194,7 +184,6 @@ namespace CK.RuntimePacker
             public int2 size;          // 8
         }
 
-        [BurstCompile(CompileSynchronously = true, DisableSafetyChecks = true, OptimizeFor = OptimizeFor.Performance)]
         internal struct AtlasAllocator : IDisposable
         {
             private const int NUM_BUCKETS = 3;
@@ -292,7 +281,6 @@ namespace CK.RuntimePacker
                 AddFreeRect(new AllocIndex(0), size);
             }
 
-            [BurstCompile(CompileSynchronously = true, DisableSafetyChecks = true, OptimizeFor = OptimizeFor.Performance)]
             public unsafe bool TryAllocate(int2 requestedSize, out Allocation allocation)
             {
                 allocation = default;
@@ -446,20 +434,16 @@ namespace CK.RuntimePacker
                 return true;
             }
 
-            [BurstCompile(CompileSynchronously = true, DisableSafetyChecks = true, OptimizeFor = OptimizeFor.Performance)]
             public unsafe void Deallocate(AllocId nodeId)
             {
                 AllocIndex idx = GetIndex(nodeId);
 
-                // R-07 修复：对照 RectPacker.Free，Free 入口补「index 范围 + 世代 + Kind==Alloc」三重校验。
-                // 修复前：取掩码索引后直接解引用 nodesPtr[idx.Index]，越界句柄越界读、
-                // 过期世代句柄在节点被复用后错误释放新分配。
                 if (idx.Index < 0 || idx.Index >= nodes.Length) return;
 
                 Node* nodesPtr = (Node*)nodes.GetUnsafePtr();
 
-                // 世代不匹配（过期句柄）或目标不是有效 Alloc 节点 → 安全拒绝，无副作用
-                if (nodesPtr[idx.Index].Generation != GetGeneration(nodeId)) return;
+                // 空闲候选用完整的 24 位世代校验状态，外部句柄只编码其低 8 位。
+                if (GetAllocId(idx).value != nodeId.value) return;
                 if (nodesPtr[idx.Index].Kind != NodeKind.Alloc) return;
 
                 int2 freedSize = nodesPtr[idx.Index].rect.Size;
@@ -510,21 +494,16 @@ namespace CK.RuntimePacker
                 return math.clamp((float)((double)_usedArea / _totalArea), 0f, 1f);
             }
 
-            // ==========================================
-            // [终极优化] 无分支 Gather 计算与 O(1) 脏标记拦截
-            // ==========================================
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public unsafe float GetEstimatedUsage()
             {
                 if (_totalArea == 0) return 0f;
 
-                // O(1) 拦截，极其适合批量请求
                 if (!_isEstimatedUsageDirty) return _cachedEstimatedUsage;
 
                 int maxFreeBlockArea = 0;
                 Node* nodesPtr = (Node*)nodes.GetUnsafePtr();
 
-                // 强制内联，方便复用逻辑
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 void ScanFreeList(ref NativeList<FreeCandidate> freeList, ref int currentMaxArea)
                 {
@@ -533,13 +512,11 @@ namespace CK.RuntimePacker
 
                     FreeCandidate* ptr = (FreeCandidate*)freeList.GetUnsafePtr();
 
-                    // 无分支设计，依靠 SIMD 指令进行展开并计算
                     for (int i = 0; i < len; i++)
                     {
-                        // 剔除失效节点，利用 select 消除条件分支
+                        // 节点复用后，旧候选保存的尺寸应从面积统计中排除。
                         int stateMatch = math.select(0, 1, nodesPtr[ptr[i].nodeIndex].state == ptr[i].expectedState);
 
-                        // stateMatch = 0 时直接将面积归零
                         int validArea = ptr[i].size.x * ptr[i].size.y * stateMatch;
 
                         currentMaxArea = math.max(currentMaxArea, validArea);
@@ -564,9 +541,8 @@ namespace CK.RuntimePacker
             }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            [Unity.Burst.CompilerServices.SkipLocalsInit]
             private unsafe void CheckBucket(
-              [NoAlias] ref NativeList<FreeCandidate> freeList,
+              ref NativeList<FreeCandidate> freeList,
               int2 requestedSize,
               bool use_worst_fit,
               ref int candidate_score,
@@ -737,12 +713,6 @@ namespace CK.RuntimePacker
             private AllocIndex GetIndex(AllocId id)
             {
                 return new AllocIndex(id.value & IDX_MASK);
-            }
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            private static uint GetGeneration(AllocId id)
-            {
-                return id.value >> 24;
             }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]

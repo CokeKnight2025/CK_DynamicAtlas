@@ -56,7 +56,7 @@ flowchart LR
 
 ## Android device results
 
-iOS still needs Player build and on-device validation. The Android results below cover one device. Compatibility across other devices, OS versions and GPUs cannot be guaranteed. Verify packaging, atlas reads and rendering on your target devices before adopting the package.
+The project author has personally tested the package on macOS and iOS. The Android results below cover one device. Compatibility across other devices, OS versions and GPUs cannot be guaranteed. Verify packaging, atlas reads and rendering on your target devices before adopting the package.
 
 We visited 33 screens or tabs in an integrated game on one Android device at high quality with a 30 FPS target. We were pleased with the experience. The tester noticed no obvious stutter. After two independent restarts, icons appeared correctly on both the main screen and the side panel. Across five panel openings, all 550 Sprite requests succeeded. Median panel-ready time was 193.4 ms.
 
@@ -74,7 +74,7 @@ An LLM harness can drive the same menus and inspect the Play mode logs. UnitySki
 
 ## Implementation and credits
 
-The UPM package uses Unity Burst, Collections and Mathematics for packing. Its C# streaming path uses pinned memory and unsafe operations to avoid managed allocations during reads. LZ4 handles block compression. On Android, ARM64 and ARMv7 native libraries read packaged assets through AssetManager. UnitySkills supplies optional Editor automation over REST. [Architecture](Packages/com.ck.dynamicatlas/Documentation~/Architecture_EN.md) · [Public API](Packages/com.ck.dynamicatlas/Documentation~/API_EN.md)
+The UPM package uses Unity Collections and Mathematics for node storage and rectangle calculations. Its C# streaming path uses pinned memory and unsafe operations to avoid managed allocations during reads. LZ4 handles block compression. On Android, ARM64 and ARMv7 native libraries read packaged assets through AssetManager. UnitySkills supplies optional Editor automation over REST. [Architecture](Packages/com.ck.dynamicatlas/Documentation~/Architecture_EN.md) · [Public API](Packages/com.ck.dynamicatlas/Documentation~/API_EN.md)
 
 | Component | License | Role |
 | --- | --- | --- |

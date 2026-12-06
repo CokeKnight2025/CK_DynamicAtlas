@@ -57,7 +57,7 @@ graph TD
 | 程序集 | 命名空间 | 平台 | 职责 |
 |---|---|---|---|
 | `CK.DynamicAtlas.Runtime` | `CK.DynamicAtlas.Runtime` | 全平台 | 核心：协调器/装箱桥接/双流/加载器 |
-| `CK.RuntimePacker` | `CK.RuntimePacker` | 全平台 | 纯装箱算法（Burst/Collections/Mathematics） |
+| `CK.RuntimePacker` | `CK.RuntimePacker` | 全平台 | C# 矩形装箱算法（Unity Collections / Mathematics） |
 | `CK.Helper.Runtime` | `CK.Helper` | 全平台 | Logger、StreamingAssets 读取 |
 | `CK.SAS.Runtime` | `CK.SAS` | 全平台 | `Stream` 抽象；Android 走 JNI 原生 |
 | `CK.DynamicAtlas.Editor` | `CK.DynamicAtlas.Editor` | Editor | 压缩管线、Editor 配置与数据检查 |

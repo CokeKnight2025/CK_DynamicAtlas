@@ -63,7 +63,7 @@ flowchart LR
 
 ## Android 真机实践
 
-iOS 尚未做 Player 构建和真机验证。下文的 Android 结果来自单台设备，无法保证其他机型、系统版本或 GPU 的兼容性。接入前请在目标设备上验证打包、图集读取和显示。
+项目作者已在 macOS 和 iOS 上亲自测试过本包。下文的 Android 结果来自单台设备，无法保证其他机型、系统版本或 GPU 的兼容性。接入前请在目标设备上验证打包、图集读取和显示。
 
 我们在实际游戏项目中用一台 Android 真机，以高画质、目标 30 FPS 遍历了 33 个 UI 页面或页签。整体体验令人满意，测试者在这台设备上没有感到明显卡顿。两次重启后，主界面和侧栏面板的图标均正常显示。五次打开侧栏共请求 Sprite 550 次，全部成功，整窗就绪时间的中位数为 193.4 ms。
 
@@ -86,7 +86,7 @@ Quick Start 和 Full Demo 随包提供的测试图片来自 [Kenney Game Assets]
 ### 核心技术
 
 - **Unity 2022.3+**（UPM 包，`Runtime`/`Editor`/`Samples~` 标准布局）
-- **Unity Burst / Collections / Mathematics** — 装箱算法原生容器与 SIMD 加速
+- **Unity Collections / Mathematics** — 装箱器使用原生容器存储节点，并用整数向量计算矩形尺寸与坐标
 - **C# `unsafe` / 固定指针** — 零 GC 流式读取
 - **LZ4 块压缩** — 图集流式数据压缩
 - **Android JNI** — 原生 AssetManager 流式读取（`.so`，ARM64/ARMv7）
