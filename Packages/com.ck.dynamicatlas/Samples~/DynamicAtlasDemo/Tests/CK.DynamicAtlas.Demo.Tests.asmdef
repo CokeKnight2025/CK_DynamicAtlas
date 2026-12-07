@@ -1,0 +1,27 @@
+{
+  "name": "CK.DynamicAtlas.Demo.Tests",
+  "rootNamespace": "CK.DynamicAtlas.Demo.Tests",
+  "references": [
+    "CK.DynamicAtlas.Demo",
+    "CK.DynamicAtlas.Runtime",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [
+    "Android",
+    "iOS",
+    "LinuxStandalone64",
+    "macOSStandalone",
+    "WindowsStandalone64"
+  ],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

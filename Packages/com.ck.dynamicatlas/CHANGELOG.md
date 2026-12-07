@@ -4,6 +4,18 @@ All notable changes to this package are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### 新增
+
+- Dynamic Atlas Demo 新增中英文 HUD 工作台，支持四类图标、五套主题、池化图标散射和并排的实时图集。[演示与运行步骤](README.md#full-demo-与-benchmark)
+- 对比场景 `SampleScene.unity` 支持中英文界面及自动测试循环，运行期间可以观察加载、释放和重排。
+
+### 修复与调整
+
+- 修复 GuillotierePacker 在分配代数回绕后释放整页的问题，回归用例连续复用同一页 512 次。移除未使用的直接 Burst 依赖。
+- 流式读取前校验图片尺寸、数据长度和读取范围。SAS 生成器校验输出路径，确保文件写入受管目录。
+
 ## [1.0.0] - 2026-12-02
 
 ### Changed (R17 修复版)

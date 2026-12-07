@@ -21,6 +21,16 @@
 
 ## 动态图集演示
 
+### HUD 自定义工作台
+
+点击地图，每次会抛出 64 枚图标。连点时可以同时看到左侧图标叠加、底部对象池占用增加，以及右侧图集中的区域被装入和回收。录屏还演示了滚动选准星和五套窗口主题。
+
+![在地图上释放图标、滚动选择准星和切换皮肤时，右侧图集同步更新](Packages/com.ck.dynamicatlas/Documentation~/media/hud-workbench-zh.gif)
+
+[观看中文录屏（MP4，18 秒）](Packages/com.ck.dynamicatlas/Documentation~/media/hud-workbench-zh.mp4)
+
+### 自动测试循环
+
 中间是测试加载的 Sprite，右侧是整张运行时图集。切换用例时会保留当前图集，可以连续观察图片的装入、释放和重排。动图以 2 倍速播放。
 
 ![Unity Game 视图自动运行动态图集测试，右侧展示运行时图集在重排前后的变化](.github/assets/dynamic-atlas-demo.webp)
@@ -75,7 +85,8 @@ Quick Start 和 Full Demo 随包提供的测试图片来自 [Kenney Game Assets]
 
 1. 在包的 **Samples** 页导入 **Quick Start**，执行 **Tools → CK → DynamicAtlas → Samples → QuickStart → Generate Data**，打开 `QuickStart.unity` 并 Play。Console 应有加载、显示、释放三项通过。
 2. [换成自己的金币图标](Packages/com.ck.dynamicatlas/Documentation~/FirstIntegration.md)，让两个视图共享它，关闭一个后触发重排，再关闭最后一个。
-3. 要比较两种图集的加载表现，再按[包 README](Packages/com.ck.dynamicatlas/README.md)生成 Full Demo 的数据和传统 Bundle。要验证纯装箱算法，打开 Packer Benchmark。
+3. 要体验上方工作台，使用包含该场景的仓库版本，导入 **Dynamic Atlas Demo**，生成图集数据，再打开 `HudCustomizationDemo.unity`。顶栏可切换中文和英文。[运行步骤](Packages/com.ck.dynamicatlas/README.md#full-demo-与-benchmark)
+4. 要比较两种图集的加载表现，再按[包 README](Packages/com.ck.dynamicatlas/README.md)生成 Full Demo 的数据和传统 Bundle。要验证纯装箱算法，打开 Packer Benchmark。
 
 使用 LLM 接入时，从[Harness 操作手册](Packages/com.ck.dynamicatlas/Documentation~/LLMEntrance.md)开始。UnitySkills 可启动并查询整套用例；也可以用 Unity 菜单、Play Mode 和日志完成验证。
 

@@ -43,9 +43,13 @@ POST /skill/test_run         {"testMode":"EditMode","filter":"CK.DynamicAtlas.Te
 POST /skill/test_get_result  {"jobId":"<returned job ID>"}
 ```
 
-## Reproducing known issues
+## HUD workbench PlayMode tests
 
-The original Editor reproducers in `Tests/Editor/R0*_*.cs` used `[Ignore("known-issue R-0x")]` for open issues such as R-04 and R-07. Remove the matching Ignore after a fix and check that the case passes. The unreleased changes fixed R-01, R-02 and R-05. R-03, R-05 and CO-10 use real coroutine and destruction behavior. Run their lifecycle tests from the PlayMode tab.
+Import Dynamic Atlas Demo from a revision containing `HudCustomizationDemo.unity` and generate its atlas data using the [workbench setup steps](../README_EN.md#full-demo-and-benchmark). In the PlayMode tab of Test Runner, run `CK.DynamicAtlas.Demo.Tests.HudWorkbenchTests`. Four tests cover pointer selection and scrolling across the four categories, selection across five themes, pool reuse and release beyond capacity, and language switching during a burst. They also check the right-hand atlas layout and texture binding after repacking.
+
+## Streaming and allocator regressions
+
+R-04 checks out-of-range and short reads in EditMode. R-07 checks invalid allocation handles. The allocator contract test `Free_FullPageCanBeReusedAcrossGenerationWraps` exercises 512 consecutive allocation and release cycles. R-03, R-05 and CO-10 rely on coroutine and destruction behavior and run in PlayMode.
 
 ## Manual checks following the CO fixes
 

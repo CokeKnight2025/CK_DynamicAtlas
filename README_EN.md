@@ -10,6 +10,16 @@ Load icons on demand into a shared texture in Unity. An inventory might have tho
 
 ## Dynamic Atlas Demo
 
+### HUD workbench
+
+Each map click launches 64 icons. As bursts overlap, watch the pool count rise in the footer and regions fill and clear in the atlas on the right. The recording also shows reticle selection and all five window themes.
+
+![Icons burst from the map as the live atlas updates on the right. The player browses reticles and changes themes.](Packages/com.ck.dynamicatlas/Documentation~/media/hud-workbench-en.gif)
+
+[Watch the English recording (MP4, 18 seconds)](Packages/com.ck.dynamicatlas/Documentation~/media/hud-workbench-en.mp4)
+
+### Automated test loop
+
 Loaded sprites appear in the center, with the full runtime atlas on the right. The same atlas carries over between tests so you can follow sprites as they are loaded, released, and repacked. The preview plays at 2× speed.
 
 ![The Unity Game view runs the dynamic atlas tests and shows how sprites move within the runtime atlas during repacking](.github/assets/dynamic-atlas-demo.webp)
@@ -68,7 +78,8 @@ The test images bundled with Quick Start and Full Demo come from [Kenney Game As
 
 1. In Package Manager, import **Samples → Quick Start**. Select **Tools → CK → DynamicAtlas → Samples → QuickStart → Generate Data**, open `QuickStart.unity` and enter Play mode. Look for the load, display and release checks followed by PASS. [Quick Start guide](Packages/com.ck.dynamicatlas/Samples~/QuickStart/README_EN.md)
 2. Bind your own coin icon to two views. Close one, repack while the other is visible, then close the last view. [First integration](Packages/com.ck.dynamicatlas/Documentation~/FirstIntegration_EN.md)
-3. Use **Dynamic Atlas Demo** to compare the same workload in Dynamic and Traditional modes. Use **Packer Benchmark** for allocation workloads alone. [Package manual](Packages/com.ck.dynamicatlas/README_EN.md)
+3. To run the HUD shown above, use a repository revision containing the scene. Import **Dynamic Atlas Demo**, generate atlas data and open `HudCustomizationDemo.unity`. Switch the interface language in the header. [Run the workbench](Packages/com.ck.dynamicatlas/README_EN.md#full-demo-and-benchmark)
+4. Use **Dynamic Atlas Demo** to compare the same workload in Dynamic and Traditional modes. Use **Packer Benchmark** for allocation workloads alone. [Package manual](Packages/com.ck.dynamicatlas/README_EN.md)
 
 An LLM harness can drive the same menus and inspect the Play mode logs. UnitySkills adds a REST interface for starting suites and polling their results. [Harness guide](Packages/com.ck.dynamicatlas/Documentation~/LLMEntrance_EN.md)
 

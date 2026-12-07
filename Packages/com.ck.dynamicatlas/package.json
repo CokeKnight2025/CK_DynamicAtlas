@@ -37,7 +37,7 @@
     },
     {
       "displayName": "Dynamic Atlas Demo",
-      "description": "Demo scene comparing the runtime dynamic atlas against a traditional SpriteAtlas workflow. Includes Kenney CC0 sprites and source atlases for generating streaming data and AssetBundles.",
+      "description": "Bilingual HUD workbench with pooled icon bursts, five themes and a live atlas. Includes a comparison scene for dynamic and traditional SpriteAtlas workflows, Kenney CC0 sprites and source atlases for generating streaming data and AssetBundles.",
       "path": "Samples~/DynamicAtlasDemo"
     },
     {

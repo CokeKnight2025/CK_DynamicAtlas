@@ -4,6 +4,18 @@ All notable changes to this package are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- A bilingual HUD workbench in Dynamic Atlas Demo with four icon collections, five themes, pooled icon bursts and a side-by-side live atlas. [Recording and setup](README_EN.md#full-demo-and-benchmark)
+- Bilingual controls and an automated test loop in the comparison scene, `SampleScene.unity`, for observing loads, releases and repacks.
+
+### Fixed and changed
+
+- Fixed full-page frees in GuillotierePacker after allocation generations wrap. A regression test reuses the same page for 512 cycles. Removed the unused direct Burst dependency.
+- Streaming validates image dimensions, payload lengths and read ranges. The SAS builder checks that output paths stay inside its managed directory.
+
 ## [1.0.0] - 2026-12-02
 
 ### Changed (R17 fixes)

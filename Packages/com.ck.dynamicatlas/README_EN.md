@@ -30,6 +30,16 @@ Next, give two views the same icon from your project and check that repacking ke
 
 ## Full Demo and benchmark
 
+**HUD workbench.** Import Dynamic Atlas Demo, run **Tools → CK → DynamicAtlas → Compress Atlas Data (Fast GPU)**, then open `HudCustomizationDemo.unity` in Play mode. Equip icons from four collections and cycle through five window themes. Each map click launches 64 random icons from the pointer. Bursts overlap and the footer shows pool occupancy. Select `HudCustomizationDemo` to adjust the burst size and pool capacity in the Inspector. The default pool contains 384 slots.
+
+The 16:9 Game view shows the map and icon library on the left and the live atlas on the right. Watch regions appear, disappear, and move as icons load, release, and repack. Use **English / 中文** in the header to switch languages during the demo.
+
+![Icons burst from the map as the live atlas updates on the right. The player browses reticles and changes themes.](Documentation~/media/hud-workbench-en.gif)
+
+[Watch the English recording (MP4, 18 seconds)](Documentation~/media/hud-workbench-en.mp4)
+
+This scene is part of the development version. If you installed the pinned `v1.0.0` release above, switch to a revision containing the scene and reimport the sample.
+
 For a side-by-side comparison, import **Dynamic Atlas Demo** and run **Tools → CK → DynamicAtlas → Compress Atlas Data (Fast GPU)**. The compressor checks `Assets/Atlas` first. If your host already uses that directory, point `atlasSourceDirectoryOverride` at the imported demo's Atlas directory. Run **Tools → Test → 2. 打包所有测试 AssetBundle 与内存分析** (build the test AssetBundles and analyze memory). Open `SampleScene.unity` and run the same case in both modes. Traditional bundles go to `Assets/StreamingAssets/AssetBundles/Test`. The generators refresh their outputs, so use a dedicated test project for the comparison.
 
 For the allocator alone, import **Packer Benchmark**, open `Benchmark.unity`, enter Play mode and click **开始全套测试** (run the full suite). It exercises normal and extreme allocation/free patterns and saturation.

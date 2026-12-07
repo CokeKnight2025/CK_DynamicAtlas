@@ -40,6 +40,16 @@ Quick Start 和 Full Demo 随包提供的测试图片来自 [Kenney Game Assets]
 
 ## Full Demo 与 Benchmark
 
+**HUD 自定义工作台**。导入 Dynamic Atlas Demo，执行 **Tools → CK → DynamicAtlas → Compress Atlas Data (Fast GPU)**，打开 `HudCustomizationDemo.unity` 进入 Play。四个分类可滚动选图，右上角按钮循环切换五套主题。点击地图，每次从鼠标处抛出 64 个随机图标。连续点击可叠加，底部显示池占用。选中 `HudCustomizationDemo` 可在 Inspector 调整单次释放数量和池容量，默认预建 384 个槽位。
+
+Game 视图采用 16:9 双栏布局。左侧地图可释放图标并打开分类列表，右侧实时显示图集的加载、回收和重排。顶栏的 **English / 中文** 按钮可在演示过程中切换语言。
+
+![在地图上释放图标、滚动选择准星和切换皮肤时，右侧图集同步更新](Documentation~/media/hud-workbench-zh.gif)
+
+[观看中文录屏（MP4，18 秒）](Documentation~/media/hud-workbench-zh.mp4)
+
+此场景位于当前开发版。使用上文固定的 `v1.0.0` 安装地址时，需切换到包含该场景的仓库版本并重新导入样例。
+
 **动态图集和传统图集对比**：导入 Dynamic Atlas Demo，执行 **Tools → CK → DynamicAtlas → Compress Atlas Data (Fast GPU)**。默认先查找 `Assets/Atlas`，在使用自有源图的宿主中，可通过编辑器配置的 `atlasSourceDirectoryOverride` 指向导入的 Demo/Atlas 目录。随后执行 **Tools → Test → 2. 打包所有测试 AssetBundle 与内存分析**，打开 `SampleScene.unity` 并 Play，在两个模式运行同一用例。传统 Bundle 输出在 `Assets/StreamingAssets/AssetBundles/Test`。建议在独立测试工程运行对比，两条数据生成命令都会刷新对应输出。
 
 **装箱基准**：导入 Packer Benchmark，打开 `Benchmark.unity` 并 Play，点击“开始全套测试”。它独立运行常规插拔、极端插拔与饱和填充。

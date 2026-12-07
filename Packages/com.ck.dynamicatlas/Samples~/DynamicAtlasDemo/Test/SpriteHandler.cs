@@ -19,6 +19,7 @@ internal class SpriteAssetCache : IDynamicAtlasHandler
     }
 
     private readonly AtlasManager _atlasManager;
+    private readonly Func<string, string, Vector4> _spriteBorder;
     private readonly Dictionary<(string, string), CacheEntry> _cache = new Dictionary<(string, string), CacheEntry>();
 
     public event Action<string, string, Sprite> OnSpriteUpdated;
@@ -30,9 +31,10 @@ internal class SpriteAssetCache : IDynamicAtlasHandler
             if (entry.Sprite != null) yield return entry.Sprite;
     }
 
-    public SpriteAssetCache(AtlasManager atlasManager)
+    public SpriteAssetCache(AtlasManager atlasManager, Func<string, string, Vector4> spriteBorder = null)
     {
         _atlasManager = atlasManager;
+        _spriteBorder = spriteBorder;
     }
 
     /// <summary>
@@ -57,7 +59,7 @@ internal class SpriteAssetCache : IDynamicAtlasHandler
             // 首次引用，触发底层物理加载
             _atlasManager.EnsureRegionLoaded(atlasName, spriteName, (success) =>
             {
-                if (_cache.TryGetValue(key, out var currentEntry))
+                if (_cache.TryGetValue(key, out var currentEntry) && ReferenceEquals(currentEntry, entry))
                 {
                     bool isSpriteReady = success && currentEntry.Sprite != null;
                     var callbacks = currentEntry.PendingCallbacks.ToArray();
@@ -170,7 +172,8 @@ internal class SpriteAssetCache : IDynamicAtlasHandler
         var key = (atlasName, spriteName);
         if (_cache.TryGetValue(key, out var entry))
         {
-            var sprite = Sprite.Create(atlasTexture, pixelRect, new Vector2(0.5f, 0.5f), DynamicAtlasConfig.Default.defaultPixelsPerUnit, 0, SpriteMeshType.FullRect);
+            Vector4 border = _spriteBorder?.Invoke(atlasName, spriteName) ?? Vector4.zero;
+            var sprite = Sprite.Create(atlasTexture, pixelRect, new Vector2(0.5f, 0.5f), DynamicAtlasConfig.Default.defaultPixelsPerUnit, 0, SpriteMeshType.FullRect, border);
             sprite.name = spriteName;
             entry.Sprite = sprite;
             PreviewVersion++;

@@ -56,11 +56,13 @@ POST /skill/test_run          {"testMode":"EditMode","filter":"CK.DynamicAtlas.T
 POST /skill/test_get_result   {"jobId":"<返回的 jobId>"}
 ```
 
-## 已知缺陷复现用例（known-issue）
+## HUD 工作台的 PlayMode 测试
 
-`Tests/Editor/R0*_*.cs` 中的复现用例标注 `[Ignore("known-issue R-0x")]`，对应评估报告的 R-04/R-07 尚未修复项；修复落地后摘除对应 `Ignore` 转绿。R-01/R-02/R-05 已在 `[Unreleased]` 修复并转绿。
+在包含 `HudCustomizationDemo.unity` 的版本导入 Dynamic Atlas Demo，按[工作台运行步骤](../README.md#full-demo-与-benchmark)生成图集数据。在 Test Runner 的 PlayMode 页运行 `CK.DynamicAtlas.Demo.Tests.HudWorkbenchTests`。四个用例覆盖四类图标的点击与滚动、五主题切换与选中状态、超出池容量后的复用和回收，以及散射期间切换语言。用例同时检查右栏图集的布局与重排后的纹理绑定。
 
-> **R-03 / R-05 / CO-10 已迁移至 PlayMode**：`Tests/PlayMode/` 下的用例依赖真实 Unity 生命周期（`StartCoroutine` / `OnDestroy`），EditMode 中无法真实执行。PlayMode 测试通过 Test Runner 的 PlayMode 标签运行。
+## 流式读取与分配器回归
+
+R-04 在 EditMode 检查越界与短读，R-07 检查无效释放句柄。分配器契约用例 `Free_FullPageCanBeReusedAcrossGenerationWraps` 检查连续 512 次分配和释放。R-03、R-05、CO-10 依赖协程和销毁生命周期，在 PlayMode 运行。
 
 ## 人工验证节点（CO-01~CO-10 修复后，2026-09-10 一次性实测）
 
