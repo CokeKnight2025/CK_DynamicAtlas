@@ -64,6 +64,7 @@ namespace CK.DynamicAtlas.Runtime
     internal struct LoadSortItem : IComparable<LoadSortItem>
     {
         public AtlasKey Key;
+        public AtlasRegionRecord Record;
         public int Width;
         public int Height;
         public int MaxSide;
@@ -92,6 +93,8 @@ namespace CK.DynamicAtlas.Runtime
     {
         public string AtlasName; public string SpriteName;
         public RegionLoadState State;
+        public bool UploadFirst;
+        public AtlasLoadProfile.Load Trace;
         public List<Action<bool>> PendingCallbacks = new List<Action<bool>>();
 
         public int PixelWidth; public int PixelHeight;
@@ -209,6 +212,8 @@ namespace CK.DynamicAtlas.Runtime
 
         public void ClearAll()
         {
+            // A streamer may still return a decoded buffer after the same key is requested again.
+            foreach (var task in _tasks.Values) task.IsCancelled = true;
             _records.Clear();
             _tasks.Clear();
             _atlasToSprites.Clear();

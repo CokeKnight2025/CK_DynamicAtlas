@@ -26,6 +26,7 @@ namespace CK.DynamicAtlas.Runtime
         public struct IORequest
         {
             public int Id;
+            internal AtlasLoadProfile.Load Trace;
             public string FilePath;
             public int Offset;
             public int CompressedSize;
@@ -166,6 +167,7 @@ namespace CK.DynamicAtlas.Runtime
                     if (cfg.useLZ4Compression)
                     {
                         int bytesRead = sas.Read(readBuffer, 0, req.CompressedSize);
+                        req.Trace?.ReadComplete();
                         if (bytesRead < req.CompressedSize)
                         {
                             throw new InvalidDataException(
@@ -238,6 +240,7 @@ namespace CK.DynamicAtlas.Runtime
                                 throw new InvalidDataException(
                                     $"[AsyncPaddedStreamer] raw size {req.CompressedSize} exceeds destination capacity {totalBytes} for {req.FilePath}");
                             int actualRead = sas.Read(readBuffer, 0, req.CompressedSize);
+                            req.Trace?.ReadComplete();
                             if (actualRead < req.CompressedSize)
                             {
                                 throw new InvalidDataException(
@@ -248,6 +251,7 @@ namespace CK.DynamicAtlas.Runtime
                         else
                         {
                             int actualRead2 = sas.Read(readBuffer, 0, req.CompressedSize);
+                            req.Trace?.ReadComplete();
                             if (actualRead2 < req.CompressedSize)
                             {
                                 throw new InvalidDataException(
@@ -280,6 +284,7 @@ namespace CK.DynamicAtlas.Runtime
                         }
                     }
 
+                    req.Trace?.Decoded();
                     // CO-01：已停止时直接释放，不 Enqueue
                     if (!Volatile.Read(ref _isRunning))
                     {

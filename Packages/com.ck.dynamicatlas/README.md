@@ -10,12 +10,12 @@
 
 打开要使用图集的 Unity 工程，把下面这段话发给能操作该工程的 AI 助手。安装需要 Unity 2022.3 或更高版本，以及 Unity 能调用的 Git。
 
-> 请在当前 Unity 工程安装 CK Dynamic Atlas。包名是 `com.ck.dynamicatlas`，Git 地址是 `https://github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#v1.0.0`。如果当前账号用 SSH 访问这个仓库，请改用 `ssh://git@github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#v1.0.0`。先检查是否已安装，保留现有依赖和本地包。用 Unity 包管理器添加；如果只能编辑文件，就把包名和地址加到 `Packages/manifest.json` 的 `dependencies` 里。等 Unity 下载、编译完成后，告诉我实际安装的版本。有报错就给我原文。
+> 请在当前 Unity 工程安装 CK Dynamic Atlas。包名是 `com.ck.dynamicatlas`，Git 地址是 `https://github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#v1.1.0`。如果当前账号用 SSH 访问这个仓库，请改用 `ssh://git@github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#v1.1.0`。先检查是否已安装，保留现有依赖和本地包。用 Unity 包管理器添加；如果只能编辑文件，就把包名和地址加到 `Packages/manifest.json` 的 `dependencies` 里。等 Unity 下载、编译完成后，告诉我实际安装的版本。有报错就给我原文。
 
 仓库设为私有时，运行 Unity 的账号需要有读取权限。能在 Unity 编辑器里执行 C# 的助手也可以直接调用下面这一行。调用返回后，等 Package Manager 的 **In Project** 列表出现 **CK Dynamic Atlas**，再确认 Console 没有编译错误。
 
 ```csharp
-UnityEditor.PackageManager.Client.Add("ssh://git@github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#v1.0.0");
+UnityEditor.PackageManager.Client.Add("ssh://git@github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#v1.1.0");
 ```
 
 手动安装时，打开 **Window → Package Manager → + → Add package from git URL…**，粘贴上面的 Git 地址即可。安装核心包无需先装 UnitySkills 或 MCP。
@@ -48,7 +48,11 @@ Game 视图采用 16:9 双栏布局。左侧地图可释放图标并打开分类
 
 [观看中文录屏（MP4，18 秒）](Documentation~/media/hud-workbench-zh.mp4)
 
-此场景位于当前开发版。使用上文固定的 `v1.0.0` 安装地址时，需切换到包含该场景的仓库版本并重新导入样例。
+从旧版本升级时，请在 Package Manager 中重新导入 1.1.0 的示例，避免同一场景或程序集存在两份。
+
+**侧栏采样 A/B**。生成 Demo 图集数据后，在 `SampleScene.unity` 点击 **侧栏采样 A · 110 次请求**（不限量）或 **侧栏采样 B · 分帧上传**（默认每帧 20 张，可在 Inspector 的 Sidebar Uploads Per Frame 调整）。默认用示例素材模拟 110 次请求、40 个不同的图标。要按业务顺序回放，将每行一组 `atlas,sprite`、保留重复项的文本拖到 `AtlasManagerTest → Sidebar Trace`。这组测试使用独立网格，不含业务 Prefab 初始化。测试会清空当前 Demo 的图标。
+
+每轮依次记录初次加载、释放 Region 后重载和保留 Region 再绑定。测进程首开需要重启应用后首先运行此项。查看 Console 中的 `[Sidebar A]` 或 `[Sidebar B]`，三份 JSON 保存在 `Application.persistentDataPath`。详见[指标说明](Documentation~/Testing.md#侧栏采样-a)。
 
 **动态图集和传统图集对比**：导入 Dynamic Atlas Demo，执行 **Tools → CK → DynamicAtlas → Compress Atlas Data (Fast GPU)**。默认先查找 `Assets/Atlas`，在使用自有源图的宿主中，可通过编辑器配置的 `atlasSourceDirectoryOverride` 指向导入的 Demo/Atlas 目录。随后执行 **Tools → Test → 2. 打包所有测试 AssetBundle 与内存分析**，打开 `SampleScene.unity` 并 Play，在两个模式运行同一用例。传统 Bundle 输出在 `Assets/StreamingAssets/AssetBundles/Test`。建议在独立测试工程运行对比，两条数据生成命令都会刷新对应输出。
 

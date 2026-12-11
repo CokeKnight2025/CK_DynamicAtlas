@@ -79,6 +79,21 @@ namespace CK.DynamicAtlas.Tests.Editor
             Assert.Throws<ArgumentException>(() => DynamicAtlasConfig.Validate(cfg, "test"));
         }
 
+        [TestCase(-1, false)]
+        [TestCase(0, true)]
+        [TestCase(1, true)]
+        public void UploadBudget_ZeroMeansUnlimited(int limit, bool valid)
+        {
+            var cfg = NewValidConfig();
+            try
+            {
+                cfg.maxUploadsPerFrame = limit;
+                if (valid) Assert.DoesNotThrow(() => DynamicAtlasConfig.Validate(cfg, "test"));
+                else Assert.Throws<ArgumentException>(() => DynamicAtlasConfig.Validate(cfg, "test"));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(cfg); }
+        }
+
         [Test]
         public void R08_UnsupportedTextureFormat_Fails()
         {

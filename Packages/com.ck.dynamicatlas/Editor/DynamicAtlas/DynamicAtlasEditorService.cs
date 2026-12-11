@@ -99,7 +99,7 @@ namespace CK.DynamicAtlas.Editor
         /// <summary>
         /// R17-08 根因修复：官方 Package Manager 导入路径段使用 DisplayName 而非 SampleDir。
         /// 官方导入根目录为 Assets/Samples/&lt;包 displayName&gt;/&lt;version&gt;/&lt;Sample displayName&gt;/，
-        /// 例如 Assets/Samples/CK Dynamic Atlas/0.2.0/Dynamic Atlas Demo/。
+        /// 例如 Assets/Samples/CK Dynamic Atlas/1.1.0/Dynamic Atlas Demo/。
         /// </summary>
         private static string OfficialImportSegment(SampleDescriptor sample)
         {

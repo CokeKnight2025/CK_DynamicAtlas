@@ -13,6 +13,10 @@ Public interfaces for runtime integration, configuration and Editor automation. 
 | `void Init(DynamicAtlasConfig cfg)` | Initialize the texture, packer and streaming paths, then start the IO, watermark and load coroutines. |
 | `void EnsureRegionLoaded(string atlasName, string spriteName, Action<bool> onComplete)` | Ensure the region is loaded. A cache hit may call back synchronously with true. The handler supplies the texture and rectangle. |
 | `void UnloadRegion(string atlasName, string spriteName)` | Release a region or cancel its outstanding load. For shared regions, the host calls this on the final release. |
+| `int MaxUploadsPerFrame { get; set; }` | Initialized from `DynamicAtlasConfig.maxUploadsPerFrame`. Zero is unlimited. Positive values cap uploads per frame across both readers on this manager. Negative values throw `ArgumentOutOfRangeException`. |
+| `int PendingUploadCount { get; }` | Number of decoded images waiting for upload. |
+| `bool PrioritizeUpload(string atlasName, string spriteName)` | Call after requesting a region. Returns true only while loading. Promotes decoded results without changing packing or IO order. |
+| `AtlasLoadProfile LoadProfile { get; set; }` | Defaults to null. Assign a fresh capture before requests. After all callbacks finish, clear the property and read the saved capture. See [metrics](Testing_EN.md#sidebar-a). |
 | `IDynamicAtlasHandler Handler { get; set; }` | Receive load, repack and release notifications. |
 | `Texture2D runtimeAtlas` | Shared atlas texture. |
 | `HasHitHighWatermark`, `HasHitLowWatermark`, `IsRepacking` | Boolean watermark and repack state. |

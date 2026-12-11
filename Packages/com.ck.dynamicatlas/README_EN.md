@@ -9,10 +9,10 @@ CK Dynamic Atlas loads icons into a shared texture as views request them. It sui
 Use Unity 2022.3 or later and an installation of Git that Unity can find. In **Window → Package Manager → + → Add package from git URL…**, enter:
 
 ```text
-https://github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#v1.0.0
+https://github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#v1.1.0
 ```
 
-An assistant with access to the Editor can use the same URL with `UnityEditor.PackageManager.Client.Add`. For an account using SSH, supply `ssh://git@github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#v1.0.0`. A private repository requires read access. The package is installed when **CK Dynamic Atlas** appears under **In Project** and compilation finishes successfully.
+An assistant with access to the Editor can use the same URL with `UnityEditor.PackageManager.Client.Add`. For an account using SSH, supply `ssh://git@github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#v1.1.0`. A private repository requires read access. The package is installed when **CK Dynamic Atlas** appears under **In Project** and compilation finishes successfully.
 
 > Install com.ck.dynamicatlas in the current project using the Git URL above. Check for an existing installation and preserve embedded packages and existing dependencies. Use Package Manager if available, or add the entry under dependencies in Packages/manifest.json. Wait for resolution and compilation. Report the installed version or the original error.
 
@@ -38,7 +38,11 @@ The 16:9 Game view shows the map and icon library on the left and the live atlas
 
 [Watch the English recording (MP4, 18 seconds)](Documentation~/media/hud-workbench-en.mp4)
 
-This scene is part of the development version. If you installed the pinned `v1.0.0` release above, switch to a revision containing the scene and reimport the sample.
+When upgrading, reimport the 1.1.0 samples through Package Manager. Keep one copy of each scene and assembly.
+
+**Sidebar A/B**. Generate the Demo atlas data and open `SampleScene.unity`. Choose **Sidebar A · 110 requests** for unlimited uploads or **Sidebar B · Upload budget** for a default limit of 20 per frame. Adjust **Sidebar Uploads Per Frame** in the Inspector. The default workload simulates 110 requests for 40 distinct sprites. To replay your own order, assign a text file to **AtlasManagerTest → Sidebar Trace** with one `atlas,sprite` pair per line, including duplicates. The test clears the current Demo icons and uses a separate grid. It excludes any app-specific prefab setup.
+
+Each run measures the initial load, a reload after releasing regions and a reopen with regions retained. For a cold run, restart the app and run this first. Look for `[Sidebar A]` or `[Sidebar B]` in the Console and three JSON files in `Application.persistentDataPath`. See [metric definitions](Documentation~/Testing_EN.md#sidebar-a).
 
 For a side-by-side comparison, import **Dynamic Atlas Demo** and run **Tools → CK → DynamicAtlas → Compress Atlas Data (Fast GPU)**. The compressor checks `Assets/Atlas` first. If your host already uses that directory, point `atlasSourceDirectoryOverride` at the imported demo's Atlas directory. Run **Tools → Test → 2. 打包所有测试 AssetBundle 与内存分析** (build the test AssetBundles and analyze memory). Open `SampleScene.unity` and run the same case in both modes. Traditional bundles go to `Assets/StreamingAssets/AssetBundles/Test`. The generators refresh their outputs, so use a dedicated test project for the comparison.
 

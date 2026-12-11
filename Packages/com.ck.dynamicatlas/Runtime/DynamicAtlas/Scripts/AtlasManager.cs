@@ -9,11 +9,14 @@ namespace CK.DynamicAtlas.Runtime
 {
     [RequireComponent(typeof(AtlasPacker))]
     [RequireComponent(typeof(AsyncPaddedStreamer))]
-    public class AtlasManager : MonoBehaviour
+    public partial class AtlasManager : MonoBehaviour
     {
         public IDynamicAtlasHandler Handler { get; set; }
         public AsyncPaddedStreamer PaddedStreamer { get; private set; }
         public ResidentBytesStreamer ResidentStreamer { get; private set; }
+
+        /// <summary>Assign a fresh capture before requesting regions. Clear after completion to stop tracing new loads.</summary>
+        public AtlasLoadProfile LoadProfile { get; set; }
 
         public bool HasHitHighWatermark => _hasHitHighWatermark;
         public bool HasHitLowWatermark => _hasHitLowWatermark;
@@ -26,9 +29,9 @@ namespace CK.DynamicAtlas.Runtime
         private AtlasPacker _atlasPacker;
         private int _atlasSize; private int _blockPadding; private TextureFormat _textureFormat;
 
-        private struct AtlasIoContextPending { public AtlasLoadContext ctx; public AssemblyTask task; }
-        private List<AtlasIoContextPending> _pendingIoRequests = new List<AtlasIoContextPending>();
+        private readonly List<AtlasLoadContext> _pendingIoRequests = new List<AtlasLoadContext>();
 
+        private int _batchId;
         private bool _isIoCollecting = false;
         private bool _packingIo = false;
         private bool _needResort = false;
@@ -41,7 +44,8 @@ namespace CK.DynamicAtlas.Runtime
 
         [Header("Load Queue Settings")]
         public int MaxConcurrentLoadTasks = 50;
-        private Queue<AtlasKey> _loadTaskQueue = new Queue<AtlasKey>();
+        private readonly Queue<(AtlasKey key, AtlasRegionRecord record)> _loadTaskQueue =
+            new Queue<(AtlasKey, AtlasRegionRecord)>();
 
         [Header("Repack Settings")]
         [Range(0f, 1f)] public float HighWatermark = 0.75f;
@@ -76,6 +80,7 @@ namespace CK.DynamicAtlas.Runtime
 
             // 从配置统合加载队列与水位参数（原 Inspector 写死值，默认值与之一致）
             MaxConcurrentLoadTasks = cfg.maxConcurrentLoadTasks;
+            MaxUploadsPerFrame = cfg.maxUploadsPerFrame;
             HighWatermark = cfg.highWatermark;
             LowWatermark = cfg.lowWatermark;
             AsyncRepackProcessPerFrame = cfg.asyncRepackPerFrame;
@@ -124,7 +129,7 @@ namespace CK.DynamicAtlas.Runtime
                 CheckLowWatermark();
 
                 // 水位触发且 IO 稳定时启动异步重整
-                if (_hasHitLowWatermark && !_packingIo && !_atlasPacker.IsRepacking && !_isRescueRepacking)
+                if (_hasHitLowWatermark && !_packingIo && PendingUploadCount == 0 && !_atlasPacker.IsRepacking && !_isRescueRepacking)
                 {
                     TriggerAsyncRepack();
                 }
@@ -154,8 +159,9 @@ namespace CK.DynamicAtlas.Runtime
             if (!_database.TryGetRecord(key, out var record))
             {
                 record = new AtlasRegionRecord { AtlasName = atlasName, SpriteName = spriteName, State = RegionLoadState.Loading };
+                record.Trace = LoadProfile?.Enqueue(atlasName, spriteName);
                 _database.AddRecord(key, record);
-                _loadTaskQueue.Enqueue(key);
+                _loadTaskQueue.Enqueue((key, record));
             }
 
             if (record.State == RegionLoadState.Loaded) onComplete?.Invoke(true);
@@ -176,8 +182,9 @@ namespace CK.DynamicAtlas.Runtime
 
                 while (_loadTaskQueue.Count > 0 && batchToProcess.Count < MaxConcurrentLoadTasks)
                 {
-                    var key = _loadTaskQueue.Dequeue();
-                    if (_database.TryGetRecord(key, out var record))
+                    var (key, queued) = _loadTaskQueue.Dequeue();
+                    // An unload and re-request in the same frame leaves the old key in the FIFO.
+                    if (_database.TryGetRecord(key, out var record) && ReferenceEquals(record, queued))
                     {
                         if (_dataLoader.GetSpriteInfo(key.AtlasName, key.SpriteName, out var info))
                         {
@@ -185,6 +192,7 @@ namespace CK.DynamicAtlas.Runtime
                             batchToProcess.Add(new LoadSortItem
                             {
                                 Key = key,
+                                Record = record,
                                 Width = w,
                                 Height = h,
                                 MaxSide = Mathf.Max(w, h),
@@ -206,7 +214,7 @@ namespace CK.DynamicAtlas.Runtime
                     for (int i = 0; i < batchToProcess.Count; i++)
                     {
                         var item = batchToProcess[i];
-                        LaunchParallelLoadAndPack(item.Key, item.Width, item.Height);
+                        LaunchParallelLoadAndPack(item.Key, item.Width, item.Height, item.Record);
                     }
                 }
 
@@ -214,7 +222,7 @@ namespace CK.DynamicAtlas.Runtime
             }
         }
 
-        private void LaunchParallelLoadAndPack(AtlasKey key, int width, int height)
+        private void LaunchParallelLoadAndPack(AtlasKey key, int width, int height, AtlasRegionRecord record)
         {
             int blockW = (width + 3) / 4; int blockH = (height + 3) / 4;
             int allocW = blockW + _blockPadding * 2; int allocH = blockH + _blockPadding * 2;
@@ -237,9 +245,11 @@ namespace CK.DynamicAtlas.Runtime
                 spriteName = key.SpriteName,
                 Width = width,
                 Height = height,
+                Record = record,
+                Task = task,
                 callBack = (container) => OnIoLoadedCallback(task, container)
             };
-            _pendingIoRequests.Add(new AtlasIoContextPending { ctx = ioContext, task = task });
+            _pendingIoRequests.Add(ioContext);
             _needResort = true;
 
             // 提交接口请求给 Packer
@@ -312,6 +322,8 @@ namespace CK.DynamicAtlas.Runtime
             Graphics.CopyTexture(task.LoadedContainer, 0, 0, 0, 0, task.AllocW * 4, task.AllocH * 4, runtimeAtlas, 0, 0, copyX, copyY);
             _dataLoader.UnloadContainer(task.LoadedContainer);
 
+            record.Trace?.Assembled();
+            record.Trace = null;
             record.State = RegionLoadState.Loaded;
             _database.LinkSpriteToAtlas(task.AtlasName, task.SpriteName);
             CheckHighWatermark();
@@ -364,6 +376,10 @@ namespace CK.DynamicAtlas.Runtime
         // [模块]: IO 批处理控制
         // =========================================================================
 
+        // Allow the next IO batch to overlap pending uploads, but never accumulate
+        // an unbounded number of decoded NativeArrays when uploads are throttled.
+        private bool WaitForIoCapacity => _isIoCollecting || PendingUploadCount >= _maxBatchCount;
+
         private IEnumerator Co_ProcessIoBatch()
         {
             while (true)
@@ -375,8 +391,8 @@ namespace CK.DynamicAtlas.Runtime
                 {
                     _needResort = false;
                     _pendingIoRequests.Sort((a, b) => {
-                        int c = string.CompareOrdinal(a.ctx.atlasName, b.ctx.atlasName);
-                        return c != 0 ? c : string.CompareOrdinal(a.ctx.spriteName, b.ctx.spriteName);
+                        int c = string.CompareOrdinal(a.atlasName, b.atlasName);
+                        return c != 0 ? c : string.CompareOrdinal(a.spriteName, b.spriteName);
                     });
                 }
 
@@ -386,16 +402,16 @@ namespace CK.DynamicAtlas.Runtime
                 while (_pendingIoRequests.Count > 0)
                 {
                     var pendingObj = _pendingIoRequests[0];
-                    if (pendingObj.task.IsFailed || pendingObj.task.IsCancelled)
+                    if (pendingObj.Task.IsFailed || pendingObj.Task.IsCancelled)
                     {
                         _pendingIoRequests.RemoveAt(0); continue;
                     }
 
-                    currentIoSubBatch.Add(pendingObj.ctx);
+                    currentIoSubBatch.Add(pendingObj);
                     currentCount++;
 
                     long itemSize = 0;
-                    if (_dataLoader.GetSpriteInfo(pendingObj.ctx.atlasName, pendingObj.ctx.spriteName, out var info)) itemSize = info.Length;
+                    if (_dataLoader.GetSpriteInfo(pendingObj.atlasName, pendingObj.spriteName, out var info)) itemSize = info.Length;
 
                     currentSize += itemSize;
                     _pendingIoRequests.RemoveAt(0);
@@ -405,14 +421,14 @@ namespace CK.DynamicAtlas.Runtime
                         DispatchIoBatch(new List<AtlasLoadContext>(currentIoSubBatch));
                         currentIoSubBatch.Clear();
                         currentCount = 0; currentSize = 0;
-                        while (_isIoCollecting) yield return null;
+                        while (WaitForIoCapacity) yield return null;
                     }
                 }
 
                 if (currentIoSubBatch.Count > 0)
                 {
                     DispatchIoBatch(currentIoSubBatch);
-                    while (_isIoCollecting) yield return null;
+                    while (WaitForIoCapacity) yield return null;
                 }
 
                 if (_pendingIoRequests.Count == 0) _packingIo = false;
@@ -422,18 +438,18 @@ namespace CK.DynamicAtlas.Runtime
         private void DispatchIoBatch(List<AtlasLoadContext> batch)
         {
             _isIoCollecting = true;
+            ++_batchId;
+            foreach (var ctx in batch) ctx.Trace?.Dispatch(_batchId);
             _dataLoader.Load(batch, () =>
             {
                 foreach (var ctx in batch)
                 {
-                    var key = new AtlasKey(ctx.atlasName, ctx.spriteName);
-                    if (_database.TryGetTask(key, out var task) && !task.IsIoReady && !task.IsFailed && !task.IsCancelled)
-                    {
-                        HandleTaskFailed(task, "IO Batch finalized without setting Ready flag.");
-                    }
+                    // A decoded result can wait several frames for its upload slot.
+                    if (!ctx.ResultReceived && !ctx.Task.IsFailed && !ctx.Task.IsCancelled)
+                        HandleTaskFailed(ctx.Task, "IO batch completed without returning a result.");
                 }
                 _isIoCollecting = false;
-            });
+            }, AcceptDecodedSprite);
         }
 
         // =========================================================================
@@ -448,6 +464,7 @@ namespace CK.DynamicAtlas.Runtime
                 if (_database.TryGetTask(key, out var task))
                 {
                     task.IsCancelled = true;
+                    DiscardPendingUpload(task);
                     _database.RemoveTask(key);
 
                     if (task.IsPackReady && task.PackSuccess)
@@ -567,7 +584,7 @@ namespace CK.DynamicAtlas.Runtime
 
         private IEnumerator Co_RepackAsync()
         {
-            while (_isIoCollecting) yield return null;
+            while (_isIoCollecting || PendingUploadCount > 0) yield return null;
             _atlasPacker.SetRepackState(true);
 
             var repackElements = new List<RepackItemInfo>();
@@ -752,6 +769,7 @@ namespace CK.DynamicAtlas.Runtime
             // R-03：未 Init / 已销毁状态下保持安全，不访问空组件
             _atlasPacker?.FreeAll();
             _database.ClearAll();
+            DiscardPendingUploads();
             _pendingIoRequests.Clear(); _pendingLoadsDuringRepack.Clear(); _loadTaskQueue.Clear();
             _deferredAssembliesDuringRepack.Clear(); _rescueQueue.Clear();
             _hasHitHighWatermark = false; _isRescueRepacking = false;

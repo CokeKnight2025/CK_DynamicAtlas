@@ -16,6 +16,10 @@ namespace CK.DynamicAtlas.Runtime
         public int Width;
         public int Height;
         public int Padding;
+        internal AtlasRegionRecord Record;
+        internal AssemblyTask Task;
+        internal bool ResultReceived;
+        internal AtlasLoadProfile.Load Trace => Record?.Trace;
         public Action<Texture2D> callBack;
     }
 
@@ -243,7 +247,21 @@ namespace CK.DynamicAtlas.Runtime
             return tex;
         }
 
+        // Ownership of Data passes from the streamer to the consumer exactly once.
+        internal struct DecodedSprite
+        {
+            internal AtlasLoadContext Context;
+            internal NativeArray<byte> Data;
+            internal int Size;
+            internal TextureFormat Format;
+        }
+
         public void Load(List<AtlasLoadContext> contexts, Action onComplete)
+            => Load(contexts, onComplete, Upload);
+
+        // For AtlasManager, onComplete means both streamers handed off every result.
+        // Public Load still uploads synchronously before reporting batch completion.
+        internal void Load(List<AtlasLoadContext> contexts, Action onComplete, Action<DecodedSprite> consume)
         {
             if (contexts == null || contexts.Count == 0)
             {
@@ -294,6 +312,7 @@ namespace CK.DynamicAtlas.Runtime
 
                         var req = new AsyncPaddedStreamer.IORequest
                         {
+                            Trace = ctx.Trace,
                             Id = reqIdCounter,
                             FilePath = dataRelativePath,
                             Offset = (int)info.Offset,
@@ -303,6 +322,7 @@ namespace CK.DynamicAtlas.Runtime
                             TotalFileSize = manifest.TotalSizeBytes
                         };
 
+                        ctx.Trace?.SetSource(isResident, AtlasDataLayout.SpriteBytes(paddedWidth, paddedHeight));
                         if (isResident) residentRequests.Add(req);
                         else ioRequests.Add(req);
 
@@ -321,46 +341,13 @@ namespace CK.DynamicAtlas.Runtime
 
             Action<int, int, NativeArray<byte>> sharedCallback = (id, containerSize, paddedData) =>
             {
-                Texture2D container = null;
-                AtlasLoadContext ctx = null;
-                reqIdToContext.TryGetValue(id, out ctx);
-
-                try
+                if (!reqIdToContext.TryGetValue(id, out var ctx))
                 {
-                    if (ctx != null && paddedData.IsCreated)
-                    {
-                        container = GetContainerFromPool(containerSize, texFormat);
-                        if (container != null)
-                        {
-                            container.LoadRawTextureData(paddedData);
-                            container.Apply(false, false);
-                        }
-                    }
+                    if (paddedData.IsCreated) paddedData.Dispose();
+                    return;
                 }
-                catch (Exception ex)
-                {
-                    Debug.LogError($"[AtlasDataLoader] Texture upload error for ID {id}: {ex}");
-                    container = null;
-                }
-                finally
-                {
-                    if (paddedData.IsCreated)
-                    {
-                        paddedData.Dispose();
-                    }
-
-                    if (ctx != null)
-                    {
-                        try
-                        {
-                            ctx.callBack?.Invoke(container);
-                        }
-                        catch (Exception cbEx)
-                        {
-                            Debug.LogError($"[AtlasDataLoader] Upstream callback error: {cbEx}");
-                        }
-                    }
-                }
+                ctx.ResultReceived = true;
+                consume(new DecodedSprite { Context = ctx, Size = containerSize, Format = texFormat, Data = paddedData });
             };
 
             if (ioRequests.Count > 0)
@@ -376,6 +363,35 @@ namespace CK.DynamicAtlas.Runtime
             }
 
             if (pendingBatches == 0) onComplete?.Invoke();
+        }
+
+        internal void Upload(DecodedSprite sprite)
+        {
+            var ctx = sprite.Context;
+            Texture2D container = null;
+            try
+            {
+                if (sprite.Data.IsCreated)
+                {
+                    container = GetContainerFromPool(sprite.Size, sprite.Format);
+                    container.LoadRawTextureData(sprite.Data);
+                    ctx.Trace?.BeginApply();
+                    container.Apply(false, false);
+                    ctx.Trace?.EndApply(sprite.Data.Length);
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[AtlasDataLoader] Texture upload error for {ctx.atlasName}/{ctx.spriteName}: {ex}");
+                if (container != null) UnloadContainer(container);
+                container = null;
+            }
+            finally
+            {
+                if (sprite.Data.IsCreated) sprite.Data.Dispose();
+            }
+            try { ctx.callBack?.Invoke(container); }
+            catch (Exception ex) { Debug.LogError($"[AtlasDataLoader] Upstream callback error: {ex}"); }
         }
 
         public void UnloadContainer(Texture2D container)

@@ -46,7 +46,7 @@ public partial class AtlasManagerTest
     public static SuiteResult StartSuite(string mode)
     {
         var demo = Instance;
-        if (demo == null || demo.SuiteRunning || demo._recording) return null;
+        if (demo == null || demo.SuiteRunning || demo._profiling || demo._recording) return null;
         var selected = demo.CurrentMode;
         if (!string.Equals(mode, "current", StringComparison.OrdinalIgnoreCase) &&
             (!Enum.TryParse(mode, true, out selected) || !Enum.IsDefined(typeof(AtlasTestMode), selected)))

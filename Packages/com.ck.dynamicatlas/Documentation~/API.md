@@ -13,6 +13,10 @@
 | `void Init(DynamicAtlasConfig cfg)` | 初始化。读配置建图集、装箱器、双流，启动 IO/水位/加载协程 |
 | `void EnsureRegionLoaded(string atlasName, string spriteName, Action<bool> onComplete)` | 确保区域已加载；已加载时可同步回调 true，区域纹理与位置由 Handler 提供 |
 | `void UnloadRegion(string atlasName, string spriteName)` | 释放指定区域或取消在途加载；多个视图共享时由宿主在最后一次释放时调用 |
+| `int MaxUploadsPerFrame { get; set; }` | 初值来自 `DynamicAtlasConfig.maxUploadsPerFrame`。0 不限量，正数限制同一管理器两个读源每帧合计上传的张数，负值抛出 `ArgumentOutOfRangeException` |
+| `int PendingUploadCount { get; }` | 已解码、尚未上传的图片数 |
+| `bool PrioritizeUpload(string atlasName, string spriteName)` | 请求后调用。仅加载中的区域返回 true，在已解码队列中优先上传。装箱和 IO 顺序不变 |
+| `AtlasLoadProfile LoadProfile { get; set; }` | 默认 null。请求前赋予新采样对象，全部回调结束后清空并读取保存的对象。详见[采样指标](Testing.md#侧栏采样-a) |
 | `IDynamicAtlasHandler Handler { get; set; }` | 数据/重排/释放回调 |
 | `Texture2D runtimeAtlas` | 共享运行时图集纹理 |
 | `bool HasHitHighWatermark / HasHitLowWatermark / IsRepacking` | 水位与重排状态 |

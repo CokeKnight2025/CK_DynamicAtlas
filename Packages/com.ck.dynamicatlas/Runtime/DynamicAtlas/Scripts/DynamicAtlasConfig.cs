@@ -70,6 +70,9 @@ namespace CK.DynamicAtlas.Runtime
         [Tooltip("加载队列单帧并发任务上限")]
         public int maxConcurrentLoadTasks = 50;
 
+        [Min(0), Tooltip("单个 AtlasManager 每帧最多上传的图片数，0 表示不限制。Resident 与 Stream 共用额度。")]
+        public int maxUploadsPerFrame = 0;
+
         // ==========================================
         // Streaming / Resident
         // ==========================================
@@ -177,6 +180,8 @@ namespace CK.DynamicAtlas.Runtime
             if (cfg.lowWatermark > cfg.highWatermark)
                 throw new System.ArgumentException($"{prefix}: lowWatermark({cfg.lowWatermark}) 不得大于 highWatermark({cfg.highWatermark})");
 
+            if (cfg.maxUploadsPerFrame < 0)
+                throw new System.ArgumentException($"{prefix}: maxUploadsPerFrame 不能为负，当前={cfg.maxUploadsPerFrame}");
             if (cfg.maxBatchCount <= 0)
                 throw new System.ArgumentException($"{prefix}: maxBatchCount 必须为正，当前={cfg.maxBatchCount}");
             if (cfg.maxBatchSize <= 0)

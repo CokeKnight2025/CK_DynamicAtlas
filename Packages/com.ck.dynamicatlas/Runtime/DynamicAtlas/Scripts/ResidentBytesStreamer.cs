@@ -222,7 +222,8 @@ namespace CK.DynamicAtlas.Runtime
                 ResidentBlob blob;
 
                 // 第一阶段：多线程安全的防穿透缓存读取
-                if (!_memoryCache.TryGetValue(req.FilePath, out blob))
+                bool cached = _memoryCache.TryGetValue(req.FilePath, out blob);
+                if (!cached)
                 {
                     var tcs = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
                     var actualTask = _pendingReads.GetOrAdd(req.FilePath, tcs.Task);
@@ -290,6 +291,7 @@ namespace CK.DynamicAtlas.Runtime
                 }
 
                 // 刷新访问时间 (线程安全的原子赋值)
+                req.Trace?.ReadComplete(cached);
                 Interlocked.Exchange(ref blob.LastAccessTick, Clock.GetTimestamp());
 
                 // 快速路径：已停止则不分配，自行静默终结批次（不写队列）
@@ -309,6 +311,7 @@ namespace CK.DynamicAtlas.Runtime
 
                 // 第三阶段：解压与 Padding 组装
                 ProcessDecompression(blob.Data, paddedData, req, containerSize, useLZ4, totalBytes);
+                req.Trace?.Decoded();
 
                 // R17-05：检查门闩 + 入队必须原子（交接临界）。
                 // 销毁后任务自行 Dispose 并静默终结批次，不再写无消费者队列。

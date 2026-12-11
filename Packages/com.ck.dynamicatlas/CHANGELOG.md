@@ -6,8 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-11
+
 ### 新增
 
+- 新增可选的每帧上传张数上限和可见图优先上传接口。两路读源共用额度，默认不限量。Demo 支持 A/B 对照。[性能数据与回归范围](Documentation~/Testing.md#分帧上传实测)
+- 新增可选的 `AtlasManager.LoadProfile`，记录逐图读取、解码、上传字节和耗时。Dynamic Atlas Demo 支持在编辑器和 Android 回放侧栏请求，按三种缓存状态导出逐帧报告。
 - Dynamic Atlas Demo 新增中英文 HUD 工作台，支持四类图标、五套主题、池化图标散射和并排的实时图集。[演示与运行步骤](README.md#full-demo-与-benchmark)
 - 对比场景 `SampleScene.unity` 支持中英文界面及自动测试循环，运行期间可以观察加载、释放和重排。
 

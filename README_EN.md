@@ -29,13 +29,13 @@ Loaded sprites appear in the center, with the full runtime atlas on the right. T
 Use Unity 2022.3 or later with Git available to the Editor. Open **Window → Package Manager → + → Add package from git URL…** and paste:
 
 ```text
-https://github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#v1.0.0
+https://github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#v1.1.0
 ```
 
 For SSH access, use the following Editor call or paste its URL in Package Manager. Private repositories require read access for the account running Unity.
 
 ```csharp
-UnityEditor.PackageManager.Client.Add("ssh://git@github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#v1.0.0");
+UnityEditor.PackageManager.Client.Add("ssh://git@github.com/CokeKnight2025/CK_DynamicAtlas.git?path=/Packages/com.ck.dynamicatlas#v1.1.0");
 ```
 
 To delegate installation to a coding assistant, open the target Unity project and give it this prompt together with the URL above:
@@ -94,6 +94,8 @@ The UPM package uses Unity Collections and Mathematics for node storage and rect
 | Kenney Game Assets | CC0 | Sample sprites. [Asset library](https://kenney.nl/assets) |
 
 ## Repository and documentation
+
+**1.1.0 upload budget** · [Compare initial loads, cached reloads and retained regions, and review regression coverage](Packages/com.ck.dynamicatlas/Documentation~/Testing_EN.md#upload-budget-results)
 
 The repository is a Unity development and test host. `Packages/com.ck.dynamicatlas/` contains the distributable Runtime, Editor, Samples and documentation. `Assets/` contains the host project's scenes, render settings and StreamingAssets. The author built the original Unity project by hand through a series of conversations with an AI assistant. You can browse it at the [manual prototype tag](https://github.com/CokeKnight2025/CK_DynamicAtlas/tree/manual-prototype). Later engineering records live in `MD/`. Dates and results in those records refer to the revisions under review at the time.
 

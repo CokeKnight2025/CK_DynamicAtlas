@@ -466,7 +466,7 @@ public partial class AtlasManagerTest : MonoBehaviour
     /// </summary>
     public static bool RunTest(string testName)
     {
-        return Instance != null && !Instance.SuiteRunning && !Instance._recording && Instance.InvokeTest(testName);
+        return Instance != null && !Instance.SuiteRunning && !Instance._profiling && !Instance._recording && Instance.InvokeTest(testName);
     }
 
     private bool InvokeTest(string testName)
@@ -622,6 +622,8 @@ public partial class AtlasManagerTest : MonoBehaviour
         CreateWatermarkDisplay(panelGo.transform);
         var languageButton = CreateButton(panelGo.transform, "", ToggleLanguage, allowDuringSuite: true);
         BindLabel(languageButton, "English", "中文");
+        CreateLocalizedButton(panelGo.transform, "侧栏采样 A · 110 次请求", "Sidebar A · 110 requests", StartSidebarProfile);
+        CreateLocalizedButton(panelGo.transform, "侧栏采样 B · 分帧上传", "Sidebar B · Upload budget", StartBudgetedSidebarProfile);
         CreateRecordingControls(panelGo.transform);
         CreateLocalizedButton(panelGo.transform, "0. 切换测试模式", "0. Switch Test Mode", ToggleMode);
         CreateLocalizedButton(panelGo.transform, "1. 空间局部性(重度UI)", "1. Spatial Locality", TestSpaceLocality);
@@ -858,7 +860,7 @@ public partial class AtlasManagerTest : MonoBehaviour
         btnImg.color = new Color(0.2f, 0.6f, 1f, 1f);
 
         Button btn = btnGo.AddComponent<Button>();
-        btn.onClick.AddListener(() => { if (allowDuringSuite || (!SuiteRunning && !_recording)) action(); });
+        btn.onClick.AddListener(() => { if (!_profiling && (allowDuringSuite || (!SuiteRunning && !_recording))) action(); });
 
         GameObject txtGo = new GameObject("Text");
         txtGo.transform.SetParent(btnGo.transform, false);

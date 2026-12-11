@@ -6,8 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-11
+
 ### Added
 
+- Added an optional per-frame upload limit shared by both readers, visible-region priority and a Demo A/B replay. Uploads remain unlimited by default. [Measurements and regression coverage](Documentation~/Testing_EN.md#upload-budget-results)
+- Optional `AtlasManager.LoadProfile` captures per-region reads, decode readiness, upload bytes and timings. Dynamic Atlas Demo can replay sidebar requests in the Editor and on Android, exporting frame reports for three cache states.
 - A bilingual HUD workbench in Dynamic Atlas Demo with four icon collections, five themes, pooled icon bursts and a side-by-side live atlas. [Recording and setup](README_EN.md#full-demo-and-benchmark)
 - Bilingual controls and an automated test loop in the comparison scene, `SampleScene.unity`, for observing loads, releases and repacks.
 
